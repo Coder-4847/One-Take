@@ -1,11 +1,13 @@
 # Progress
 
-**Now:** Phase 1 is built and waiting for approval. Phase 2 has not been started.
+**Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
+
+**Now:** Phase 1 is done. Phase 2 is being built.
 
 | Phase | Status |
 |---|---|
-| 1. Engine, camera, input, movement | Ready to test |
-| 2. Skeleton, animation system, pose editor | Not started |
+| 1. Engine, camera, input, movement | Done |
+| 2. Skeleton, animation system, pose editor | In progress |
 | 3 to 15 | Not started |
 
 ## Phase 1: engine, camera, input, movement
