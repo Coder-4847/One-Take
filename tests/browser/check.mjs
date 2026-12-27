@@ -1,0 +1,263 @@
+/**
+ * Plays the built game in a real browser and saves pictures to .shots.
+ * Run `npm run build` first, then `npm run check:browser`. Needs Playwright on this machine.
+ * Add `webgpu` or `webgl` to test one backend, and `--gpu` to use the real graphics card.
+ */
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { preview } from 'vite';
+
+const require = createRequire(import.meta.url);
+let playwright;
+try {
+  playwright = require('playwright');
+} catch {
+  playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
+}
+const args = process.argv.slice(2);
+const backends = ['webgl', 'webgpu'].filter((b) => !args.some((a) => a.startsWith('web')) || args.includes(b));
+mkdirSync('.shots', { recursive: true });
+const port = 4170 + (backends.length > 1 ? 0 : backends[0].length);
+const server = await preview({ preview: { port }, logLevel: 'error' });
+const failures = [];
+const expect = (ok, what) => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  if (!ok) failures.push(what);
+};
+
+for (const backend of backends) {
+  const browser = await playwright.chromium.launch({
+    args: args.includes('--gpu') ? [] : ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const problems = [];
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver Message/.test(m.text()) && problems.push(m.text()));
+  page.on('pageerror', (e) => problems.push(String(e)));
+  // Software rendering is slow, so start light. Every quality level is still rendered at the end.
+  if (!args.includes('--gpu')) await page.addInitScript(() => localStorage.setItem('one-take/settings', '{"quality":"low"}'));
+  await page.addInitScript(() => {
+    window.fakePad = null;
+    navigator.getGamepads = () => [window.fakePad];
+    window.setPad = (axes = [0, 0, 0, 0], pressed = []) => {
+      window.fakePad = {
+        connected: true, mapping: 'standard', timestamp: performance.now(), axes, id: 'test', index: 0,
+        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i), value: pressed.includes(i) ? 1 : 0 })),
+      };
+    };
+  });
+  if (backend === 'webgpu' && !args.includes('--gpu')) {
+    // Software WebGPU cannot present to a canvas: even a page that only clears to red loses its
+    // device. Hand the renderer an ordinary texture instead and read the finished image from it.
+    await page.addInitScript(() => {
+      const proto = GPUCanvasContext.prototype;
+      const configure = proto.configure;
+      const textures = new WeakMap();
+      proto.configure = function (o) {
+        this.testDevice = o.device;
+        this.testFormat = o.format;
+        window.testContext = this;
+        return configure.call(this, o);
+      };
+      proto.getCurrentTexture = function () {
+        const { width, height } = this.canvas;
+        let t = textures.get(this);
+        if (!t || t.width !== width || t.height !== height) {
+          t = this.testDevice.createTexture({ size: [width, height], format: this.testFormat, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+          textures.set(this, t);
+        }
+        return t;
+      };
+      window.showWebGPUImage = async () => {
+        const c = window.testContext, t = c.getCurrentTexture(), d = c.testDevice;
+        const row = Math.ceil((t.width * 4) / 256) * 256;
+        const buffer = d.createBuffer({ size: row * t.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const e = d.createCommandEncoder();
+        e.copyTextureToBuffer({ texture: t }, { buffer, bytesPerRow: row }, [t.width, t.height]);
+        d.queue.submit([e.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ);
+        const src = new Uint8Array(buffer.getMappedRange());
+        let copy = document.querySelector('#webgpu-copy');
+        if (!copy) {
+          copy = document.createElement('canvas');
+          copy.id = 'webgpu-copy';
+          copy.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+          c.canvas.after(copy);
+        }
+        copy.width = t.width;
+        copy.height = t.height;
+        const ctx = copy.getContext('2d'), image = ctx.createImageData(t.width, t.height);
+        const swap = c.testFormat.startsWith('bgra');
+        for (let y = 0; y < t.height; y++) for (let x = 0; x < t.width; x++) {
+          const s = y * row + x * 4, o = (y * t.width + x) * 4;
+          image.data[o] = src[s + (swap ? 2 : 0)];
+          image.data[o + 1] = src[s + 1];
+          image.data[o + 2] = src[s + (swap ? 0 : 2)];
+          image.data[o + 3] = 255;
+        }
+        ctx.putImageData(image, 0, 0);
+        buffer.destroy();
+      };
+    });
+  }
+  await page.goto(`http://localhost:${port}/${backend === 'webgl' ? '?renderer=webgl' : ''}`);
+  await page.waitForFunction(() => window.oneTake || document.querySelector('.failure'), null, { timeout: 120000 });
+  expect(await page.evaluate(() => !!window.oneTake), `${backend}: game starts`);
+  if (!(await page.evaluate(() => !!window.oneTake))) {
+    console.log(problems.join('\n'));
+    await browser.close();
+    continue;
+  }
+  const name = await page.evaluate(() => window.oneTake.view.backend);
+  expect(name === (backend === 'webgl' ? 'WebGL2' : 'WebGPU'), `${backend}: running on ${name}`);
+  if (backend === 'webgpu' && !args.includes('--gpu')) {
+    // Nothing slows the loop down without a real screen, so drop frames while one is drawing.
+    await page.evaluate(() => {
+      const { view } = window.oneTake;
+      const draw = view.render.bind(view);
+      let busy = false;
+      view.render = () => {
+        if (busy) return;
+        busy = true;
+        draw();
+        view.renderer.backend.device.queue.onSubmittedWorkDone().then(() => (busy = false));
+      };
+      window.drawNow = draw;
+    });
+  }
+  await page.waitForTimeout(2500);
+  const shot = async (n) => {
+    await page.evaluate(() => window.showWebGPUImage?.());
+    const path = `.shots/${backend}-${n}.png`;
+    const png = await page.screenshot({ path });
+    // A blank frame compresses to almost nothing.
+    expect(png.length > 150_000, `${backend}: picture "${n}" is not blank`);
+  };
+  await shot('title');
+
+  // Real loop, real keyboard.
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.oneTake.getMode()) === 'playing', `${backend}: Enter starts the game`);
+  expect(await page.evaluate(() => !!document.pointerLockElement), `${backend}: mouse is captured`);
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.oneTake.player.current.z < 8), `${backend}: W moves the player`);
+  await page.keyboard.up('KeyW');
+
+  // From here on, step frames by hand so results do not depend on this machine's speed.
+  await page.evaluate(() => {
+    const g = window.oneTake;
+    g.view.renderer.setAnimationLoop(null);
+    const draw = window.drawNow ?? g.view.render.bind(g.view);
+    window.step = (seconds) => {
+      g.view.render = () => {};
+      const n = Math.round(seconds * 60);
+      for (let i = 0; i < n; i++) g.frame(1 / 60);
+      g.view.render = draw;
+      draw();
+    };
+    window.place = (x, y, z, facing) => {
+      g.restart();
+      g.player.body.setTranslation({ x, y: y + 1.05, z }, true);
+      g.player.facing = facing;
+      g.player.current = g.player.previous = { x, y, z, facing };
+      window.step(0.4);
+      g.rig.yaw = facing;
+      window.step(0.4);
+    };
+  });
+  const step = async (s) => {
+    await page.evaluate((v) => window.step(v), s);
+    await page.waitForTimeout(150);
+  };
+  const place = (...a) => page.evaluate((v) => window.place(...v), a);
+  const state = () => page.evaluate(() => ({ ...window.oneTake.player.current, state: window.oneTake.player.state, speed: window.oneTake.player.speed, mode: window.oneTake.getMode() }));
+
+  await page.evaluate(() => window.oneTake.view.setQuality('medium'));
+  await step(1.5);
+  await place(0, 0, 9, Math.PI);
+  await shot('idle');
+  await page.keyboard.down('KeyW');
+  await step(0.7);
+  await shot('run');
+  await page.keyboard.down('ShiftLeft');
+  await step(0.6);
+  expect((await state()).state === 'sprint', `${backend}: Shift sprints`);
+  await shot('sprint');
+  await page.keyboard.down('Space');
+  await step(0.22);
+  expect((await state()).y > 0.6, `${backend}: Space jumps`);
+  await shot('jump');
+  await page.keyboard.up('Space');
+  await step(0.7);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyS');
+  await step(0.1);
+  expect((await state()).state === 'pivot', `${backend}: reversing a sprint plants a foot`);
+  await shot('pivot');
+  await page.keyboard.up('KeyS');
+  await page.keyboard.up('ShiftLeft');
+
+  await place(15, 0, -3, Math.PI);
+  await page.keyboard.down('KeyW');
+  await step(0.75);
+  await shot('stairs');
+  await page.keyboard.up('KeyW');
+  await place(17.75, 0, 8, Math.PI);
+  await shot('corridor');
+  await place(-19.2, 0.9, 12.6, Math.PI);
+  await shot('gaps');
+  await place(3, 0, -1, Math.PI - 0.3);
+  await page.keyboard.down('KeyW');
+  await step(0.95);
+  await shot('cartons');
+  await page.keyboard.up('KeyW');
+
+  // Controller only: walk, sprint with a tap, pause, change a setting, resume.
+  await place(0, 0, 9, Math.PI);
+  await page.evaluate(() => window.setPad([0, -0.45, 0, 0]));
+  await step(1);
+  const walk = await state();
+  expect(walk.speed > 0.6 && walk.speed < 3, `${backend}: half stick walks (${walk.speed.toFixed(2)} m/s)`);
+  await page.evaluate(() => window.setPad([0, -1, 0, 0], [1]));
+  await step(0.05);
+  await page.evaluate(() => window.setPad([0, -1, 0, 0]));
+  await step(0.6);
+  expect((await state()).state === 'sprint', `${backend}: a tap of B keeps sprinting`);
+  await shot('pad-hints');
+  const press = async (b) => {
+    await page.evaluate((i) => window.setPad([0, 0, 0, 0], [i]), b);
+    await step(0.034);
+    await page.evaluate(() => window.setPad());
+    await step(0.034);
+  };
+  await press(9);
+  expect((await state()).mode === 'paused', `${backend}: Start pauses`);
+  await press(13);
+  await press(13);
+  await press(0);
+  await press(13);
+  const before = await page.evaluate(() => document.querySelector('.settings output').textContent);
+  await press(15);
+  const after = await page.evaluate(() => document.querySelector('.settings output').textContent);
+  expect(before !== after, `${backend}: controller changes a setting (${before} to ${after})`);
+  await page.waitForTimeout(900);
+  await shot('settings');
+  await press(1);
+  await press(1);
+  expect((await state()).mode === 'playing', `${backend}: B resumes`);
+
+  // Rebuild the shadow map and image size at each quality level.
+  for (const q of ['low', 'medium', 'high']) {
+    await page.evaluate((v) => window.oneTake.view.setQuality(v), q);
+    await step(0.05);
+    if (q === 'low') await shot('low');
+  }
+  expect(problems.length === 0, `${backend}: no errors or warnings`);
+  if (problems.length) console.log([...new Set(problems)].slice(0, 8).join('\n').slice(0, 3000));
+  await browser.close();
+}
+await server.close();
+console.log(failures.length ? `${failures.length} failed` : 'All browser checks passed');
+process.exit(failures.length ? 1 : 0);

@@ -1,0 +1,45 @@
+import type { Device } from '../input/input';
+
+const HINTS: Record<Device, [string, string][]> = {
+  keyboard: [['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C', 'Walk'], ['R', 'Recentre'], ['Esc', 'Pause']],
+  gamepad: [['Left stick', 'Move'], ['Right stick', 'Look'], ['B', 'Sprint'], ['A', 'Jump'], ['R3', 'Recentre'], ['Start', 'Pause']],
+};
+const VISIBLE_SECONDS = 9;
+
+/** Control hints that fade once the player is moving, and a notice for the free mouse. */
+export class Hud {
+  private readonly hints = document.createElement('div');
+  private readonly notice = document.createElement('div');
+  private remaining = 0;
+
+  constructor(parent: HTMLElement) {
+    this.hints.className = 'hints';
+    this.notice.className = 'notice';
+    this.notice.textContent = 'Click to look around with the mouse';
+    parent.append(this.hints, this.notice);
+    this.setDevice('keyboard');
+  }
+
+  setDevice(device: Device) {
+    this.hints.replaceChildren(
+      ...HINTS[device].map(([key, action]) => {
+        const item = document.createElement('span');
+        const cap = document.createElement('kbd');
+        cap.textContent = key;
+        item.append(cap, action);
+        return item;
+      }),
+    );
+    if (this.remaining > 0) this.remaining = VISIBLE_SECONDS;
+  }
+
+  showHints() {
+    this.remaining = VISIBLE_SECONDS;
+  }
+
+  update(dt: number, playing: boolean, needsMouse: boolean) {
+    if (playing) this.remaining = Math.max(0, this.remaining - dt);
+    this.hints.classList.toggle('on', playing && this.remaining > 0);
+    this.notice.classList.toggle('on', playing && needsMouse);
+  }
+}

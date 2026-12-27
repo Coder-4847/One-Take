@@ -1,0 +1,179 @@
+import { GROUPS, RAPIER, type World } from '../physics/physics';
+import { angleDelta, clamp, damp, dampAngle, DEG, lerp, lerpAngle, remap, smooth, Spring, wrapAngle } from '../core/math';
+import type { CameraConfig } from './cameraConfig';
+
+export interface CameraTarget {
+  x: number;
+  y: number;
+  z: number;
+  facing: number;
+  speed: number;
+}
+
+export interface LookInput {
+  mouseX: number;
+  mouseY: number;
+  stickX: number;
+  stickY: number;
+  mouseSensitivity: number;
+  stickSensitivity: number;
+  invertY: boolean;
+  usingStick: boolean;
+}
+
+interface P {
+  x: number;
+  y: number;
+  z: number;
+}
+
+const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
+
+/** Third-person camera on a spring arm. Plain numbers only, so it can be tested without a GPU. */
+export class CameraRig {
+  yaw: number;
+  pitch: number;
+  readonly position: P = { x: 0, y: 0, z: 0 };
+  readonly lookAt: P = { x: 0, y: 0, z: 0 };
+  fov = 55;
+  roll = 0;
+  /** Distance from the shoulder to the camera after walls are considered. */
+  armLength: number;
+
+  private readonly pivot: P = { x: 0, y: 0, z: 0 };
+  private readonly dip = new Spring(3.2, 0.7);
+  private readonly probe: RAPIER.Ball;
+  private zoom: number;
+  private idleLook = 0;
+  private recentering = false;
+  private fovKick = 0;
+
+  constructor(
+    private readonly world: World,
+    private readonly config: CameraConfig,
+    target: CameraTarget,
+  ) {
+    this.yaw = target.facing;
+    this.pitch = config.startPitch * DEG;
+    this.zoom = this.armLength = config.distance;
+    this.probe = new RAPIER.Ball(config.probeRadius);
+    this.reset(target);
+  }
+
+  /** Snaps behind the target, for spawns and respawns. */
+  reset(t: CameraTarget) {
+    this.yaw = t.facing;
+    this.pitch = this.config.startPitch * DEG;
+    this.pivot.x = t.x;
+    this.pivot.y = t.y + this.config.height;
+    this.pivot.z = t.z;
+    this.dip.value = this.dip.velocity = 0;
+    this.zoom = this.armLength = this.config.distance;
+  }
+
+  look(input: LookInput, dt: number) {
+    const c = this.config;
+    const invert = input.invertY ? -1 : 1;
+    const dx = input.mouseX * c.mouseSpeed * input.mouseSensitivity + input.stickX * c.stickYawSpeed * input.stickSensitivity * dt;
+    const dy = input.mouseY * c.mouseSpeed * input.mouseSensitivity + input.stickY * c.stickPitchSpeed * input.stickSensitivity * dt;
+    if (dx || dy) {
+      this.idleLook = 0;
+      this.recentering = false;
+    } else this.idleLook += dt;
+    this.yaw = wrapAngle(this.yaw - dx * DEG);
+    this.pitch = clamp(this.pitch - dy * invert * DEG, c.minPitch * DEG, c.maxPitch * DEG);
+    this.usingStick = input.usingStick;
+  }
+  private usingStick = false;
+
+  recenter() {
+    this.recentering = true;
+  }
+
+  land(speed: number) {
+    if (speed > 5) this.dip.velocity -= clamp((speed - 4) * 0.13, 0, 1.4);
+  }
+
+  update(t: CameraTarget, baseFov: number, motion: number, dt: number) {
+    const c = this.config;
+    if (this.recentering) {
+      this.yaw = dampAngle(this.yaw, t.facing, 0.07, dt);
+      this.pitch = damp(this.pitch, c.startPitch * DEG, 0.07, dt);
+      if (Math.abs(angleDelta(this.yaw, t.facing)) < 0.01) this.recentering = false;
+    } else if (this.usingStick && this.idleLook > c.autoFollowDelay && t.speed > 2) {
+      // Strongest when running across the view, zero when running straight at the camera.
+      const off = angleDelta(this.yaw, t.facing);
+      const ease = smooth(remap(this.idleLook, c.autoFollowDelay, c.autoFollowDelay + 0.8));
+      this.yaw = wrapAngle(this.yaw + Math.sin(off) * c.autoFollowRate * ease * remap(t.speed, 2, 5) * dt);
+    }
+
+    const { pivot } = this;
+    pivot.x = damp(pivot.x, t.x, c.followHalfLife, dt);
+    pivot.z = damp(pivot.z, t.z, c.followHalfLife, dt);
+    // Follow slowly for small hops, tightly when far off, so long falls stay in frame.
+    const gap = Math.abs(t.y + c.height - pivot.y);
+    pivot.y = damp(pivot.y, t.y + c.height, lerp(c.heightHalfLife, 0.03, remap(gap, 0.6, 1.8)), dt);
+
+    const rush = smooth(remap(t.speed, 5.8, 7.6));
+    this.zoom = damp(this.zoom, lerp(c.distance, c.sprintDistance, rush), c.zoomHalfLife, dt);
+    this.fovKick = damp(this.fovKick, rush * c.sprintFov * motion, 0.13, dt);
+    this.fov = baseFov + this.fovKick;
+
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    const sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
+    const forward = { x: sy * cp, y: sp, z: cy * cp };
+    const right = { x: -cy, y: 0, z: sy };
+    const dip = this.dip.update(0, dt) * motion;
+
+    // First slide out to the shoulder, then back along the arm. Each leg stops at walls.
+    const head = { x: pivot.x, y: pivot.y, z: pivot.z };
+    const side = this.sweep(head, right, c.shoulder);
+    const shoulder = { x: head.x + right.x * side, y: head.y, z: head.z + right.z * side };
+    const back = { x: -forward.x, y: -forward.y, z: -forward.z };
+    const free = this.sweep(shoulder, back, this.zoom);
+    this.armLength = damp(this.armLength, free, free < this.armLength ? c.pullInHalfLife : c.pushOutHalfLife, dt);
+    // Never sit further out than the wall allows, even while easing.
+    const arm = Math.min(this.armLength, free + 0.12);
+
+    this.position.x = shoulder.x + back.x * arm;
+    this.position.y = Math.max(shoulder.y + back.y * arm + dip, 0.12);
+    this.position.z = shoulder.z + back.z * arm;
+    this.lookAt.x = shoulder.x + forward.x * 4;
+    this.lookAt.y = shoulder.y + forward.y * 4 + dip;
+    this.lookAt.z = shoulder.z + forward.z * 4;
+  }
+
+  private sweep(from: P, dir: P, distance: number) {
+    const hit = this.world.castShape(from, UPRIGHT, dir, this.probe, 0, distance, true, undefined, GROUPS.cameraQuery);
+    return hit ? Math.max(hit.time_of_impact - 0.01, 0) : distance;
+  }
+}
+
+export interface Shot {
+  position: P;
+  lookAt: P;
+  fov: number;
+}
+
+/** The slow title shot, circling low in front of Mara. */
+export function titleShot(t: CameraTarget, time: number): Shot {
+  const a = t.facing - 0.62 + Math.sin(time * 0.13) * 0.16;
+  return {
+    position: { x: t.x + Math.sin(a) * 2.7, y: t.y + 1.02, z: t.z + Math.cos(a) * 2.7 },
+    lookAt: { x: t.x - Math.cos(a) * 0.62, y: t.y + 1.16, z: t.z + Math.sin(a) * 0.62 },
+    fov: 40,
+  };
+}
+
+/** Blends two shots by swinging around the target, so the camera never cuts through the body. */
+export function blendShots(a: Shot, b: Shot, t: CameraTarget, k: number): Shot {
+  const mix = (p: P, q: P): P => ({ x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k) });
+  const polar = (p: P) => ({ r: Math.hypot(p.x - t.x, p.z - t.z), a: Math.atan2(p.x - t.x, p.z - t.z) });
+  const pa = polar(a.position), pb = polar(b.position);
+  const r = lerp(pa.r, pb.r, k), ang = lerpAngle(pa.a, pb.a, k);
+  return {
+    position: { x: t.x + Math.sin(ang) * r, y: lerp(a.position.y, b.position.y, k), z: t.z + Math.cos(ang) * r },
+    lookAt: mix(a.lookAt, b.lookAt),
+    fov: lerp(a.fov, b.fov, k),
+  };
+}
