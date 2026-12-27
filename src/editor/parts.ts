@@ -1,0 +1,69 @@
+import type { BoneName } from '../anim/skeleton';
+import type { ChannelName } from '../anim/pose';
+
+export interface Slider {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+}
+export interface Part {
+  channel: ChannelName;
+  label: string;
+  group: 'Body' | 'Left' | 'Right';
+  /** Joint that shows and selects this part in the view. */
+  joint: BoneName;
+  /** How it is dragged in the view. */
+  drag: 'turn' | 'move' | 'none';
+  sliders: Slider[];
+}
+
+const deg = (label: string, max = 120): Slider => ({ label, min: -max, max, step: 1 });
+const metres = (label: string, min: number, max: number): Slider => ({ label, min, max, step: 0.005 });
+const turn = [deg('Bend'), deg('Twist'), deg('Lean')];
+
+const side = (s: 'L' | 'R'): Part[] => {
+  const group = s === 'L' ? 'Left' : 'Right';
+  return [
+    { channel: `clavi${s}`, label: 'Shoulder', group, joint: `clavi${s}`, drag: 'turn', sliders: turn },
+    { channel: `arm${s}`, label: 'Upper arm', group, joint: `arm${s}`, drag: 'turn', sliders: [deg('Bend', 180), deg('Twist', 180), deg('Lift', 180)] },
+    { channel: `elbow${s}`, label: 'Elbow', group, joint: `elbow${s}`, drag: 'turn', sliders: [deg('Bend', 150), deg('Twist', 150), deg('Side', 60)] },
+    { channel: `hand${s}`, label: 'Wrist', group, joint: `hand${s}`, drag: 'turn', sliders: turn },
+    {
+      channel: `reach${s}`, label: 'Hand target', group, joint: `fingers${s}`, drag: 'move',
+      sliders: [metres('Side', -1, 1), metres('Height', 0, 2.1), metres('Forward', -1, 1.2), { label: 'Strength', min: 0, max: 1, step: 0.05 }, deg('Elbow lift')],
+    },
+    { channel: `grip${s}`, label: 'Fist', group, joint: `tips${s}`, drag: 'none', sliders: [{ label: 'Close', min: 0, max: 1, step: 0.05 }] },
+    {
+      channel: `foot${s}`, label: 'Foot', group, joint: `foot${s}`, drag: 'move',
+      sliders: [metres('Side', -1, 1), metres('Height', 0, 1.2), metres('Forward', -1, 1), deg('Heel', 85), deg('Turn', 180)],
+    },
+  ];
+};
+
+export const PARTS: Part[] = [
+  { channel: 'move', label: 'Whole body', group: 'Body', joint: 'hips', drag: 'move', sliders: [metres('Side', -0.5, 0.5), metres('Height', -0.6, 0.3), metres('Forward', -0.5, 0.5)] },
+  { channel: 'hips', label: 'Hips', group: 'Body', joint: 'hips', drag: 'turn', sliders: turn },
+  { channel: 'spine', label: 'Waist', group: 'Body', joint: 'spine', drag: 'turn', sliders: turn },
+  { channel: 'chest', label: 'Chest', group: 'Body', joint: 'chest', drag: 'turn', sliders: turn },
+  { channel: 'neck', label: 'Neck', group: 'Body', joint: 'neck', drag: 'turn', sliders: turn },
+  { channel: 'head', label: 'Head', group: 'Body', joint: 'head', drag: 'turn', sliders: turn },
+  ...side('L'),
+  ...side('R'),
+];
+
+export const GAIT_SLIDERS: Record<string, Slider> = {
+  cycle: { label: 'Stride length', min: 0.5, max: 5, step: 0.05 },
+  duty: { label: 'Ground time', min: 0.1, max: 0.8, step: 0.005 },
+  front: { label: 'Land in front', min: 0, max: 1, step: 0.01 },
+  lift: { label: 'Foot lift', min: 0, max: 0.7, step: 0.005 },
+  toeOff: { label: 'Push-off heel', min: 0, max: 85, step: 1 },
+  heelStrike: { label: 'Landing toe', min: -20, max: 45, step: 1 },
+  kick: { label: 'Back kick', min: 0, max: 80, step: 1 },
+  width: { label: 'Feet apart', min: 0, max: 0.25, step: 0.002 },
+};
+
+export const CLIP_LABELS: Record<string, string> = {
+  idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', sprint: 'Sprint', plant: 'Plant and turn', rise: 'Jump up', fall: 'Falling', jab: 'Jab', cross: 'Cross',
+};
+export const CLIP_ORDER = ['idle', 'walk', 'run', 'sprint', 'plant', 'rise', 'fall', 'guard', 'jab', 'cross'];

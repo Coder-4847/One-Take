@@ -28,3 +28,15 @@ export function createWorld(): World {
   world.timestep = TICK;
   return world;
 }
+
+/** Casts straight down for the feet. Reuses one ray because it runs for both feet every frame. */
+export function createFloorProbe(world: World, ignore: RAPIER.Collider) {
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  return (x: number, z: number, fromY: number) => {
+    ray.origin = { x, y: fromY, z };
+    const hit = world.castRayAndGetNormal(ray, 0.95, true, undefined, GROUPS.groundQuery, ignore);
+    // Starting inside something means a wall or tall box, not a floor.
+    if (!hit || hit.timeOfImpact < 1e-4) return null;
+    return { y: fromY - hit.timeOfImpact, nx: hit.normal.x, ny: hit.normal.y, nz: hit.normal.z };
+  };
+}

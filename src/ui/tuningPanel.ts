@@ -9,6 +9,7 @@ export interface Stats {
   speed: number;
   height: number;
   backend: string;
+  animation: string;
 }
 
 /** Live tuning for feel, opened with the ` key. Loaded only when first used. */
@@ -39,7 +40,7 @@ export class TuningPanel {
     if (!this.open) return;
     this.readout.textContent =
       `${s.fps.toFixed(0)} fps  worst ${s.worstFrame.toFixed(1)} ms  ${s.backend}\n` +
-      `${s.state}  ${s.speed.toFixed(2)} m/s  height ${s.height.toFixed(2)} m`;
+      `${s.state}  ${s.speed.toFixed(2)} m/s  height ${s.height.toFixed(2)} m\n${s.animation}`;
   }
 
   private build(gui: GUI) {

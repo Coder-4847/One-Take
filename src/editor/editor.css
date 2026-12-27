@@ -1,0 +1,54 @@
+.editor { position: absolute; inset: 0; z-index: 2; display: grid; grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) 308px; gap: 0; font-size: 18px; pointer-events: none; }
+.editor > * { pointer-events: auto; background: rgb(16 19 22 / 0.92); }
+.editor button { margin: 0; padding: 7px 11px 8px; font-size: 18px; color: var(--paper); white-space: nowrap; }
+.editor button:hover:not(:disabled) { background: #2a3138; }
+.editor button:disabled { color: #6d6a64; cursor: default; }
+.editor button[aria-pressed='true'] { color: var(--ink); background: var(--accent); }
+.editor :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; background-clip: padding-box; }
+.editor button:focus-visible:not([aria-pressed='true']) { color: var(--paper); background: #2a3138; }
+.editor :is(h2, h3, p) { margin: 0; font-weight: 500; }
+.editor h2 { padding: 2px 11px 6px; font-size: 16px; color: var(--muted); }
+.editor h3 { margin-bottom: 8px; font-size: 21px; font-weight: 600; }
+
+.editor header { grid-column: 1 / -1; display: flex; overflow-x: auto; padding: 4px; }
+.editor .moves { grid-column: 1; display: flex; flex-direction: column; min-width: 148px; padding: 6px 4px; overflow-y: auto; }
+.editor .moves button { text-align: left; }
+.editor .moves .edited::after { content: 'edited'; margin-left: 9px; font-size: 14px; opacity: 0.7; }
+.editor aside { grid-column: 3; overflow-y: auto; padding: 10px 8px 16px; }
+.editor .parts { display: grid; grid-template-columns: repeat(3, 1fr); }
+.editor .parts button { width: 100%; padding: 5px 9px 6px; text-align: left; font-size: 17px; }
+.editor .inspector, .editor .gait { padding: 14px 10px 10px; }
+.editor .inspector p { color: var(--muted); line-height: 1.35; }
+.editor .gait { padding-top: 0; }
+.editor .gait summary { padding: 6px 0; font-size: 21px; font-weight: 600; cursor: pointer; }
+.editor .slider { display: grid; grid-template-columns: 84px 1fr 66px; align-items: center; gap: 9px; min-height: 36px; }
+.editor .slider span { color: var(--muted); }
+.editor input[type='range'] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); }
+.editor :is(input[type='number'], select) { font: inherit; font-size: 17px; color: var(--paper); background: #262d34; border: 0; border-radius: 2px; padding: 4px 6px; width: 100%; }
+.editor .tools { display: flex; flex-wrap: wrap; padding: 6px 0 0; }
+
+.editor footer { grid-column: 1 / -1; padding: 6px 14px 10px; }
+.editor .bar { display: flex; align-items: center; gap: 4px; overflow-x: auto; }
+.editor .bar select, .editor .bar input { width: auto; }
+.editor .bar input { width: 74px; }
+.editor .bar label { display: flex; align-items: center; gap: 7px; margin-left: 12px; color: var(--muted); white-space: nowrap; }
+.editor .time { margin-left: auto; padding: 0 6px 0 16px; font-variant-numeric: tabular-nums; }
+.editor .track { position: relative; height: 40px; margin: 8px 12px 0; background: linear-gradient(#3a434c, #3a434c) center / 100% 4px no-repeat; cursor: pointer; touch-action: none; }
+.editor .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--paper); pointer-events: none; }
+.editor button.key { position: absolute; top: 50%; width: 30px; height: 36px; margin: -18px 0 0 -15px; padding: 0; background: none; touch-action: none; }
+.editor button.key::before { content: ''; position: absolute; left: 8px; top: 11px; width: 14px; height: 14px; rotate: 45deg; background: var(--muted); }
+.editor button.key:hover { background: none; }
+.editor button.key:hover::before { background: var(--paper); }
+.editor button.key[aria-pressed='true'] { background: none; }
+.editor button.key[aria-pressed='true']::before { background: var(--accent); }
+.editor .twin { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; rotate: 45deg; background: #59636d; pointer-events: none; }
+.editor .event { position: absolute; bottom: -4px; padding-left: 5px; font-style: normal; font-size: 14px; line-height: 1; color: var(--muted); border-left: 1px solid var(--muted); pointer-events: none; }
+.editor .status { min-height: 1.3em; margin-top: 8px !important; font-size: 17px; color: var(--muted); }
+
+@media (max-width: 860px) {
+  .editor { grid-template: auto auto minmax(0, 1fr) 32vh auto / minmax(0, 1fr); }
+  .editor .moves { grid-column: 1; grid-row: 2; flex-direction: row; min-width: 0; overflow: auto hidden; padding: 0 4px 4px; }
+  .editor aside { grid-column: 1; grid-row: 4; }
+  .editor footer { grid-row: 5; }
+  .editor .parts button { padding-block: 8px 9px; }
+}

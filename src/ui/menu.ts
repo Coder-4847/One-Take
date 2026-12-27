@@ -28,6 +28,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 export interface MenuActions {
   start: () => void;
   restart: () => void;
+  editor: () => void;
   settingsChanged: () => void;
 }
 
@@ -37,6 +38,7 @@ export class Menu {
   private readonly heading = el('h1', '', 'One Take');
   private readonly startButton = el('button', 'primary', 'Start') as HTMLButtonElement;
   private readonly restartButton = el('button', '', 'Back to start mark') as HTMLButtonElement;
+  private readonly editorButton = el('button', '', 'Pose editor') as HTMLButtonElement;
   private readonly settingsPanel = el('div', 'settings');
   private readonly settingsButton = el('button', '', 'Settings') as HTMLButtonElement;
   private refreshers: (() => void)[] = [];
@@ -49,11 +51,12 @@ export class Menu {
     const column = el('div', 'column');
     this.startButton.addEventListener('click', () => actions.start());
     this.restartButton.addEventListener('click', () => actions.restart());
+    this.editorButton.addEventListener('click', () => actions.editor());
     this.settingsPanel.id = 'settings';
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.settingsButton, this.settingsPanel);
+    column.append(this.heading, this.startButton, this.restartButton, this.editorButton, this.settingsButton, this.settingsPanel);
     this.root.append(column);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {

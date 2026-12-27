@@ -214,6 +214,31 @@ for (const backend of backends) {
   await shot('cartons');
   await page.keyboard.up('KeyW');
 
+  // Left click punches, a second click chains, and the hand really travels forward.
+  await place(0, 0, 9, Math.PI);
+  await step(0.3);
+  const reach = () => page.evaluate(() => {
+    const j = window.oneTake.animator.rig.joints;
+    return [j.handL.p.z, j.handR.p.z];
+  });
+  await page.mouse.down();
+  await step(0.05);
+  await page.mouse.up();
+  await step(0.09);
+  const jab = await reach();
+  await shot('jab');
+  expect(jab[0] > 0.75, `${backend}: a click throws a jab (${jab[0].toFixed(2)} m)`);
+  await page.mouse.down();
+  await step(0.05);
+  await page.mouse.up();
+  let cross = 0;
+  for (let i = 0; i < 12; i++) {
+    await step(0.034);
+    cross = Math.max(cross, (await reach())[1]);
+  }
+  expect(cross > 0.75, `${backend}: a second click follows with a cross (${cross.toFixed(2)} m)`);
+  await step(1);
+
   // Controller only: walk, sprint with a tap, pause, change a setting, resume.
   await place(0, 0, 9, Math.PI);
   await page.evaluate(() => window.setPad([0, -0.45, 0, 0]));
@@ -234,8 +259,7 @@ for (const backend of backends) {
   };
   await press(9);
   expect((await state()).mode === 'paused', `${backend}: Start pauses`);
-  await press(13);
-  await press(13);
+  for (let i = 0; i < 6 && (await page.evaluate(() => document.activeElement.textContent)) !== 'Settings'; i++) await press(13);
   await press(0);
   await press(13);
   const before = await page.evaluate(() => document.querySelector('.settings output').textContent);

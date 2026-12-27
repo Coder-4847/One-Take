@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check:browser": "node tests/browser/check.mjs",
+    "check:editor": "node tests/browser/editor.mjs",
     "check:motion": "node tests/browser/motion.mjs"
   },
   "dependencies": {

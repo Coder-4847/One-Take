@@ -2,22 +2,33 @@ import { FixedStep } from './core/fixedStep';
 import { clamp, damp, lerp, lerpAngle, smooth } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
 import { Input } from './input/input';
-import { createWorld, TICK } from './physics/physics';
+import { createFloorProbe, createWorld, TICK } from './physics/physics';
 import { SOUNDSTAGE } from './world/soundstage';
 import { buildColliders, buildProps } from './world/stageGeometry';
 import { MOVEMENT } from './player/movementConfig';
 import { PlayerController, type MoveIntent } from './player/playerController';
-import { StandIn, type StandInInput } from './player/standIn';
+import { createFighter, MARA } from './player/characterMesh';
+import { Animator, type AnimatorInput } from './anim/animator';
+import { ClipLibrary } from './anim/library';
 import { CAMERA } from './camera/cameraConfig';
 import { blendShots, CameraRig, titleShot, type Shot } from './camera/cameraRig';
 import { Stage3D } from './render/renderer';
 import { buildPropMeshes, buildStageMesh } from './render/stageMesh';
+import type { PoseEditor } from './editor/poseEditor';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 import { TuningPanel } from './ui/tuningPanel';
 
-type Mode = 'title' | 'playing' | 'paused';
+type Mode = 'title' | 'playing' | 'paused' | 'editor';
 const INTRO_SECONDS = 1.1;
+
+const safeStorage = () => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
 
 export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onFatal: (message: string) => void) {
   const params = new URLSearchParams(location.search);
@@ -43,8 +54,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const player = new PlayerController(world, MOVEMENT, spawn);
   world.step();
 
-  const standIn = new StandIn();
-  view.scene.add(buildStageMesh(stage), standIn.root, ...propMeshes);
+  const clips = new ClipLibrary(safeStorage());
+  const { rig: body } = createFighter(MARA);
+  const animator = new Animator(body, clips, createFloorProbe(world, player.collider));
+  view.scene.add(buildStageMesh(stage), body.root, ...propMeshes);
 
   const input = new Input(canvas);
   const hud = new Hud(ui);
@@ -62,12 +75,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   let frames: number[] = [];
 
   const intent: MoveIntent = { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false };
-  const pose: StandInInput = { ...spawn, speed: 0, verticalSpeed: 0, turnSpeed: 0, grounded: true, state: 'idle' };
+  const pose: AnimatorInput = { ...spawn, speed: 0, verticalSpeed: 0, turnSpeed: 0, grounded: true, state: 'idle', lookYaw: spawn.facing, lookPitch: 0 };
   const rig = new CameraRig(world, CAMERA, pose);
-  standIn.snap(pose);
+  animator.snap(pose);
 
   player.onLand = (speed) => {
-    standIn.land(speed);
+    animator.land(speed);
     rig.land(speed);
     if (settings.rumble && speed > 5) input.rumble(clamp((speed - 4) / 12, 0, 0.8), 0.25, 90);
   };
@@ -82,9 +95,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       b.sleep();
       propPrevious[i] = propHome[i];
     });
-    Object.assign(pose, spawn, { speed: 0, verticalSpeed: 0, turnSpeed: 0 });
+    Object.assign(pose, spawn, { speed: 0, verticalSpeed: 0, turnSpeed: 0, lookYaw: spawn.facing, lookPitch: 0 });
     rig.reset(pose);
-    standIn.snap(pose);
+    animator.snap(pose);
   };
 
   const play = () => {
@@ -111,12 +124,45 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     menu.show('paused');
   };
 
+  let editor: PoseEditor | null = null;
+  const openEditor = async () => {
+    if (mode === 'editor' || mode === 'playing') return;
+    mode = 'editor';
+    menu.show('hidden');
+    ui.classList.add('editing');
+    restart();
+    body.root.visible = true;
+    body.root.rotation.z = 0;
+    try {
+      const { PoseEditor } = await import('./editor/poseEditor');
+      editor = new PoseEditor({
+        camera: view.camera, scene: view.scene, canvas, ui, rig: body, clips,
+        close: () => closeEditor(false),
+        play: () => closeEditor(true),
+      });
+    } catch (error) {
+      // Usually an old tab after an update. The rest of the game still works.
+      console.error(error);
+      closeEditor(false);
+    }
+  };
+  const closeEditor = (andPlay: boolean) => {
+    editor?.dispose();
+    editor = null;
+    ui.classList.remove('editing');
+    restart();
+    mode = 'title';
+    if (andPlay) play();
+    else menu.show('title');
+  };
+
   const menu = new Menu(ui, settings, {
     start: play,
     restart: () => {
       restart();
       play();
     },
+    editor: () => void openEditor(),
     settingsChanged: () => {
       saveSettings(settings);
       view.setQuality(settings.quality);
@@ -134,7 +180,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   });
   window.addEventListener('resize', () => view.resize());
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Backquote' || e.repeat) return;
+    if (e.code !== 'Backquote' || e.repeat || mode === 'editor') return;
     void tuning.toggle();
     if (tuning.open) input.unlock();
     else if (mode === 'playing') void input.lock();
@@ -157,6 +203,13 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     intent.jumpHeld = input.isHeld('jump') && jumpArmed;
     if (input.wasPressed('jump') && jumpArmed) player.queueJump();
     if (input.wasPressed('recenter')) rig.recenter();
+    if (input.wasPressed('light') && player.grounded && player.state !== 'pivot') animator.punch();
+    // A preview of punches for judging the animation. Real combat rules come in Phase 3.
+    if (animator.attack) {
+      intent.x *= 0.3;
+      intent.z *= 0.3;
+      intent.sprint = false;
+    }
   };
 
   const tick = (dt: number) => {
@@ -170,6 +223,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     time += dt;
     input.poll();
 
+    if (mode === 'editor') {
+      if (input.wasPressed('pause') && document.activeElement?.tagName !== 'INPUT') closeEditor(false);
+      editor?.frame(dt);
+      view.render();
+      return;
+    }
     if (mode === 'playing') {
       if (input.wasPressed('pause')) pause();
     } else {
@@ -198,6 +257,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       pose.turnSpeed = damp(pose.turnSpeed, player.turnSpeed, 0.04, dt);
       pose.grounded = player.grounded;
       pose.state = player.state;
+      pose.lookYaw = rig.yaw;
+      pose.lookPitch = rig.pitch;
       propMeshes.forEach((m, i) => {
         const p = props[i].translation(), r = props[i].rotation(), q = propPrevious[i];
         m.position.set(lerp(q.p.x, p.x, alpha), lerp(q.p.y, p.y, alpha), lerp(q.p.z, p.z, alpha));
@@ -206,7 +267,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     }
     // Time stands still on pause, but the title keeps breathing.
     if (mode !== 'paused') {
-      standIn.update(dt, pose);
+      animator.update(dt, pose);
       rig.update(pose, settings.fieldOfView, settings.cameraMotion, dt);
     }
 
@@ -225,13 +286,13 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       cam.updateProjectionMatrix();
     }
     // Squeezed against a wall the camera would sit inside her head, so hide the body.
-    standIn.root.visible = mode === 'title' || !!introFrom || rig.armLength > 0.62;
+    body.root.visible = mode === 'title' || !!introFrom || rig.armLength > 0.62;
 
     hud.update(dt, mode === 'playing', input.device === 'keyboard' && !input.locked && !tuning.open);
     frames.push(dt * 1000);
     if (frames.length >= 30) {
       fps = 1000 / (frames.reduce((s, f) => s + f, 0) / frames.length);
-      tuning.update({ fps, worstFrame: Math.max(...frames), state: player.state, speed: player.speed, height: player.current.y, backend: view.backend });
+      tuning.update({ fps, worstFrame: Math.max(...frames), state: player.state, speed: player.speed, height: player.current.y, backend: view.backend, animation: animator.describe() });
       frames = [];
     }
     view.render();
@@ -243,7 +304,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     m.quaternion.copy(props[i].rotation());
   });
 
-  return { view, player, standIn, rig, input, frame, pose, getMode: () => mode, restart, getFps: () => fps };
+  return { view, player, animator, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;

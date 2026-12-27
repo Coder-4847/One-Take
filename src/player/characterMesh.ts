@@ -1,0 +1,389 @@
+import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BONE_NAMES, createRig, updateJoint, type BoneName, type Rig } from '../anim/skeleton';
+import { paint } from '../render/stageMesh';
+
+/**
+ * One cross-section of a body part, in the space of the bone it belongs to.
+ * `rf` and `rb` are the depth in front of and behind the centre. `with` shares the ring with a
+ * second bone, which is what lets joints bend without tearing.
+ */
+interface Ring {
+  bone: BoneName;
+  y: number;
+  rx: number;
+  rf: number;
+  rb?: number;
+  x?: number;
+  z?: number;
+  with?: [BoneName, number];
+}
+/** Shoes run heel to toe instead: `y` is then the position along z, and depth is up and down. */
+type Axis = 'y' | 'z';
+
+export interface Palette {
+  skin: number;
+  hair: number;
+  jacket: number;
+  jacketDark: number;
+  shirt: number;
+  trousers: number;
+  belt: number;
+  shoe: number;
+  sole: number;
+  lips: number;
+}
+
+export const MARA: Palette = {
+  skin: 0xc18a68, hair: 0x201b1d, jacket: 0xb8492a, jacketDark: 0x8c351f, shirt: 0x272b31,
+  trousers: 0x39424e, belt: 0x23211f, shoe: 0xe8e1d3, sole: 0x2c2e32, lips: 0x9a5b4a,
+};
+
+const v = new THREE.Vector3();
+
+class BodyBuilder {
+  private readonly parts: THREE.BufferGeometry[] = [];
+  constructor(private readonly rig: Rig) {}
+
+  /** Skins a stack of rings, listed from top to bottom (or toe to heel). */
+  loft(rings: Ring[], sides: number, color: number, o: { axis?: Axis; variation?: number; turn?: number } = {}) {
+    const { axis = 'y', variation = 0.04, turn = 0.5 } = o;
+    const pos: number[] = [], index: number[] = [], weight: number[] = [];
+    const push = (r: Ring, i: number | null) => {
+      const a = i === null ? 0 : ((i + turn) / sides) * Math.PI * 2;
+      const s = i === null ? 0 : Math.sin(a), c = i === null ? 0 : Math.cos(a);
+      const depth = c * (c > 0 ? r.rf : (r.rb ?? r.rf));
+      if (axis === 'y') v.set((r.x ?? 0) + s * r.rx, r.y, (r.z ?? 0) + depth);
+      else v.set((r.x ?? 0) + s * r.rx, (r.z ?? 0) + depth, r.y);
+      const j = this.rig.joints[r.bone];
+      v.applyQuaternion(j.q).add(j.p);
+      pos.push(v.x, v.y, v.z);
+      const share = r.with?.[1] ?? 0;
+      index.push(BONE_NAMES.indexOf(r.bone), r.with ? BONE_NAMES.indexOf(r.with[0]) : 0, 0, 0);
+      weight.push(1 - share, share, 0, 0);
+    };
+    const n = rings.length;
+    for (let r = 0; r < n - 1; r++) {
+      for (let i = 0; i < sides; i++) {
+        push(rings[r + 1], i); push(rings[r + 1], i + 1); push(rings[r], i + 1);
+        push(rings[r + 1], i); push(rings[r], i + 1); push(rings[r], i);
+      }
+    }
+    for (let i = 0; i < sides; i++) {
+      push(rings[n - 1], null); push(rings[n - 1], i + 1); push(rings[n - 1], i);
+      push(rings[0], null); push(rings[0], i); push(rings[0], i + 1);
+    }
+    // Different axes wind differently. The signed volume says which way the faces point.
+    let volume = 0;
+    for (let i = 0; i < pos.length; i += 9) {
+      const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.slice(i, i + 9);
+      volume += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    }
+    if (volume < 0) {
+      const swap = (list: number[], size: number) => {
+        for (let t = 0; t < list.length; t += size * 3) {
+          for (let k = 0; k < size; k++) [list[t + size + k], list[t + size * 2 + k]] = [list[t + size * 2 + k], list[t + size + k]];
+        }
+      };
+      swap(pos, 3);
+      swap(index, 4);
+      swap(weight, 4);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+    g.computeVertexNormals();
+    this.parts.push(paint(g, color, variation, false));
+  }
+
+  build() {
+    return mergeGeometries(this.parts);
+  }
+}
+
+function buildHead(b: BodyBuilder, p: Palette) {
+  const bone = 'head' as const;
+  b.loft([
+    { bone, y: 0.226, rx: 0.036, rf: 0.032, rb: 0.052, z: -0.008 },
+    { bone, y: 0.2, rx: 0.058, rf: 0.056, rb: 0.08, z: -0.002 },
+    { bone, y: 0.165, rx: 0.068, rf: 0.076, rb: 0.092, z: 0.002 },
+    { bone, y: 0.14, rx: 0.07, rf: 0.081, rb: 0.094, z: 0.004 },
+    { bone, y: 0.121, rx: 0.068, rf: 0.072, rb: 0.092, z: 0.006 },
+    { bone, y: 0.098, rx: 0.068, rf: 0.076, rb: 0.088, z: 0.007 },
+    { bone, y: 0.072, rx: 0.062, rf: 0.075, rb: 0.08, z: 0.008 },
+    { bone, y: 0.047, rx: 0.055, rf: 0.076, rb: 0.066, z: 0.01 },
+    { bone, y: 0.022, rx: 0.046, rf: 0.07, rb: 0.05, z: 0.013 },
+    { bone, y: 0.003, rx: 0.028, rf: 0.045, rb: 0.026, z: 0.034 },
+  ], 12, p.skin, { variation: 0.022, turn: 0 });
+  // Nose.
+  b.loft([
+    { bone, y: 0.131, rx: 0.007, rf: 0.008, rb: 0.012, z: 0.079 },
+    { bone, y: 0.098, rx: 0.009, rf: 0.019, rb: 0.012, z: 0.081 },
+    { bone, y: 0.084, rx: 0.0135, rf: 0.023, rb: 0.012, z: 0.08 },
+    { bone, y: 0.075, rx: 0.011, rf: 0.013, rb: 0.01, z: 0.08 },
+  ], 6, p.skin, { variation: 0.03, turn: 0 });
+  // Lips.
+  b.loft([
+    { bone, y: 0.057, rx: 0.014, rf: 0.004, z: 0.0835 },
+    { bone, y: 0.0505, rx: 0.021, rf: 0.0055, z: 0.0825 },
+    { bone, y: 0.043, rx: 0.013, rf: 0.005, z: 0.0825 },
+  ], 6, p.lips, { variation: 0.02, turn: 0 });
+  for (const s of [1, -1]) {
+    // Eye white, iris, upper lid and brow.
+    const eye = (y: number, h: number, x: number, w: number, z: number, d: number, color: number) =>
+      b.loft([
+        { bone, y: y + h, rx: w * 0.55, rf: d, x: s * x, z },
+        { bone, y, rx: w, rf: d, x: s * x, z },
+        { bone, y: y - h, rx: w * 0.5, rf: d, x: s * x, z },
+      ], 6, color, { variation: 0, turn: 0 });
+    eye(0.1185, 0.0058, 0.0305, 0.0135, 0.0725, 0.005, 0xe9e2d8);
+    eye(0.1188, 0.0062, 0.0292, 0.0058, 0.0755, 0.0045, 0x2a1c16);
+    b.loft([
+      { bone, y: 0.1275, rx: 0.0145, rf: 0.006, x: s * 0.0312, z: 0.0735 },
+      { bone, y: 0.1235, rx: 0.0165, rf: 0.0075, x: s * 0.0312, z: 0.0725 },
+    ], 6, p.hair, { variation: 0, turn: 0 });
+    b.loft([
+      { bone, y: 0.147, rx: 0.015, rf: 0.006, x: s * 0.034, z: 0.076 },
+      { bone, y: 0.1405, rx: 0.018, rf: 0.006, x: s * 0.0325, z: 0.077 },
+    ], 6, p.hair, { variation: 0, turn: 0 });
+    // Ear.
+    b.loft([
+      { bone, y: 0.128, rx: 0.007, rf: 0.013, x: s * 0.071, z: -0.012 },
+      { bone, y: 0.11, rx: 0.009, rf: 0.014, x: s * 0.072, z: -0.012 },
+      { bone, y: 0.082, rx: 0.006, rf: 0.008, x: s * 0.067, z: -0.006 },
+    ], 6, p.skin, { variation: 0.03 });
+    // Loose strand framing the face.
+    b.loft([
+      { bone, y: 0.196, rx: 0.014, rf: 0.02, x: s * 0.05, z: 0.054 },
+      { bone, y: 0.16, rx: 0.009, rf: 0.02, x: s * 0.067, z: 0.047 },
+      { bone, y: 0.11, rx: 0.006, rf: 0.013, x: s * 0.072, z: 0.036 },
+      { bone, y: 0.052, rx: 0.003, rf: 0.005, x: s * 0.064, z: 0.034 },
+    ], 5, p.hair, { variation: 0.03 });
+  }
+  // Hair: a cap swept back, and the back of the head.
+  b.loft([
+    { bone, y: 0.25, rx: 0.026, rf: 0.026, rb: 0.036, z: -0.014 },
+    { bone, y: 0.236, rx: 0.055, rf: 0.054, rb: 0.074, z: -0.008 },
+    { bone, y: 0.207, rx: 0.073, rf: 0.073, rb: 0.096, z: -0.003 },
+    { bone, y: 0.176, rx: 0.0775, rf: 0.072, rb: 0.106, z: -0.002 },
+    { bone, y: 0.158, rx: 0.077, rf: 0.02, rb: 0.108, z: -0.002 },
+  ], 11, p.hair, { variation: 0.03, turn: 0 });
+  b.loft([
+    { bone, y: 0.17, rx: 0.077, rf: 0.012, rb: 0.092, z: -0.018 },
+    { bone, y: 0.115, rx: 0.074, rf: 0.004, rb: 0.084, z: -0.022 },
+    { bone, y: 0.06, rx: 0.06, rf: 0.004, rb: 0.06, z: -0.024 },
+    { bone, y: 0.03, rx: 0.042, rf: 0.004, rb: 0.036, z: -0.026 },
+  ], 9, p.hair, { variation: 0.03 });
+  // Hair tie and ponytail.
+  b.loft([
+    { bone: 'tail1', y: 0.022, rx: 0.026, rf: 0.026 },
+    { bone: 'tail1', y: -0.008, rx: 0.026, rf: 0.026 },
+  ], 7, p.jacketDark);
+  b.loft([
+    { bone: 'tail1', y: 0.0, rx: 0.02, rf: 0.02 },
+    { bone: 'tail1', y: -0.035, rx: 0.034, rf: 0.031 },
+    { bone: 'tail2', y: 0, rx: 0.034, rf: 0.03, with: ['tail1', 0.5] },
+    { bone: 'tail3', y: 0, rx: 0.029, rf: 0.026, with: ['tail2', 0.5] },
+    { bone: 'tail3', y: -0.06, rx: 0.02, rf: 0.018 },
+    { bone: 'tail3', y: -0.115, rx: 0.005, rf: 0.005 },
+  ], 7, p.hair, { variation: 0.03 });
+}
+
+function buildTorso(b: BodyBuilder, p: Palette) {
+  // Neck.
+  b.loft([
+    { bone: 'head', y: 0.045, rx: 0.044, rf: 0.044, rb: 0.052, z: -0.012 },
+    { bone: 'neck', y: 0.04, rx: 0.043, rf: 0.045, rb: 0.05, with: ['head', 0.4] },
+    { bone: 'neck', y: 0, rx: 0.049, rf: 0.048, rb: 0.054, with: ['chest', 0.4] },
+    { bone: 'chest', y: 0.21, rx: 0.075, rf: 0.056, rb: 0.056 },
+  ], 9, p.skin, { variation: 0.022 });
+  // Shirt, seen where the jacket is open and below its hem.
+  b.loft([
+    { bone: 'chest', y: 0.222, rx: 0.075, rf: 0.076, rb: 0.05 },
+    { bone: 'chest', y: 0.12, rx: 0.12, rf: 0.121, rb: 0.08, z: 0.004 },
+    { bone: 'chest', y: 0.0, rx: 0.118, rf: 0.107, rb: 0.08, with: ['spine', 0.35] },
+    { bone: 'spine', y: 0.02, rx: 0.12, rf: 0.094, rb: 0.084, with: ['hips', 0.25] },
+    { bone: 'hips', y: 0.05, rx: 0.13, rf: 0.095, rb: 0.092 },
+  ], 12, p.shirt);
+  // Jacket: a boxy cropped shell, open at the front.
+  b.loft([
+    { bone: 'chest', y: 0.262, rx: 0.066, rf: 0.044, rb: 0.066, z: -0.012, with: ['neck', 0.3] },
+    { bone: 'chest', y: 0.236, rx: 0.112, rf: 0.066, rb: 0.083, z: -0.01 },
+    { bone: 'chest', y: 0.205, rx: 0.158, rf: 0.09, rb: 0.1, z: -0.008 },
+    { bone: 'chest', y: 0.155, rx: 0.165, rf: 0.112, rb: 0.113, z: -0.004 },
+    { bone: 'chest', y: 0.085, rx: 0.158, rf: 0.118, rb: 0.112 },
+    { bone: 'chest', y: 0.005, rx: 0.147, rf: 0.107, rb: 0.103, with: ['spine', 0.4] },
+    { bone: 'spine', y: 0.03, rx: 0.146, rf: 0.107, rb: 0.106, with: ['hips', 0.3] },
+    { bone: 'spine', y: 0.0, rx: 0.151, rf: 0.112, rb: 0.112, with: ['hips', 0.45] },
+  ], 14, p.jacket);
+  b.loft([
+    { bone: 'spine', y: 0.012, rx: 0.156, rf: 0.117, rb: 0.117, with: ['hips', 0.45] },
+    { bone: 'spine', y: -0.022, rx: 0.151, rf: 0.112, rb: 0.112, with: ['hips', 0.55] },
+  ], 14, p.jacketDark);
+  // Front opening, drawn as a shirt panel with lapels.
+  b.loft([
+    { bone: 'chest', y: 0.225, rx: 0.036, rf: 0.012, z: 0.071 },
+    { bone: 'chest', y: 0.15, rx: 0.036, rf: 0.012, z: 0.106 },
+    { bone: 'chest', y: 0.06, rx: 0.028, rf: 0.011, z: 0.112 },
+    { bone: 'spine', y: 0.07, rx: 0.025, rf: 0.011, z: 0.1, with: ['chest', 0.4] },
+    { bone: 'spine', y: -0.02, rx: 0.023, rf: 0.012, z: 0.106, with: ['hips', 0.5] },
+  ], 6, p.shirt, { turn: 0 });
+  for (const s of [1, -1]) {
+    b.loft([
+      { bone: 'chest', y: 0.262, rx: 0.02, rf: 0.012, x: s * 0.052, z: 0.032 },
+      { bone: 'chest', y: 0.205, rx: 0.026, rf: 0.012, x: s * 0.056, z: 0.081 },
+      { bone: 'chest', y: 0.13, rx: 0.013, rf: 0.01, x: s * 0.043, z: 0.112 },
+    ], 5, p.jacketDark);
+  }
+  // Collar.
+  b.loft([
+    { bone: 'neck', y: 0.034, rx: 0.069, rf: 0.02, rb: 0.071, z: -0.006, with: ['chest', 0.6] },
+    { bone: 'chest', y: 0.25, rx: 0.078, rf: 0.03, rb: 0.076, z: -0.01 },
+    { bone: 'chest', y: 0.225, rx: 0.09, rf: 0.04, rb: 0.08, z: -0.01 },
+  ], 9, p.jacketDark);
+}
+
+function buildLegs(b: BodyBuilder, p: Palette) {
+  b.loft([
+    { bone: 'hips', y: 0.082, rx: 0.13, rf: 0.095, rb: 0.096 },
+    { bone: 'hips', y: 0.05, rx: 0.139, rf: 0.1, rb: 0.105 },
+    { bone: 'hips', y: 0.005, rx: 0.158, rf: 0.104, rb: 0.122 },
+    { bone: 'hips', y: -0.045, rx: 0.17, rf: 0.1, rb: 0.127, with: ['spine', 0] },
+    { bone: 'hips', y: -0.09, rx: 0.14, rf: 0.082, rb: 0.105 },
+    { bone: 'hips', y: -0.115, rx: 0.07, rf: 0.05, rb: 0.06 },
+  ], 12, p.trousers);
+  b.loft([
+    { bone: 'hips', y: 0.094, rx: 0.137, rf: 0.103, rb: 0.103 },
+    { bone: 'hips', y: 0.062, rx: 0.143, rf: 0.106, rb: 0.109 },
+  ], 12, p.belt, { variation: 0.02 });
+  b.loft([
+    { bone: 'hips', y: 0.094, rx: 0.016, rf: 0.006, z: 0.103 },
+    { bone: 'hips', y: 0.062, rx: 0.016, rf: 0.006, z: 0.106 },
+  ], 4, 0xa79a7c, { variation: 0.02 });
+
+  for (const side of ['L', 'R'] as const) {
+    const s = side === 'L' ? 1 : -1;
+    const thigh = `thigh${side}` as const, shin = `shin${side}` as const, foot = `foot${side}` as const, toe = `toe${side}` as const;
+    b.loft([
+      { bone: thigh, y: 0.045, rx: 0.05, rf: 0.062, rb: 0.08, x: s * -0.01, with: ['hips', 0.75] },
+      { bone: thigh, y: -0.02, rx: 0.079, rf: 0.085, rb: 0.106, x: s * -0.004, with: ['hips', 0.4] },
+      { bone: thigh, y: -0.1, rx: 0.084, rf: 0.093, rb: 0.098 },
+      { bone: thigh, y: -0.21, rx: 0.076, rf: 0.087, rb: 0.082, z: 0.004 },
+      { bone: thigh, y: -0.32, rx: 0.063, rf: 0.07, rb: 0.066, z: 0.004 },
+      { bone: thigh, y: -0.395, rx: 0.056, rf: 0.063, rb: 0.056, z: 0.004, with: [shin, 0.2] },
+      { bone: shin, y: 0, rx: 0.055, rf: 0.064, rb: 0.052, with: [thigh, 0.5] },
+      { bone: shin, y: -0.045, rx: 0.053, rf: 0.056, rb: 0.056, with: [thigh, 0.12] },
+      { bone: shin, y: -0.125, rx: 0.056, rf: 0.051, rb: 0.074, z: -0.004 },
+      { bone: shin, y: -0.23, rx: 0.05, rf: 0.047, rb: 0.062, z: -0.003 },
+      { bone: shin, y: -0.33, rx: 0.044, rf: 0.046, rb: 0.05 },
+      { bone: shin, y: -0.375, rx: 0.049, rf: 0.054, rb: 0.055 },
+      { bone: shin, y: -0.392, rx: 0.041, rf: 0.046, rb: 0.046 },
+    ], 10, p.trousers);
+    // Thigh pocket.
+    b.loft([
+      { bone: thigh, y: -0.17, rx: 0.012, rf: 0.046, x: s * 0.079, z: 0.002 },
+      { bone: thigh, y: -0.18, rx: 0.017, rf: 0.05, x: s * 0.078, z: 0.002 },
+      { bone: thigh, y: -0.29, rx: 0.015, rf: 0.044, x: s * 0.067, z: 0.002 },
+    ], 6, p.trousers, { variation: 0.05 });
+    // Sock.
+    b.loft([
+      { bone: shin, y: -0.36, rx: 0.034, rf: 0.037 },
+      { bone: foot, y: 0.0, rx: 0.036, rf: 0.04, rb: 0.042, with: [shin, 0.5] },
+      { bone: foot, y: -0.03, rx: 0.036, rf: 0.045, rb: 0.045 },
+    ], 8, p.shirt);
+    // Shoe, from toe to heel. The front follows the toe bone.
+    b.loft([
+      { bone: toe, y: 0.078, rx: 0.022, rf: 0.016, rb: 0.007, z: 0.002 },
+      { bone: toe, y: 0.06, rx: 0.038, rf: 0.026, rb: 0.008, z: 0.002 },
+      { bone: toe, y: 0.02, rx: 0.048, rf: 0.036, rb: 0.008, z: 0.002, with: [foot, 0.15] },
+      { bone: toe, y: -0.02, rx: 0.048, rf: 0.045, rb: 0.008, z: 0.002, with: [foot, 0.6] },
+      { bone: foot, y: 0.055, rx: 0.043, rf: 0.063, rb: 0.01, z: -0.056 },
+      { bone: foot, y: 0.025, rx: 0.039, rf: 0.078, rb: 0.01, z: -0.056 },
+      { bone: foot, y: -0.02, rx: 0.039, rf: 0.083, rb: 0.01, z: -0.056 },
+      { bone: foot, y: -0.052, rx: 0.033, rf: 0.075, rb: 0.01, z: -0.056 },
+      { bone: foot, y: -0.066, rx: 0.02, rf: 0.05, rb: 0.01, z: -0.054 },
+    ], 10, p.shoe, { axis: 'z', variation: 0.02 });
+    b.loft([
+      { bone: toe, y: 0.083, rx: 0.026, rf: 0.012, rb: 0.012, z: -0.013 },
+      { bone: toe, y: 0.055, rx: 0.044, rf: 0.012, rb: 0.012, z: -0.013 },
+      { bone: toe, y: 0.0, rx: 0.052, rf: 0.012, rb: 0.012, z: -0.013, with: [foot, 0.4] },
+      { bone: foot, y: 0.05, rx: 0.044, rf: 0.012, rb: 0.012, z: -0.073 },
+      { bone: foot, y: -0.03, rx: 0.043, rf: 0.014, rb: 0.012, z: -0.073 },
+      { bone: foot, y: -0.072, rx: 0.026, rf: 0.014, rb: 0.012, z: -0.073 },
+    ], 6, p.sole, { axis: 'z', variation: 0.02 });
+  }
+}
+
+function buildArms(b: BodyBuilder, p: Palette) {
+  for (const side of ['L', 'R'] as const) {
+    const s = side === 'L' ? 1 : -1;
+    const clavi = `clavi${side}` as const, arm = `arm${side}` as const, elbow = `elbow${side}` as const, hand = `hand${side}` as const;
+    const fingers = `fingers${side}` as const, tips = `tips${side}` as const;
+    // Shoulder and sleeve in one piece, so the shoulder keeps its shape when the arm lifts.
+    b.loft([
+      { bone: clavi, y: 0.026, rx: 0.028, rf: 0.032, rb: 0.04, x: s * 0.075, with: ['chest', 0.4] },
+      { bone: clavi, y: 0.023, rx: 0.033, rf: 0.044, rb: 0.05, x: s * 0.116, with: [arm, 0.35] },
+      { bone: arm, y: 0.0, rx: 0.046, rf: 0.054, rb: 0.056, x: s * -0.002, with: [clavi, 0.35] },
+      { bone: arm, y: -0.045, rx: 0.053, rf: 0.059, rb: 0.059, x: s * 0.001, with: [clavi, 0.12] },
+      { bone: arm, y: -0.1, rx: 0.051, rf: 0.056, rb: 0.054 },
+      { bone: arm, y: -0.18, rx: 0.046, rf: 0.049, rb: 0.048 },
+      { bone: arm, y: -0.24, rx: 0.044, rf: 0.044, rb: 0.049, with: [elbow, 0.2] },
+      { bone: elbow, y: 0, rx: 0.043, rf: 0.042, rb: 0.05, with: [arm, 0.5] },
+      { bone: elbow, y: -0.035, rx: 0.045, rf: 0.047, rb: 0.046, with: [arm, 0.1] },
+      { bone: elbow, y: -0.095, rx: 0.045, rf: 0.048, rb: 0.045 },
+    ], 10, p.jacket);
+    b.loft([
+      { bone: elbow, y: -0.082, rx: 0.048, rf: 0.051, rb: 0.048 },
+      { bone: elbow, y: -0.118, rx: 0.046, rf: 0.049, rb: 0.046 },
+    ], 10, p.jacketDark);
+    b.loft([
+      { bone: elbow, y: -0.09, rx: 0.036, rf: 0.04, rb: 0.038 },
+      { bone: elbow, y: -0.15, rx: 0.034, rf: 0.037, rb: 0.035 },
+      { bone: elbow, y: -0.215, rx: 0.024, rf: 0.028, rb: 0.028, with: [hand, 0.2] },
+      { bone: hand, y: 0.0, rx: 0.021, rf: 0.027, rb: 0.027, with: [elbow, 0.4] },
+      { bone: hand, y: -0.022, rx: 0.021, rf: 0.033, rb: 0.033 },
+      { bone: hand, y: -0.055, rx: 0.02, rf: 0.041, rb: 0.038 },
+      { bone: hand, y: -0.082, rx: 0.018, rf: 0.04, rb: 0.037, with: [fingers, 0.3] },
+    ], 8, p.skin, { variation: 0.022 });
+    b.loft([
+      { bone: fingers, y: 0.006, rx: 0.017, rf: 0.036, rb: 0.037, with: [hand, 0.4] },
+      { bone: fingers, y: -0.02, rx: 0.0155, rf: 0.036, rb: 0.036 },
+      { bone: tips, y: 0, rx: 0.014, rf: 0.034, rb: 0.034, with: [fingers, 0.5] },
+      { bone: tips, y: -0.028, rx: 0.0125, rf: 0.031, rb: 0.03 },
+      { bone: tips, y: -0.046, rx: 0.007, rf: 0.024, rb: 0.022 },
+    ], 8, p.skin, { variation: 0.03 });
+    // Thumb, folded across the front of the hand.
+    b.loft([
+      { bone: hand, y: -0.016, rx: 0.014, rf: 0.013, x: s * -0.006, z: 0.03 },
+      { bone: hand, y: -0.045, rx: 0.014, rf: 0.013, x: s * -0.014, z: 0.045 },
+      { bone: hand, y: -0.078, rx: 0.011, rf: 0.011, x: s * -0.024, z: 0.046 },
+      { bone: hand, y: -0.098, rx: 0.006, rf: 0.007, x: s * -0.03, z: 0.041 },
+    ], 6, p.skin, { variation: 0.03 });
+  }
+}
+
+/** Builds a fighter's rig and its single skinned mesh. */
+export function createFighter(palette: Palette): { rig: Rig; mesh: THREE.SkinnedMesh } {
+  const rig = createRig();
+  // Shape the body with the arms part-way up. It then bends equally well down and forward.
+  for (const [name, z] of [['armL', 0.7], ['armR', -0.7]] as const) rig.joints[name].bone.rotation.z = z;
+  for (const name of BONE_NAMES) updateJoint(rig.joints[name]);
+  rig.root.updateMatrixWorld(true);
+
+  const b = new BodyBuilder(rig);
+  buildTorso(b, palette);
+  buildLegs(b, palette);
+  buildArms(b, palette);
+  buildHead(b, palette);
+
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, flatShading: true });
+  const mesh = new THREE.SkinnedMesh(b.build(), material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  // The mesh follows the bones, so its own bounds say nothing about where it is.
+  mesh.frustumCulled = false;
+  rig.root.add(mesh);
+  const skeleton = new THREE.Skeleton(BONE_NAMES.map((n) => rig.joints[n].bone));
+  mesh.bind(skeleton, new THREE.Matrix4());
+  return { rig, mesh };
+}
