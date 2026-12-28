@@ -74,9 +74,31 @@ export class FightSounds {
     this.hiss('bandpass', this.vary(heavy ? 500 : 900), heavy ? 220 : 380, 1.6, heavy ? 0.5 : 0.3, heavy ? 0.2 : 0.12, 0.03);
   }
   hit(power: number) {
+    // Three layers: the slap on top, the body in the middle, and weight below that arrives a touch later.
+    if (power > 0.45) this.later(0.012, () => this.tone('sine', this.vary(82), 30, 0.55 + power * 0.7, 0.2 + power * 0.18));
+    if (power > 0.7) this.hiss('bandpass', this.vary(420), 140, 1.4, 0.9, 0.13);
     this.hiss('lowpass', this.vary(3200 + power * 1500), 260, 0.7, 0.75 + power * 0.4, 0.07 + power * 0.05);
     this.tone('sine', this.vary(190 - power * 50), 44, 0.7 + power * 0.5, 0.12 + power * 0.14);
     if (power > 0.5) this.hiss('bandpass', this.vary(1500), 700, 2.5, 0.5, 0.045);
+  }
+  /** Air rising while a running attack is charged. Called again and again as it grows. */
+  charge(amount: number) {
+    this.hiss('bandpass', 300 + amount * 900, 380 + amount * 1200, 3, 0.05 + amount * 0.1, 0.12, 0.05);
+  }
+  /** Pushing off the floor. */
+  leap() {
+    this.tone('sine', 120, 50, 0.4, 0.12);
+    this.hiss('bandpass', 380, 1100, 1.2, 0.5, 0.26, 0.08);
+  }
+  /** The moment everything slows down for a finisher. */
+  finish() {
+    this.tone('sine', 62, 27, 1, 0.9);
+    this.hiss('lowpass', 900, 90, 0.8, 0.5, 0.6);
+  }
+  /** Bone and cloth: a joint forced the wrong way. */
+  crack() {
+    this.hiss('highpass', 2600, 1400, 1, 0.6, 0.03);
+    this.later(0.025, () => this.hiss('bandpass', 1700, 700, 4, 0.7, 0.05));
   }
   block() {
     this.hiss('lowpass', this.vary(1100), 200, 0.8, 0.7, 0.08);

@@ -2,15 +2,55 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 4 is ready to test. Phase 5 waits for approval.
+**Now:** Phase 5 is ready to test. Phase 6 waits for approval.
+
+Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
 | Phase | Status |
 |---|---|
 | 1. Engine, camera, input, movement | Done |
 | 2. Skeleton, animation system, pose editor | Done |
 | 3. Melee, parry, hit reactions | Done |
-| 4. Guns, pickups, throws, disarms | Ready to test |
-| 5 to 15 | Not started |
+| 4. Guns, pickups, throws, disarms | Done |
+| 5. Combat flow: fluid motion, combos, takedowns, finishers | Ready to test |
+| 6. Quality gate: one finished room, with the big graphics upgrade | Not started |
+| 7 to 16 | Not started |
+
+## Phase 5: combat flow
+
+Done when: fighting looks and feels fluid, varied and heavy.
+
+### Built
+- Moves carry their momentum into the next one instead of fading between poses.
+- Real footwork in fights: feet stay planted and take quick steps instead of sliding with the body.
+- Fists, feet and hands are guided onto his body, so blows touch him and grips hold him.
+- Ten new attacks: elbow, body hook, knee, spinning backfist, leg kick, push kick, axe kick, leaping punch, flying knee, flying kick.
+- Two punch strings that take turns, other openers depending on the stick, and a heavy branch from every step.
+- Attacks on the run. Holding heavy in a sprint charges a flying kick.
+- Three takedowns for two bodies: groin kick, roll over his back and throw; hip throw; two knees and a push kick.
+- Four finishers on Q + E (LB + RB) when he is nearly beaten: three by hand, one with a gun. They get their own camera, black bars and slow motion.
+- More weight: a slow follow-through after each hit-stop, stronger camera and gun kick, trails behind fists and feet, deeper hit sounds, two new ways for him to be hit.
+- New light and image: stronger warm key and cool rim light, soft contact shadows, an edge light on both fighters, a film colour grade and grain.
+- 24 new clips in the pose editor.
+
+### Decisions
+- Takedowns and finishers turn to the side with room, and take turns, so the same one does not repeat.
+- He reads the same button pressed over and over, whatever move it becomes, and he learns to break repeated grabs.
+- Both fighters are safe from other harm during a planned move.
+- Contact shadows run only on high quality.
+
+### Still weak
+- Flying bodies from some kicks fall a little stiffly, almost upright, before they crumple.
+- Knees and elbows are placed by distance only. They are not bent onto him like fists and feet.
+- In the roll over his back her hands do not push off him.
+- In the flying kick she passes over low boxes without touching them.
+- Faces still do not react.
+- The room itself is unchanged. That is Phase 6.
+
+### Not verified
+- Whether it is fun, and how the new sounds sound.
+- Frame rate of the new image on a real graphics card. Medium and low quality are lighter.
+- Everything listed as not verified in Phase 1.
 
 ## Phase 4: guns, pickups, throws, disarms
 

@@ -17,7 +17,6 @@ export class Gunplay {
   readonly armoury: Armoury;
   /** Seconds until the pulled trigger fires, while the arm comes up. */
   private trigger = -1;
-  private clinch: { left: number; angle: number } | null = null;
   private round = 0;
   /** She is locked onto him rather than aiming where the camera looks. */
   locked = false;
@@ -36,7 +35,6 @@ export class Gunplay {
 
   reset() {
     this.trigger = -1;
-    this.clinch = null;
     this.round = 0;
     this.armoury.reset();
     this.arm();
@@ -103,7 +101,7 @@ export class Gunplay {
 
   tick(dt: number, c: Command) {
     const { mara, thug, active } = this.fight;
-    this.point(c);
+    if (mara.state !== 'duet') this.point(c);
     if (this.trigger >= 0) {
       // Being hit, or choosing to strike, takes the finger off the trigger.
       if (!mara.held || !['free', 'dodge', 'parry'].includes(mara.state)) this.trigger = -1;
@@ -121,7 +119,6 @@ export class Gunplay {
       if (thug.time < thug.moment('hit') - COMBAT.aimLock) thug.gunPitch = Math.atan2(mara.y + CHEST - (thug.y + 1.38), Math.max(thug.toward(mara).distance, 0.4));
       thug.gunYaw = thug.aim;
     }
-    this.holdClinch(dt);
   }
 
   /** One pull of the trigger. */
@@ -192,6 +189,23 @@ export class Gunplay {
     return thug.state !== 'attack' || thug.fired >= t.burst || !thug.held?.ammo;
   }
 
+  /** A shot inside a planned move: always lands, and never needs a last round. */
+  showpiece(at: Spot) {
+    const { mara, thug } = this.fight;
+    const item = mara.held;
+    if (!item?.weapon.shot) return;
+    item.ammo = Math.max(0, item.ammo - 1);
+    this.pointAt(at);
+    mara.aiming = COMBAT.aimHold;
+    this.fight.emit({ type: 'shot', who: mara, item, ends: [{ ...at, wall: false }], close: mara.toward(thug).distance < COMBAT.pointBlank, reaches: true, x: mara.x, y: mara.y + 1.38, z: mara.z });
+  }
+  private pointAt(at: Spot) {
+    const { mara } = this.fight;
+    const x = at.x - mara.x, z = at.z - mara.z;
+    mara.gunYaw = Math.atan2(x, z);
+    mara.gunPitch = Math.atan2(at.y - (mara.y + 1.38), Math.max(Math.hypot(x, z), 0.35));
+  }
+
   // ---- hands
 
   /** What the grab button would do right now. The screen shows this and the button does it. */
@@ -232,7 +246,7 @@ export class Gunplay {
         if (thug.state === 'attack') thug.struck = true;
         return;
       case 'throw':
-        mara.attack('grab', angle);
+        this.takedown(angle);
         return;
       default: {
         const item = pick.item!;
@@ -270,42 +284,28 @@ export class Gunplay {
     if (!this.fight.strain(foe, move.posture)) foe.enter('recoil', 'recoil', { fade: 0.03 });
   }
 
-  /** Both hands on him. A throw beats a guard, but not someone who is already striking. */
+  /** A planned move for two, unless he is quicker or has seen it coming. */
+  private takedown(angle: number) {
+    const { mara, thug, brain, stunt } = this.fight;
+    const open = !['attack', 'dodge'].includes(thug.state) && !(thug.state !== 'stunned' && brain.readsGrab());
+    if (!open || !thug.body.grounded) return mara.attack('grab', angle);
+    brain.sawHit('grab');
+    const { name, mirror } = stunt.pick(['over', 'knees', 'hip']);
+    this.fight.clearInput();
+    stunt.start(name, mirror);
+  }
+
+  /** She reaches for someone who was ready for it. */
   grabBody(f: Fighter, foe: Fighter, move: Move) {
     const { angle, distance } = f.toward(foe);
     if (!foe.standing || distance > move.reach || ['attack', 'dodge'].includes(foe.state)) return;
-    if (this.fight.brain.readsGrab()) {
-      f.enter('recoil', 'recoil', { fade: 0.03 });
-      f.slide.x -= Math.sin(angle) * 2;
-      f.slide.z -= Math.cos(angle) * 2;
-      this.fight.brain.sawHit('grab');
-      this.fight.brain.deflected();
-      this.fight.emit({ type: 'block', who: foe, by: f, move, angle, ...this.fight.spot(foe, 1.3) });
-      foe.free();
-      return;
-    }
-    foe.enter('hit', 'hitBody', { fade: 0.05 });
-    this.clinch = { left: COMBAT.grabRelease - f.moment('hit'), angle };
-    this.fight.emit({ type: 'clinch', who: foe, strength: 1, ...this.fight.spot(foe, 1.2) });
-  }
-
-  private holdClinch(dt: number) {
-    const c = this.clinch;
-    if (!c) return;
-    const { mara, thug } = this.fight;
-    if (mara.moveName !== 'grab' || thug.limp) {
-      this.clinch = null;
-      return;
-    }
-    // He is pulled in and round before he lets go of the floor.
-    const { angle, distance } = mara.toward(thug);
-    const pull = clamp((0.62 - distance) * 9, -3, 3);
-    thug.slide.x = Math.sin(angle) * pull;
-    thug.slide.z = Math.cos(angle) * pull;
-    if ((c.left -= dt) > 0) return;
-    this.clinch = null;
-    const away = c.angle + 1.25;
-    this.fight.hurt(mara, thug, 'grab', MOVES.grab, away, this.fight.spot(thug, 1.1));
+    f.enter('recoil', 'recoil', { fade: 0.03 });
+    f.slide.x -= Math.sin(angle) * 2;
+    f.slide.z -= Math.cos(angle) * 2;
+    this.fight.brain.sawHit('grab');
+    this.fight.brain.deflected();
+    this.fight.emit({ type: 'block', who: foe, by: f, move, angle, ...this.fight.spot(foe, 1.3) });
+    foe.free();
   }
 
   // ---- loose weapons

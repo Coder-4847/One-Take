@@ -50,6 +50,12 @@ export class CameraRig {
   /** Opponent to keep in frame, or null. */
   focus: P | null = null;
   private fight = 0;
+  /** A staged view for finishers: a slow orbit from the side, or null. */
+  scene: { x: number; y: number; z: number; yaw: number; distance: number } | null = null;
+  private readonly set = { x: 0, y: 0, z: 0, yaw: 0, distance: 2.6 };
+  private staged = 0;
+  /** 0 to 1 while a running attack is charged: the view stretches. */
+  charge = 0;
   private readonly mid: P = { x: 0, y: 0, z: 0 };
   private readonly kickX = new Spring(9, 0.34);
   private readonly kickY = new Spring(10, 0.32);
@@ -75,6 +81,8 @@ export class CameraRig {
     this.pivot.y = t.y + this.config.height;
     this.pivot.z = t.z;
     this.focus = null;
+    this.scene = null;
+    this.staged = this.charge = 0;
     this.fight = this.mid.x = this.mid.z = 0;
     for (const s of [this.dip, this.kickX, this.kickY, this.kickZ]) s.value = s.velocity = 0;
     this.zoom = this.armLength = this.config.distance;
@@ -144,7 +152,7 @@ export class CameraRig {
 
     const rush = smooth(remap(t.speed, 5.8, 7.6));
     this.zoom = damp(this.zoom, lerp(lerp(c.distance, c.fightDistance, this.fight), c.sprintDistance, rush), c.zoomHalfLife, dt);
-    this.fovKick = damp(this.fovKick, rush * c.sprintFov * motion, 0.13, dt);
+    this.fovKick = damp(this.fovKick, (rush * c.sprintFov + this.charge * 9) * motion, 0.13, dt);
     this.fov = baseFov + this.fovKick;
 
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
@@ -177,6 +185,45 @@ export class CameraRig {
     this.position.y += ky * 0.4;
     this.position.z += right.z * kx * 0.4;
     this.fov -= clamp(kz, 0, 1) * 9;
+    this.stage(dt, right, kx, ky);
+  }
+
+  /** Which side of a pair has room for the camera: 1 is to the left of `heading`. */
+  openSide(x: number, y: number, z: number, heading: number) {
+    const room = (s: number) => this.sweep({ x, y, z }, { x: Math.sin(heading + s * 1.25), y: 0, z: Math.cos(heading + s * 1.25) }, 3);
+    const left = room(1), right = room(-1);
+    // With room on both sides, stay on the one the view already comes from.
+    const near = Math.cos(angleDelta(heading + 1.25, this.yaw + Math.PI)) > 0 ? 1 : -1;
+    return Math.abs(left - right) < 0.4 ? near : left > right ? 1 : -1;
+  }
+
+  private stage(dt: number, right: P, kx: number, ky: number) {
+    const { scene, set } = this;
+    if (scene) {
+      const k = this.staged < 0.02 ? 1 : 1 - Math.pow(2, -dt / 0.09);
+      set.x = lerp(set.x, scene.x, k);
+      set.y = lerp(set.y, scene.y, k);
+      set.z = lerp(set.z, scene.z, k);
+      set.yaw = this.staged < 0.02 ? scene.yaw : lerpAngle(set.yaw, scene.yaw, k);
+      set.distance = scene.distance;
+    }
+    this.staged = damp(this.staged, scene ? 1 : 0, scene ? 0.055 : 0.13, dt);
+    if (this.staged < 0.004) {
+      this.staged = 0;
+      return;
+    }
+    const k = smooth(this.staged);
+    const out = { x: Math.sin(set.yaw), y: 0.04, z: Math.cos(set.yaw) };
+    const far = this.sweep(set, out, set.distance);
+    const p = this.position, l = this.lookAt;
+    p.x = lerp(p.x, set.x + out.x * far + right.x * kx * 0.3, k);
+    p.y = lerp(p.y, set.y + out.y * far + ky * 0.3, k);
+    p.z = lerp(p.z, set.z + out.z * far + right.z * kx * 0.3, k);
+    l.x = lerp(l.x, set.x + right.x * kx, k);
+    l.y = lerp(l.y, set.y - 0.02 + ky, k);
+    l.z = lerp(l.z, set.z + right.z * kx, k);
+    this.fov = lerp(this.fov, 47, k);
+    this.armLength = Math.max(this.armLength, 0.7);
   }
 
   private sweep(from: P, dir: P, distance: number) {

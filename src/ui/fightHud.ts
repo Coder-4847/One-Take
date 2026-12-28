@@ -52,7 +52,7 @@ class Bars {
   }
 }
 
-const GRABS: Record<GrabKind, string> = { catch: 'Catch', disarm: 'Disarm', throw: 'Throw him', pick: 'Pick up', toss: 'Throw' };
+const GRABS: Record<GrabKind, string> = { finish: 'Finish him', catch: 'Catch', disarm: 'Disarm', throw: 'Take him down', pick: 'Pick up', toss: 'Throw' };
 
 /** What she holds, the rounds left in it, and what the hand button would do. */
 export class WeaponHud {
@@ -62,6 +62,7 @@ export class WeaponHud {
   private readonly prompt: HTMLElement;
   private readonly key: HTMLElement;
   private readonly action: HTMLElement;
+  private readonly second: HTMLElement;
   private readonly mark: HTMLElement;
   private shown = '';
 
@@ -71,6 +72,7 @@ export class WeaponHud {
     this.rounds = div('rounds', this.root);
     this.prompt = div('prompt', parent);
     this.key = this.prompt.appendChild(document.createElement('kbd'));
+    this.second = this.prompt.appendChild(document.createElement('kbd'));
     this.action = this.prompt.appendChild(document.createElement('span'));
     this.mark = div('mark', parent);
   }
@@ -98,7 +100,11 @@ export class WeaponHud {
     const show = playing && choice && choice.kind !== 'toss' && mara.state !== 'dead';
     this.prompt.classList.toggle('on', !!show);
     if (show) {
-      this.key.textContent = device === 'gamepad' ? 'RB' : 'E';
+      const end = choice.kind === 'finish';
+      this.key.textContent = end ? (device === 'gamepad' ? 'LB' : 'Q') : device === 'gamepad' ? 'RB' : 'E';
+      this.second.hidden = !end;
+      this.second.textContent = device === 'gamepad' ? 'RB' : 'E';
+      this.prompt.classList.toggle('finish', end);
       this.action.textContent = choice.item && choice.kind === 'pick' ? `Pick up ${WEAPONS[choice.item.kind].name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : GRABS[choice.kind];
       this.prompt.classList.toggle('now', choice.kind === 'catch' || choice.kind === 'disarm');
     }

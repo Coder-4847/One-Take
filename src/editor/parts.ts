@@ -66,7 +66,11 @@ export const GAIT_SLIDERS: Record<string, Slider> = {
 export const CLIP_LABELS: Record<string, string> = {
   idle: 'Idle', walk: 'Walk', run: 'Run', sprint: 'Sprint', plant: 'Plant and turn', rise: 'Jump up', fall: 'Falling',
   guard: 'Guard', jab: 'Jab', cross: 'Cross', hook: 'Hook', uppercut: 'Uppercut', roundhouse: 'Roundhouse', spinkick: 'Spin kick', sweep: 'Sweep',
-  parry: 'Parry', block: 'Block', blockHit: 'Block hit', dodge: 'Dodge', hitHead: 'Hit: head', hitBody: 'Hit: body', stagger: 'Stagger', recoil: 'Parried',
+  elbow: 'Elbow', bodyhook: 'Body hook', knee: 'Knee', backfist: 'Spinning backfist', legkick: 'Leg kick', pushkick: 'Push kick', axekick: 'Axe kick',
+  superman: 'Leaping punch', flyingknee: 'Flying knee', flyingkick: 'Flying kick',
+  overMara: 'Over the top: Mara', overThug: 'Over the top: thug', hipMara: 'Hip throw: Mara', hipThug: 'Hip throw: thug', kneesMara: 'Clinch: Mara', kneesThug: 'Clinch: thug',
+  finaleMara: 'Last word: Mara', finaleThug: 'Last word: thug', lockMara: 'Broken wing: Mara', lockThug: 'Broken wing: thug', gunMara: 'Close-up: Mara', gunThug: 'Close-up: thug',
+  parry: 'Parry', block: 'Block', blockHit: 'Block hit', dodge: 'Dodge', hitHead: 'Hit: head', hitBody: 'Hit: body', hitTurn: 'Hit: turned', hitLeg: 'Hit: leg', stagger: 'Stagger', recoil: 'Parried',
   toss: 'Throw item', disarm: 'Disarm', grab: 'Body throw', kickup: 'Kick up gun', catch: 'Catch',
   stunned: 'Stunned', riseBack: 'Get up: back', riseFront: 'Get up: front', brawl: 'Thug stance', thugStraight: 'Thug punch', thugSwing: 'Thug swing', thugKick: 'Thug kick', thugAim: 'Thug aim',
 };

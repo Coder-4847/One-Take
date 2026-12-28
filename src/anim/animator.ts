@@ -8,6 +8,8 @@ import type { ClipLibrary } from './library';
 import { Pose } from './pose';
 import { applyPose, type FootGround } from './solver';
 import { HoldLayer, type HoldInput } from './holdLayer';
+import { Inertia } from './inertia';
+import { applyContacts, type Contact } from './contact';
 import { BONE_NAMES, updateJoint, type BoneName, type Rig } from './skeleton';
 
 export interface AnimatorInput {
@@ -33,6 +35,10 @@ export interface AnimatorInput {
   tilt?: { x: number; z: number };
   /** What she carries and where it points. */
   hold?: HoldInput | null;
+  /** What her hands and feet should really touch this frame. */
+  contacts?: readonly Contact[];
+  /** 0 to 1 while a running attack is being charged. */
+  charge?: number;
 }
 
 /** Finds the floor near a point, for the feet. */
@@ -54,6 +60,10 @@ interface Anchor {
 const newAnchor = (): Anchor => ({ x: 0, z: 0, yaw: 0, lift: 0, pitch: 0, step: -1, fromX: 0, fromZ: 0, fromYaw: 0, fromLift: 0 });
 
 const STEP_TIME = 0.19;
+/** How far a foot may be from its place in the middle of a move before it steps, in metres. */
+const QUICK_STEP = 0.1;
+/** Shortest way from one angle to another, in degrees. */
+const turnDelta = (from: number, to: number) => ((((to - from + 180) % 360) + 360) % 360) - 180;
 const STEP_DISTANCE = 0.11;
 const STEP_ANGLE = 24 * DEG;
 const GUARD_HOLD = 1.5;
@@ -87,6 +97,10 @@ export class Animator {
   private readonly tiltX = new Spring(4, 0.9);
   private readonly tiltZ = new Spring(4, 0.9);
   readonly holding = new HoldLayer();
+  private readonly inertia = new Inertia();
+  /** Seconds the change of move on this frame should take to settle. Zero on every other frame. */
+  private change = 0;
+  private charge = 0;
   private readonly tailPitch = new Spring(2.2, 0.32);
   private readonly tailYaw = new Spring(2, 0.32);
 
@@ -98,10 +112,10 @@ export class Animator {
   private guardHold = 0;
   private action: ActionView | null = null;
   private actionWeight = 0;
-  private fading: ActionView | null = null;
-  private fadeWeight = 0;
-  private fadeFrom = 0;
-  private fadeLeft = 0;
+  /** Time since the last action ended, while its last footwork settles. */
+  private settle = 0;
+  /** 1 at the start of a move, falling to 0 while a kicking foot is still on its way in. */
+  private catchUp = 0;
   private carried: { q: Map<BoneName, Quaternion>; hips: Vector3; weight: number; time: number } | null = null;
   private lastSpeed = 0;
   private lastFacing = 0;
@@ -140,11 +154,12 @@ export class Animator {
     this.lastY = i.y;
     this.lastFacing = i.facing;
     this.lastSpeed = i.speed;
-    this.stepOffset = this.pelvisDrop = this.moving = this.air = this.plant = this.guard = this.guardHold = this.actionWeight = this.fadeWeight = this.fadeFrom = this.fadeLeft = 0;
-    this.action = this.fading = this.carried = null;
+    this.stepOffset = this.pelvisDrop = this.moving = this.air = this.plant = this.guard = this.guardHold = this.actionWeight = this.settle = this.change = this.charge = 0;
+    this.action = this.carried = null;
     this.holding.reset();
     for (const s of [this.nod, this.twist, this.tiltX, this.tiltZ, this.squash, this.lean, this.bank, this.tailPitch, this.tailYaw]) s.value = s.velocity = 0;
     this.clips.sampler('idle').sample(0, this.stand);
+    this.inertia.reset(this.stand);
     for (const side of SIDES) {
       const a = this.anchors[side];
       Object.assign(a, newAnchor());
@@ -176,7 +191,8 @@ export class Animator {
     const sprint = smooth(remap(speed, c.runSpeed, c.sprintSpeed));
     this.sampleSteps(dt, i, run, sprint);
     if (this.guard > 0.001) this.steps.blend(this.clips.sampler(stance).sample(this.time, this.temp), this.guard * (i.guard ? 1 : (1 - run) * 0.9), 0);
-    this.layerActions(this.steps);
+    // Out of a run, the feet leave their stride smoothly instead of jumping to the strike.
+    this.layerActions(this.steps, false);
 
     this.updateFeet(dt, i, mv);
     const pose = this.final.copy(this.stand).blend(this.steps, smooth(mv));
@@ -198,41 +214,45 @@ export class Animator {
       pose.blend(air, this.air);
     }
 
+    this.inertia.apply(pose, this.change, dt);
     this.addMotion(dt, i, pose, mv);
     this.fitToFloor(dt, i, pose);
     // Strikes need both arms, but a raised gun wins over any of them.
     const hold = i.hold ?? null;
     this.holding.shape(dt, hold, pose, rig, { moving: mv, guard: this.guard, busy: i.action ? this.actionWeight : 0, bob: Math.sin(this.phase * Math.PI * 4) * mv * saturate(speed / 6), phase: this.phase });
+    if (i.contacts?.length) applyContacts(pose, rig, i.contacts, { x: rig.root.position.x, y: rig.root.position.y, z: rig.root.position.z, facing: i.facing });
     applyPose(rig, pose, this.ground);
+    if (dt > 1e-5) this.inertia.observe(rig);
     this.holding.wrist(rig);
     this.blendCarried(dt);
     this.swingHair(dt, i);
   }
 
-  /** The previous action fades underneath the new one, so chains never cut. */
-  private layerActions(pose: Pose) {
-    const add = (a: ActionView | null, weight: number) => {
-      if (a && weight > 0.001) pose.blend(this.clips.sampler(a.clip, a.mirror).sample(a.time, this.temp), weight);
-    };
-    add(this.fading, this.fadeWeight);
-    add(this.action, smooth(this.actionWeight));
+  /** An action owns the whole body. Getting in and out of it is the job of `inertia`. */
+  private layerActions(pose: Pose, feet = true) {
+    if (!this.action) return;
+    const L = [...pose.v.footL], R = [...pose.v.footR];
+    pose.blend(this.clips.sampler(this.action.clip, this.action.mirror).sample(this.action.time, this.temp), 1);
+    if (feet) return;
+    for (let k = 0; k < 5; k++) [pose.v.footL[k], pose.v.footR[k]] = [L[k], R[k]];
   }
 
   private advanceAction(dt: number, i: AnimatorInput) {
     const next = i.action ?? null;
-    if (this.action && next?.id !== this.action.id) {
-      this.fading = this.action;
-      this.fadeFrom = this.fadeWeight = smooth(this.actionWeight);
-      this.fadeLeft = 1;
-      this.action = null;
-      this.actionWeight = 0;
+    this.change = 0;
+    if (next?.id !== this.action?.id) {
+      if (next) {
+        // The blow itself must be exact, so everything has settled by the time it lands.
+        const hit = this.clips.get(next.clip).events?.hit;
+        const seconds = next.fade * 2.8;
+        this.change = Math.max(hit ? Math.min(seconds, hit * 0.92) : seconds, 0);
+      } else this.change = 0.3;
+      if (!next) this.settle = 0.16;
     }
-    if (this.fading) this.fading.time += dt;
-    this.fadeLeft = Math.max(0, this.fadeLeft - dt / (next ? 0.26 : 0.2));
-    this.fadeWeight = this.fadeFrom * smooth(this.fadeLeft);
-    if (!next) return;
-    this.action = { ...next };
-    this.actionWeight = next.fade > 0 ? Math.min(1, this.actionWeight + dt / next.fade) : 1;
+    this.settle = Math.max(0, this.settle - dt);
+    this.catchUp = this.change > 0 ? 1 : Math.max(0, this.catchUp - dt / 0.12);
+    this.action = next ? { ...next } : null;
+    this.actionWeight = next ? 1 : Math.max(0, this.actionWeight - dt / 0.2);
   }
 
   private blendCarried(dt: number) {
@@ -317,7 +337,7 @@ export class Animator {
   /** Keeps standing feet fixed to the floor, stepping one at a time when she turns or shifts. */
   private updateFeet(dt: number, i: AnimatorInput, mv: number) {
     const walking = mv > 0.5 || !i.grounded;
-    const striking = !!this.action || this.fadeWeight > 0.25;
+    const striking = !!this.action || this.settle > 0;
     for (const side of SIDES) {
       const a = this.anchors[side], other = this.anchors[side === 'L' ? 'R' : 'L'];
       if (walking) {
@@ -327,6 +347,8 @@ export class Animator {
         a.lift = g[1];
         a.pitch = g[3];
         a.step = -1;
+        // The strike takes over from where the stride left the foot.
+        if (this.action) for (let k = 0; k < 5; k++) this.stand.v[`foot${side}`][k] = g[k];
         continue;
       }
       const wish = this.stand.v[`foot${side}`];
@@ -334,15 +356,40 @@ export class Animator {
       const far = Math.hypot(scratchAnchor.x - a.x, scratchAnchor.z - a.z);
       const twist = Math.abs(angleDelta(a.yaw, scratchAnchor.yaw));
       if (striking) {
-        // Actions author their own footwork, so let the feet slide, pivot and kick with it.
-        a.step = -1;
-        // Kicking feet follow exactly, so the leg is straight when the hit lands.
-        const k = wish[1] > 0.04 ? 0.004 : 0.018, up = wish[1] > 0.04 ? 0.004 : 0.012;
-        a.x = damp(a.x, scratchAnchor.x, k, dt);
-        a.z = damp(a.z, scratchAnchor.z, k, dt);
-        a.yaw = wrapAngle(a.yaw + damp(0, angleDelta(a.yaw, scratchAnchor.yaw), k, dt));
-        a.lift = damp(a.lift, wish[1], up, dt);
-        a.pitch = damp(a.pitch, wish[3], up, dt);
+        const kicking = wish[1] > 0.04, quick = 0.004 + this.catchUp * 0.03;
+        const slip = Math.hypot(scratchAnchor.x - a.x, scratchAnchor.z - a.z);
+        if (kicking) {
+          // Kicking feet follow exactly, so the leg is straight when the hit lands.
+          a.step = -1;
+          a.x = damp(a.x, scratchAnchor.x, quick, dt);
+          a.z = damp(a.z, scratchAnchor.z, quick, dt);
+          a.lift = damp(a.lift, wish[1], quick, dt);
+          a.pitch += damp(0, turnDelta(a.pitch, wish[3]), quick, dt);
+        } else {
+          // A standing foot stays put and pivots. When the body has moved on, it takes a quick step.
+          if (a.step < 0 && slip > QUICK_STEP && (other.step < 0 || other.step > 0.55 || slip > 0.42)) {
+            a.step = 0;
+            a.fromX = a.x;
+            a.fromZ = a.z;
+            a.fromLift = a.lift;
+          }
+          if (a.step >= 0) {
+            a.step = Math.min(1, a.step + dt / 0.105);
+            const k = smooth(a.step), arc = Math.sin(Math.PI * a.step);
+            a.x = lerp(a.fromX, scratchAnchor.x, k);
+            a.z = lerp(a.fromZ, scratchAnchor.z, k);
+            a.lift = lerp(a.fromLift, wish[1], k) + arc * (0.03 + Math.min(slip, 0.4) * 0.12);
+            a.pitch += damp(0, turnDelta(a.pitch, wish[3] + arc * 14), 0.01, dt);
+            if (a.step >= 1) {
+              a.step = -1;
+              this.onStep?.(side, 3);
+            }
+          } else {
+            a.lift = damp(a.lift, wish[1], 0.012, dt);
+            a.pitch += damp(0, turnDelta(a.pitch, wish[3]), 0.012, dt);
+          }
+        }
+        a.yaw = wrapAngle(a.yaw + damp(0, angleDelta(a.yaw, scratchAnchor.yaw), kicking ? quick : 0.018, dt));
       } else {
         const limit = a.lift > 0.02 ? 0 : STEP_DISTANCE;
         const early = far > 0.035 && this.guardChanging;
@@ -361,13 +408,13 @@ export class Animator {
           a.yaw = lerpAngle(a.fromYaw, scratchAnchor.yaw, k);
           const height = 0.035 + Math.min(far, 0.4) * 0.12;
           a.lift = lerp(a.fromLift, wish[1], k) + Math.sin(Math.PI * saturate(a.step)) * height;
-          a.pitch = damp(a.pitch, wish[3] + Math.sin(Math.PI * saturate(a.step)) * 16, 0.02, dt);
+          a.pitch += damp(0, turnDelta(a.pitch, wish[3] + Math.sin(Math.PI * saturate(a.step)) * 16), 0.02, dt);
           if (a.step >= 1) {
             a.step = -1;
             a.lift = wish[1];
           }
         } else {
-          a.pitch = damp(a.pitch, wish[3], 0.04, dt);
+          a.pitch += damp(0, turnDelta(a.pitch, wish[3]), 0.04, dt);
           a.lift = damp(a.lift, wish[1], 0.03, dt);
         }
       }
@@ -407,6 +454,17 @@ export class Animator {
     rotate(pose, 'hips', lean * 0.6 - squash * 0.7, 0, 0);
     rotate(pose, 'spine', lean * 0.5 - squash * 0.9, 0, -bank * 0.2);
     rotate(pose, 'chest', -squash * 0.5, 0, -bank * 0.25);
+
+    // Winding up on the run: low, head down, the right side drawn back like a spring.
+    this.charge = damp(this.charge, i.charge ?? 0, 0.05, dt);
+    if (this.charge > 0.01) {
+      const c = this.charge;
+      pose.v.move[1] -= 0.07 * c;
+      rotate(pose, 'hips', 0.16 * c, 0, 0);
+      rotate(pose, 'spine', 0.14 * c, -0.2 * c, 0);
+      rotate(pose, 'chest', 0.05 * c, -0.3 * c, 0);
+      rotate(pose, 'head', -0.3 * c, 0.4 * c, 0);
+    }
 
     // Dodges lean into their direction. Hits rattle the chest and head.
     const tx = this.tiltX.update(i.tilt?.x ?? 0, dt), tz = this.tiltZ.update(i.tilt?.z ?? 0, dt);

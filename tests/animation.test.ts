@@ -21,8 +21,10 @@ const ball = (a: Animator, side: 'L' | 'R') => {
 describe('clips', () => {
   it('ships every clip the game uses, all valid', () => {
     expect(clips.names.sort()).toEqual([
-      'block', 'blockHit', 'brawl', 'catch', 'cross', 'disarm', 'dodge', 'fall', 'grab', 'guard', 'hitBody', 'hitHead', 'hook', 'idle', 'jab', 'kickup', 'parry', 'plant', 'recoil', 'rise', 'riseBack',
-      'riseFront', 'roundhouse', 'run', 'spinkick', 'sprint', 'stagger', 'stunned', 'sweep', 'thugAim', 'thugKick', 'thugStraight', 'thugSwing', 'toss', 'uppercut', 'walk',
+      'axekick', 'backfist', 'block', 'blockHit', 'bodyhook', 'brawl', 'catch', 'cross', 'disarm', 'dodge', 'elbow', 'fall', 'finaleMara', 'finaleThug', 'flyingkick', 'flyingknee',
+      'grab', 'guard', 'gunMara', 'gunThug', 'hipMara', 'hipThug', 'hitBody', 'hitHead', 'hitLeg', 'hitTurn', 'hook', 'idle', 'jab', 'kickup', 'knee', 'kneesMara', 'kneesThug',
+      'legkick', 'lockMara', 'lockThug', 'overMara', 'overThug', 'parry', 'plant', 'pushkick', 'recoil', 'rise', 'riseBack', 'riseFront', 'roundhouse', 'run', 'spinkick', 'sprint',
+      'stagger', 'stunned', 'superman', 'sweep', 'thugAim', 'thugKick', 'thugStraight', 'thugSwing', 'toss', 'uppercut', 'walk',
     ]);
   });
 

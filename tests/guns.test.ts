@@ -243,9 +243,11 @@ describe('hands', () => {
     a.thug.enter('guard', 'block');
     expect(a.fight.guns.choice()?.kind).toBe('throw');
     a.step({ grab: true });
-    a.run(0.5);
+    a.run(0.1);
+    expect(a.thug.state).toBe('duet');
+    a.run(1.7);
     expect(a.thug.state).toBe('down');
-    a.run(1);
+    a.run(0.8);
     for (const p of Object.values(a.thug.ragdoll!.points)) expect(p.p.y).toBeGreaterThan(-0.01);
     a.run(3);
     expect(a.thug.standing).toBe(true);

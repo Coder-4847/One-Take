@@ -1,3 +1,4 @@
+import { normalView, normalWorld, positionViewDirection, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BONE_NAMES, createRig, updateJoint, type BoneName, type Rig } from '../anim/skeleton';
@@ -440,7 +441,10 @@ export function createFighter({ palette, build }: Look): { rig: Rig; mesh: THREE
   buildArms(b, palette);
   buildHead(b, palette, build);
 
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, flatShading: true });
+  const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.74, flatShading: true });
+  // A thin cool edge, strongest from above, keeps the silhouette clear in every light.
+  const rim = positionViewDirection.dot(normalView).saturate().oneMinus().pow(3.2);
+  material.emissiveNode = vec3(0.34, 0.46, 0.6).mul(rim).mul(normalWorld.y.mul(0.5).add(0.6).saturate()).mul(0.55);
   const mesh = new THREE.SkinnedMesh(b.merge(), material);
   mesh.castShadow = mesh.receiveShadow = true;
   // The mesh follows the bones, so its own bounds say nothing about where it is.

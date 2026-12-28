@@ -27,7 +27,10 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Block | Hold Q | Hold LB |
 | Dodge | Tap Shift in a fight, with a direction | B |
 | Shoot, or throw an empty gun or bottle | F (hold for the SMG) | RT |
-| Catch, disarm, throw him, pick up | E | RB |
+| Catch, disarm, take him down, pick up | E | RB |
+| Finish him, when he is nearly beaten | Q + E together | LB + RB |
+| Leaping punch | Light while sprinting | X while sprinting |
+| Flying knee, or charged flying kick | Tap or hold heavy while sprinting | Y while sprinting |
 | Recentre camera | R | R3 |
 | Pause | Esc | Start |
 | Tuning panel | ` | |
@@ -41,17 +44,24 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Light, light, heavy | Jab, cross, uppercut |
 | Light, light, light, heavy | Jab, cross, hook, roundhouse |
 | Heavy, heavy | Roundhouse, spin kick |
+| Light again, soon after | Elbow, body hook, knee, spinning backfist |
+| Heavy again, soon after | Leg kick, roundhouse |
+| Away from him + light, or heavy | Spinning backfist, or push kick |
+| Sideways + light, or heavy | Body hook, or leg kick |
+
+Heavy after any light attack branches into a kick, an uppercut or a sweep. Try them all.
 
 - **Gold star:** a punch. Parry it, and your next hit does more.
 - **Red ring:** a kick that breaks through a block. Dodge it, or stop it with a heavy attack.
 - **Blue line:** he is aiming. When it turns white he fires. Dodge, sprint across, get behind cover, or step in and take the gun.
-- Repeat one string and he learns to block it, knock it aside and hit back.
+- **Q + E on screen:** he is nearly beaten. Press both to finish him.
+- Repeat one string, or one button, and he learns to block it, knock it aside and hit back.
 - The thin gold bar is balance. When it fills, that fighter is stunned.
 
 ## Weapons
 
 - Shoot any time: running, dodging, or between punches. The punch string continues after the shot.
-- Press E close to an armed thug to take his gun. If his hands are empty, E throws him, even through a block.
+- Press E close to an armed thug to take his gun. If his hands are empty, E takes him down, even through a block. There are three takedowns, and they take turns.
 - Parry a close shot and his gun flies up. Press E to catch it.
 - There is no reload. Throw the empty gun, then take another.
 - He learns to sidestep if you only shoot.
@@ -77,7 +87,7 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `npm run build` | Type check and production build |
 | `npm run check:browser` | Plays the build in a browser on both graphics backends (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
-| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run` (needs Playwright) |
+| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends` (needs Playwright) |
 
 ## Where things are
 
@@ -91,6 +101,10 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/anim/` | Skeleton, blending, foot and hand placement |
 | `src/combat/moves.ts` | Every attack, combo and fight rule, as plain data |
 | `src/combat/` | Fight rules, the thug's decisions, falling bodies |
+| `src/combat/duets.ts` | Every takedown and finisher: positions, blows and grips, as plain data |
+| `src/combat/stunt.ts` | Plays moves for two bodies in step |
+| `src/anim/inertia.ts` | Carries momentum from one move into the next |
+| `src/anim/contact.ts` | Puts hands and feet on what they touch |
 | `src/combat/weapons.ts` | Every weapon and what the thug brings, as plain data |
 | `src/combat/gunplay.ts` | Shooting, catching, disarming and throwing |
 | `src/anim/holdLayer.ts` | Arms and wrists for held weapons |

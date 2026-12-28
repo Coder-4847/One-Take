@@ -1,6 +1,6 @@
 /**
  * Draws motion strips to .shots/motion-<set>.png, for judging animation by eye.
- * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`. They can run at the same time.
+ * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`. They can run at the same time.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ try {
   playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
 }
 const set = process.argv[2] ?? 'move';
-const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run'].indexOf(set);
+const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends'].indexOf(set);
 mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -29,9 +29,16 @@ const { image, slide } = await page.evaluate(async (want) => {
   g.view.render = () => {};
   document.querySelector('.menu button').click();
   const wide = !['move', 'look'].includes(want);
-  const W = wide ? 300 : 220, H = wide ? 260 : 280, N = wide ? 7 : 9;
+  const W = wide ? 300 : 220, H = wide ? 260 : 280, N = wide ? 8 : 9;
   const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }));
-  const run = (s) => { for (let i = 0; i < Math.round(s * 240); i++) g.frame(1 / 240); };
+  let auto = null;
+  const run = (s) => {
+    for (let i = 0; i < Math.round(s * 240); i++) {
+      if (auto?.left > 0 && mara.action && mara.time > mara.moment('chain') - 0.06 && mara.action.id === auto.id) { press(auto.button); auto.left--; auto.id = -1; }
+      else if (auto && auto.id === -1 && mara.time < 0.02) auto.id = mara.action?.id;
+      g.frame(1 / 240);
+    }
+  };
   const side = Math.PI / 2, front = 0.35;
   const { fight } = g, { mara, thug } = fight;
   const fighting = !['move', 'look'].includes(want);
@@ -71,6 +78,11 @@ const { image, slide } = await page.evaluate(async (want) => {
       if (i < names.length - 1) run(Math.max(0, mara.moment('chain') - mara.time - 0.03));
     });
   };
+  const solo = (name) => { meet(1.25); thug.streak = -9; mara.attack(name, Math.PI); };
+  const duet = (name, mirror = false, gun = null) => { meet(1.2); if (gun) { arm(mara, gun); run(0.4); } thug.health = 60; fight.stunt.start(name, mirror); };
+  /** Keeps pressing a button while the pictures are taken. */
+
+  const string = (button, count, ready) => { if (!ready) { meet(1.4); fight.opener = null; } fight.brain.familiarity = () => 0; fight.brain.random = () => 0.99; press(button); auto = { button, left: count - 1, id: mara.action?.id }; };
   const sent = (move) => () => { meet(1.8); thug.attack(move, thug.toward(mara).angle); };
   // name, camera angle from the front, seconds before the first picture, seconds between pictures, start
   const sets = {
@@ -140,6 +152,53 @@ const { image, slide } = await page.evaluate(async (want) => {
       ['kick a gun up from the floor', side, 0.01, 0.05, () => { meet(9); const it = fight.guns.armoury.give('pistol', mara); it.release({ x: mara.x, y: 0.1, z: mara.z - 0.6 }, { x: 0, y: 0, z: 0 }, 0); run(0.8); act({ grab: true }); }],
       ['bottle throw', side, 0.01, 0.05, armed('bottle', 2.6, () => { act({ shoot: true }); })],
     ],
+    close: [
+      ['elbow', side, 0.02, 0.05, () => solo('elbow')],
+      ['body hook', side, 0.02, 0.05, () => solo('bodyhook')],
+      ['knee', side, 0.02, 0.055, () => solo('knee')],
+      ['backfist', side, 0.02, 0.07, () => solo('backfist')],
+      ['backfist, front', front + 2.6, 0.02, 0.07, () => solo('backfist')],
+    ],
+    kicks: [
+      ['push kick', side, 0.03, 0.065, () => solo('pushkick')],
+      ['leg kick', side, 0.03, 0.055, () => solo('legkick')],
+      ['axe kick', side, 0.03, 0.085, () => solo('axekick')],
+      ['axe kick, front', front + 2.6, 0.03, 0.085, () => solo('axekick')],
+    ],
+    leaps: [
+      ['charging run', side, 0.3, 0.08, () => { meet(9); act({ z: -1, sprint: true }); key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); run(0.6); mara.charge = 0.6; }],
+      ['leaping punch', side, 0.02, 0.07, () => { meet(3); mara.attack('superman', Math.PI); }],
+      ['flying knee', side, 0.02, 0.075, () => { meet(3); mara.attack('flyingknee', Math.PI); }],
+      ['flying kick', side, 0.02, 0.09, () => { meet(3.4); mara.attack('flyingkick', Math.PI, 1.6); }],
+    ],
+    takedowns: [
+      ['over the top', side, 0.12, 0.165, () => duet('over')],
+      ['over the top, front', front, 0.12, 0.165, () => duet('over')],
+      ['over the top, mirrored', side, 0.12, 0.165, () => duet('over', true)],
+      ['hip throw', side, 0.08, 0.13, () => duet('hip')],
+      ['clinch', side, 0.12, 0.135, () => duet('knees')],
+    ],
+    finishers: [
+      ['last word', side, 0.1, 0.12, () => duet('finale')],
+      ['last word, late', side, 0.78, 0.09, () => duet('finale')],
+      ['broken wing', side, 0.12, 0.13, () => duet('lock')],
+      ['broken wing, late', side, 0.98, 0.09, () => duet('lock')],
+      ['close-up', side, 0.12, 0.17, () => { duet('gun', false, 'pistol'); }],
+    ],
+    flow: [
+      ['string one', side, 0.05, 0.13, () => string('light', 4)],
+      ['string two', side, 0.05, 0.13, () => { meet(1.4); fight.opener = { name: 'jab', ago: 0 }; string('light', 4, true); }],
+      ['hit: turned', side, 0.02, 0.09, () => { meet(1.2); thug.enter('hit', 'hitTurn', { fade: 0.03 }); }],
+      ['hit: leg', side, 0.02, 0.08, () => { meet(1.2); thug.enter('hit', 'hitLeg', { fade: 0.03 }); }],
+    ],
+    ends: [
+      ['over the top, the throw', side, 1.75, 0.09, () => duet('over')],
+      ['over the top, the throw, front', front, 1.75, 0.09, () => duet('over')],
+      ['clinch, the kick', side, 1.15, 0.09, () => duet('knees')],
+      ['last word, the kick', side, 1.5, 0.12, () => duet('finale')],
+      ['broken wing, the axe', side, 1.5, 0.12, () => duet('lock')],
+      ['close-up, the last shot', side, 1.5, 0.12, () => duet('gun', false, 'pistol')],
+    ],
     look: [
       ['idle, turning view', 'spin', 0.5, 0.05, () => {}],
       ['face', 'face', 0.5, 0.05, () => {}],
@@ -168,6 +227,7 @@ const { image, slide } = await page.evaluate(async (want) => {
     for (const c of ['KeyW', 'KeyS', 'KeyD', 'KeyQ', 'ShiftLeft', 'Space']) key('keyup', c);
     if (walking) { key('keydown', 'KeyC'); run(0.05); key('keyup', 'KeyC'); }
     walking = name.startsWith('walk');
+    auto = null;
     g.restart();
     run(0.6);
     start();

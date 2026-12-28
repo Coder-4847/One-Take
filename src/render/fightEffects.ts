@@ -21,7 +21,12 @@ interface Beam { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; from: THRE
 const BITS = 220;
 const HIT = new THREE.Color(0xfff0d2), PARRY = new THREE.Color(0xffc65a), DUST = new THREE.Color(0x8d8478), DANGER = new THREE.Color(0xff3b1f);
 const MUZZLE = new THREE.Color(0xffd08a), BRASS = new THREE.Color(0xd9a441), GLASS = new THREE.Color(0x6fae7a), SIGHT = new THREE.Color(0x7fe3ff), LOCKED = new THREE.Color(0xffffff);
-const tmp = new THREE.Vector3();
+const SHOCK = new THREE.Color(0x6d6252);
+const tmp = new THREE.Vector3(), across = new THREE.Vector3(), along = new THREE.Vector3(), eye = new THREE.Vector3();
+
+/** A fading ribbon behind a fist or foot. */
+const TRAIL = 22;
+interface Trail { mesh: THREE.Mesh; points: { p: THREE.Vector3; age: number; power: number }[]; next: number; position: THREE.BufferAttribute; color: THREE.BufferAttribute }
 
 /** A flat star with alternating long and short points. */
 function star(points: number, inner: number) {
@@ -44,13 +49,14 @@ export class FightEffects {
   private readonly shards: THREE.InstancedMesh;
   private readonly bits: Bit[] = [];
   private readonly flashes: Flash[] = [];
-  private readonly shapes = { hit: star(5, 0.2), parry: star(4, 0.1), ring: new THREE.RingGeometry(0.82, 1, 20, 1) };
+  private readonly shapes = { hit: star(5, 0.2), parry: star(4, 0.1), ring: new THREE.RingGeometry(0.82, 1, 20, 1), wave: new THREE.RingGeometry(0.965, 1, 40, 1) };
   private readonly dummy = new THREE.Object3D();
   private readonly random = seededRandom(41);
   private readonly beams: Beam[] = [];
   private readonly sight: THREE.Mesh;
   private readonly sightMaterial: THREE.MeshBasicMaterial;
   private readonly light = new THREE.PointLight(0xffb765, 0, 7, 1.6);
+  private readonly trails: Trail[] = [];
   private next = 0;
 
   constructor() {
@@ -81,6 +87,19 @@ export class FightEffects {
       const mesh = new THREE.Mesh(line, material);
       mesh.visible = false;
       this.beams.push({ mesh, material, from: new THREE.Vector3(), to: new THREE.Vector3(), age: 1, life: 0, width: 0 });
+      this.group.add(mesh);
+    }
+    for (let t = 0; t < 3; t++) {
+      const g = new THREE.BufferGeometry();
+      const position = new THREE.BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3), color = new THREE.BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3);
+      position.setUsage(THREE.DynamicDrawUsage);
+      color.setUsage(THREE.DynamicDrawUsage);
+      const index: number[] = [];
+      for (let i = 0; i < TRAIL - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      g.setAttribute('position', position).setAttribute('color', color).setIndex(index);
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+      mesh.frustumCulled = false;
+      this.trails.push({ mesh, points: Array.from({ length: TRAIL }, () => ({ p: new THREE.Vector3(), age: 9, power: 0 })), next: 0, position, color });
       this.group.add(mesh);
     }
     this.sightMaterial = lineMaterial();
@@ -129,7 +148,7 @@ export class FightEffects {
   }
   parry(at: { x: number; y: number; z: number }, angle: number) {
     this.flash('parry', at, PARRY, 0.3, 0.75, 0.16);
-    this.flash('ring', at, PARRY, 0.1, 0.62, 0.22);
+    this.flash('wave', at, PARRY, 0.1, 0.55, 0.2);
     this.burst(22, at, angle, { speed: 7, spread: 1.1, up: 0.5, size: 0.012, life: 0.42, color: PARRY, gravity: 13, drag: 1.5 });
   }
   /** Star: parry it. Ring in red: get out of the way. */
@@ -190,6 +209,55 @@ export class FightEffects {
     this.burst(4, at, 0, { speed: 1.6, spread: 1.6, up: 0.6, size: 0.008, life: 0.2, color: HIT, gravity: 8, drag: 3 });
   }
 
+  /** Adds a point to a ribbon. Power 0 ends it. */
+  trail(slot: number, at: THREE.Vector3 | null, power: number) {
+    const t = this.trails[slot];
+    if (!at || power <= 0) return;
+    const last = t.points[(t.next + TRAIL - 1) % TRAIL];
+    // A jump means a new movement began, so do not connect it to the old one.
+    if (last.age < 0.2 && last.p.distanceTo(at) > 0.6) for (const q of t.points) q.age = 9;
+    const p = t.points[t.next];
+    t.next = (t.next + 1) % TRAIL;
+    p.p.copy(at);
+    p.age = 0;
+    p.power = power;
+  }
+  private drawTrails(dt: number, camera: THREE.Camera) {
+    camera.getWorldPosition(eye);
+    for (const t of this.trails) {
+      let any = false;
+      const newest = t.points[(t.next + TRAIL - 1) % TRAIL];
+      for (let i = 0; i < TRAIL; i++) {
+        const q = t.points[(t.next + i) % TRAIL];
+        // Faded points fold into the oldest visible one, so nothing stretches back to an earlier blow.
+        if (q.age >= 0.15) q.p.copy(t.points.reduce((o, x) => (x.age < 0.15 && x.age > o.age ? x : o), newest).p);
+        const n = t.points[(t.next + Math.min(i + 1, TRAIL - 1)) % TRAIL], b = t.points[(t.next + Math.max(i - 1, 0)) % TRAIL];
+        q.age += dt;
+        const k = Math.max(0, 1 - q.age / 0.15) * q.power;
+        if (k > 0) any = true;
+        along.subVectors(n.age < 1 ? n.p : q.p, b.age < 1 ? b.p : q.p);
+        across.crossVectors(along, tmp.subVectors(eye, q.p)).normalize().multiplyScalar(0.012 + 0.05 * k);
+        for (const [s, sign] of [[0, 1], [1, -1]] as const) {
+          t.position.setXYZ(i * 2 + s, q.p.x + across.x * sign, q.p.y + across.y * sign, q.p.z + across.z * sign);
+          // One edge is brighter, which reads as a blade of air.
+          const c = k * (s ? 0.16 : 0.5);
+          t.color.setXYZ(i * 2 + s, c, c * 0.86, c * 0.66);
+        }
+      }
+      t.mesh.visible = any;
+      if (any) t.position.needsUpdate = t.color.needsUpdate = true;
+    }
+  }
+
+  /** Air pushed out by a heavy blow. */
+  shock(at: { x: number; y: number; z: number }, power: number) {
+    this.flash('wave', at, SHOCK, 0.1, 0.24 + power * 0.26, 0.13);
+  }
+  /** Embers drawn along with a charging run. */
+  charge(at: { x: number; y: number; z: number }, angle: number, amount: number) {
+    if (this.random() < 0.25 + amount * 0.6) this.burst(1, at, angle + Math.PI, { speed: 2 + amount * 3, spread: 0.6, up: 0.35, size: 0.008 + amount * 0.008, life: 0.35, color: PARRY, gravity: -1, drag: 2 });
+  }
+
   dust(at: { x: number; y: number; z: number }, power: number) {
     for (let i = 0; i < 6; i++) {
       this.burst(2 + Math.round(power * 2), { x: at.x, y: 0.05 + Math.max(0, at.y - 0.12), z: at.z }, (i / 6) * Math.PI * 2, { speed: 1.4 + power * 1.8, spread: 0.35, up: 0.3, size: 0.018, life: 0.5, color: DUST, gravity: 2.5, drag: 4 });
@@ -211,6 +279,7 @@ export class FightEffects {
       b.turn.y += b.spin.y * dt;
     }
     this.write();
+    this.drawTrails(dt, camera);
     this.light.intensity = this.light.intensity < 0.05 ? 0 : this.light.intensity * Math.pow(0.5, dt / 0.022);
     for (const b of this.beams) {
       if (!b.mesh.visible) continue;
@@ -249,6 +318,7 @@ export class FightEffects {
     for (const f of this.flashes) f.mesh.visible = false;
     for (const b of this.beams) b.mesh.visible = false;
     this.sight.visible = false;
+    for (const t of this.trails) for (const q of t.points) q.age = 9;
     this.light.intensity = 0;
     this.write();
   }

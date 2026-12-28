@@ -383,9 +383,47 @@ for (const backend of backends) {
   await meet(1.2);
   await tap('KeyE');
   await step(0.35);
-  await shot('gun-body-throw');
-  await step(0.3);
+  await shot('takedown');
+  expect(['over', 'hip', 'knees'].includes(await page.evaluate(() => window.oneTake.fight.stunt.name)), `${backend}: E starts a takedown`);
+  await step(1.6);
   expect((await fightState()).thug === 'down', `${backend}: E throws him when he is unarmed`);
+
+  // Both buttons finish a nearly beaten man.
+  await step(3);
+  await meet(1.2);
+  await page.evaluate(() => { window.oneTake.fight.thug.health = 15; });
+  await step(0.1);
+  expect(await page.evaluate(() => document.querySelector('.prompt').textContent.includes('Finish him')), `${backend}: the finisher is offered`);
+  await shot('finisher-prompt');
+  await page.keyboard.down('KeyQ');
+  await step(0.05);
+  await page.keyboard.down('KeyE');
+  await step(0.05);
+  await page.keyboard.up('KeyQ');
+  await page.keyboard.up('KeyE');
+  expect(await page.evaluate(() => !!window.oneTake.fight.stunt.duet?.finisher && document.querySelector('.letterbox').classList.contains('on')), `${backend}: Q and E start a finisher`);
+  await step(0.7);
+  await shot('finisher');
+  await step(5);
+  expect(await page.evaluate(() => window.oneTake.fight.knockouts > 0 && !window.oneTake.fight.stunt.name && !document.querySelector('.letterbox').classList.contains('on')), `${backend}: the finisher ends the fight and gives control back`);
+
+  // Heavy held in a sprint charges, letting go leaps.
+  await meet(9);
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('ShiftLeft');
+  await step(0.45);
+  await page.mouse.down({ button: 'right' });
+  await step(0.45);
+  const charge = await page.evaluate(() => window.oneTake.fight.mara.charge);
+  await shot('charging');
+  await page.mouse.up({ button: 'right' });
+  await step(0.1);
+  const leapt = await page.evaluate(() => window.oneTake.fight.mara.moveName);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.up('ShiftLeft');
+  expect(charge > 0.3 && leapt === 'flyingkick', `${backend}: right click held in a sprint charges a flying kick (${charge?.toFixed(2)}, ${leapt})`);
+  await step(1.5);
+
   await page.evaluate(() => {
     const { items } = window.oneTake.fight.guns.armoury, it = items.find((i) => i.home && i.kind !== 'bottle');
     window.oneTake.fight.active = false;

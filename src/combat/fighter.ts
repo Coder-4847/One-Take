@@ -9,9 +9,9 @@ import type { Ragdoll } from './ragdoll';
 
 /**
  * free: can do anything. attack, dodge, guard: her own choice. parry: just turned a hit away.
- * hit, stunned, recoil: cannot act. down: limp. rise: getting up, cannot be hit. dead: limp for good.
+ * hit, stunned, recoil: cannot act. duet: in a planned move for two. down: limp. rise: getting up, cannot be hit. dead: limp for good.
  */
-export type FighterState = 'free' | 'attack' | 'dodge' | 'guard' | 'parry' | 'hit' | 'stunned' | 'recoil' | 'down' | 'rise' | 'dead';
+export type FighterState = 'free' | 'attack' | 'dodge' | 'guard' | 'parry' | 'hit' | 'stunned' | 'recoil' | 'down' | 'rise' | 'dead' | 'duet';
 
 let nextId = 1;
 
@@ -46,6 +46,10 @@ export class Fighter {
   /** Where the gun points, as a world direction. */
   gunYaw = 0;
   gunPitch = 0;
+  /** 0 to 1 while winding up a running attack, or null. */
+  charge: number | null = null;
+  /** Makes the current move hit harder and carry further. */
+  power = 1;
   /** Shots already fired in this attack. */
   fired = 0;
   /** Hits taken without a chance to act, so nobody can be juggled forever. */
@@ -78,7 +82,7 @@ export class Fighter {
   }
   /** Can be aimed at and hit. */
   get standing() {
-    return !this.limp && this.state !== 'rise';
+    return !this.limp && this.state !== 'rise' && this.state !== 'duet';
   }
   get acting() {
     return this.state !== 'free';
@@ -89,6 +93,8 @@ export class Fighter {
     this.time = 0;
     this.struck = false;
     this.lunged = this.fired = 0;
+    this.power = 1;
+    this.charge = null;
     if (state !== 'attack') this.moveName = null;
     this.tilt.x = this.tilt.z = 0;
     this.action = clip ? { id: nextId++, clip, mirror: !!o.mirror, time: 0, fade: o.fade ?? 0.07 } : null;
@@ -98,10 +104,11 @@ export class Fighter {
     this.enter('free', null);
   }
 
-  attack(name: MoveName, aim: number) {
+  attack(name: MoveName, aim: number, power = 1) {
     this.enter('attack', MOVES[name].clip, { fade: name.startsWith('thug') ? 0.14 : 0.07 });
     this.moveName = name;
     this.aim = aim;
+    this.power = power;
     this.aiming = 0;
   }
 

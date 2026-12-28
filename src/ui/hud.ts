@@ -1,8 +1,8 @@
 import type { Device } from '../input/input';
 
 const HINTS: Record<Device, [string, string][]> = {
-  keyboard: [['W A S D', 'Move'], ['Left click', 'Light'], ['Right click', 'Heavy'], ['Q', 'Parry, hold to block'], ['Shift', 'Dodge, hold to sprint'], ['F', 'Shoot'], ['E', 'Grab, pick up'], ['Space', 'Jump']],
-  gamepad: [['Left stick', 'Move'], ['X', 'Light'], ['Y', 'Heavy'], ['LB', 'Parry, hold to block'], ['B', 'Dodge, sprint'], ['RT', 'Shoot'], ['RB', 'Grab, pick up'], ['A', 'Jump']],
+  keyboard: [['W A S D', 'Move'], ['Left click', 'Light'], ['Right click', 'Heavy'], ['Q', 'Parry, hold to block'], ['Shift', 'Dodge, hold to sprint'], ['F', 'Shoot'], ['E', 'Take down, pick up'], ['Q + E', 'Finish'], ['Space', 'Jump']],
+  gamepad: [['Left stick', 'Move'], ['X', 'Light'], ['Y', 'Heavy'], ['LB', 'Parry, hold to block'], ['B', 'Dodge, sprint'], ['RT', 'Shoot'], ['RB', 'Take down, pick up'], ['LB + RB', 'Finish'], ['A', 'Jump']],
 };
 const VISIBLE_SECONDS = 14;
 

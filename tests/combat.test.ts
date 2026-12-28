@@ -72,7 +72,7 @@ describe('attacks', () => {
 
   for (const [keys, expected] of [
     ['LLLL', ['jab', 'cross', 'hook', 'spinkick']], ['LH', ['jab', 'sweep']], ['LLH', ['jab', 'cross', 'uppercut']],
-    ['LLLH', ['jab', 'cross', 'hook', 'roundhouse']], ['HH', ['roundhouse', 'spinkick']], ['HL', ['roundhouse', 'cross']],
+    ['LLLH', ['jab', 'cross', 'hook', 'roundhouse']], ['HH', ['roundhouse', 'spinkick']], ['HL', ['roundhouse', 'backfist']],
   ] as const) {
     it(`${keys} becomes ${expected.join(', ')}, and every hit lands`, () => {
       const a = arena();

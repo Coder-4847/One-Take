@@ -1,6 +1,6 @@
 import { clamp } from '../core/math';
 import type { Fighter } from './fighter';
-import type { MoveName } from './moves';
+import { MOVES, type MoveName } from './moves';
 
 export interface ThugView {
   me: Fighter;
@@ -37,7 +37,8 @@ export class ThugBrain {
     this.wait = wait;
     this.guardLeft = this.blocked = this.sinceKick = 0;
     this.seen = [];
-    this.shots = 0;
+    this.shots = this.same = 0;
+    this.button = '';
     this.follow = this.answer = false;
   }
 
@@ -45,9 +46,18 @@ export class ThugBrain {
     return this.guardLeft > 0;
   }
 
+  /** The same button again and again has a rhythm he can read, whatever move it turns into. */
+  private button = '';
+  private same = 0;
+  pressed(button: string) {
+    this.same = button === this.button ? this.same + 1 : 1;
+    this.button = button;
+  }
+
   /** How well he knows this move, 0 to 1. */
   familiarity(move: MoveName) {
-    return clamp((this.seen.filter((m) => m === move).length - 1) / 2, 0, 1);
+    const habit = MOVES[move].effect ? 0 : clamp((this.same - 4) / 4, 0, 1);
+    return Math.max(habit, clamp((this.seen.filter((m) => m === move).length - 1) / 2, 0, 1));
   }
 
   /** Shots from a distance get easier to read each time. */

@@ -65,6 +65,14 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .prompt { position: absolute; left: 50%; bottom: 22vh; display: flex; align-items: center; gap: 9px; transform: translateX(-50%); font-size: 23px; opacity: 0; transition: opacity 0.12s; text-shadow: 0 1px 5px rgb(0 0 0 / 0.8); }
 .prompt.on { opacity: 1; }
 .prompt.now { color: var(--accent); font-weight: 600; font-size: 28px; }
+.prompt.finish { color: var(--accent); font-weight: 600; font-size: 34px; animation: beat 0.5s infinite alternate ease-in-out; }
+.prompt kbd[hidden] { display: none; }
+@keyframes beat { to { transform: translateX(-50%) scale(1.08); } }
+.letterbox { position: absolute; inset: 0; pointer-events: none; }
+.letterbox::before, .letterbox::after { content: ''; position: absolute; left: 0; right: 0; height: 9.5vh; background: #000; transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.letterbox::before { top: 0; transform: translateY(-101%); }
+.letterbox::after { bottom: 0; transform: translateY(101%); }
+.letterbox.on::before, .letterbox.on::after { transform: none; }
 .mark { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--paper); opacity: 0; transition: opacity 0.15s; box-shadow: 0 0 4px rgb(0 0 0 / 0.6); }
 .mark.on { opacity: 0.55; }
 .mark.locked { opacity: 1; background: var(--accent); border-color: var(--accent); }

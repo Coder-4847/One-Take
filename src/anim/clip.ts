@@ -77,6 +77,33 @@ export class ClipSampler {
     }
   }
 
+  /**
+   * Between `smooth` keys the body keeps moving through them instead of stopping at each one.
+   * Values never pass beyond a key, so poses stay as authored.
+   */
+  private flow<T extends ChannelSink>(i: number, s: number, out: T): T {
+    const { times, values, eases } = this;
+    const last = times.length - 1;
+    const h = times[i + 1] - times[i], s2 = s * s, s3 = s2 * s;
+    const h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = 3 * s2 - 2 * s3, h11 = s3 - s2;
+    // A key keeps its speed when both sides of it can: `out` arrives at rest and `in` starts from rest.
+    const enters = i > 0 && eases[i] !== 'out';
+    const leaves = i + 1 < last && (eases[i + 2] === 'smooth' || eases[i + 2] === 'linear');
+    const gentle = (a: number, b: number) => (a * b <= 0 ? 0 : (2 * a * b) / (a + b));
+    for (const c of CHANNELS) {
+      const a = values[i][c], b = values[i + 1][c];
+      const before = enters ? values[i - 1][c] : a, after = leaves ? values[i + 2][c] : b;
+      for (let e = 0; e < a.length; e++) {
+        const here = (b[e] - a[e]) / h;
+        const m1 = enters ? gentle((a[e] - before[e]) / (times[i] - times[i - 1]), here) : 0;
+        const m2 = leaves ? gentle(here, (after[e] - b[e]) / (times[i + 2] - times[i + 1])) : 0;
+        scratch[e] = h00 * a[e] + h10 * h * m1 + h01 * b[e] + h11 * h * m2;
+      }
+      out.setChannel(c, scratch);
+    }
+    return out;
+  }
+
   /** `t` is in seconds, or cycle position for steps. */
   sample<T extends ChannelSink>(t: number, out: T): T {
     const { times, values, span } = this;
@@ -91,7 +118,10 @@ export class ClipSampler {
     }
 
     if (!loop) {
-      const k = EASES[this.eases[i + 1]](saturate((x - times[i]) / (times[i + 1] - times[i])));
+      const s = saturate((x - times[i]) / (times[i + 1] - times[i]));
+      const ease = this.eases[i + 1];
+      if (ease === 'smooth') return this.flow(i, s, out);
+      const k = EASES[ease](s);
       for (const c of CHANNELS) {
         const a = values[i][c], b = values[i + 1][c];
         for (let e = 0; e < a.length; e++) scratch[e] = lerp(a[e], b[e], k);
