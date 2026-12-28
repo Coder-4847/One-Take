@@ -1,12 +1,17 @@
 import { clamp } from '../core/math';
 import type { Fighter } from './fighter';
-import { MOVES, type MoveName } from './moves';
+import { GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
 
 export interface ThugView {
   me: Fighter;
   foe: Fighter;
-  attack: (move: MoveName) => void;
+  /** `lead` skips that much of the wind-up, for strikes that follow straight on from another. */
+  attack: (move: MoveName, lead?: number) => void;
   guard: () => void;
+  /** A guard timed to knock the strike aside. */
+  parry: () => void;
+  /** A quick step out of the line, as a world direction. */
+  dodge: (angle: number) => void;
   /** He has a loaded gun, a clear line to her, or an empty gun to drop. */
   armed: boolean;
   sight: boolean;
@@ -14,9 +19,13 @@ export interface ThugView {
   drop: () => void;
 }
 
+/** What he has decided to do about a strike that is on its way, and the moment in it to do that. */
+interface Reply { kind: 'dodge' | 'parry'; at: number; id: number }
+
 /**
- * Decides for the thug. He circles, picks a moment, and learns: repeat the same move and he
- * starts to block it, then knocks it aside and answers. He never attacks faster than his wind-up shows.
+ * Decides for the thug. He circles, closes in and backs off, throws strings that never repeat
+ * straight away, and slips, parries or blocks what comes at him. He learns: repeat the same move
+ * and he reads it more and more. He never attacks faster than his wind-up shows.
  */
 export class ThugBrain {
   /** Seconds until the next attack may start. */
@@ -25,21 +34,36 @@ export class ThugBrain {
   private sideTime = 0;
   private guardLeft = 0;
   private blocked = 0;
-  private sinceKick = 0;
   private seen: MoveName[] = [];
-  private follow = false;
+  /** The strikes still to come in this string. */
+  private plan: ThugMove[] = [];
   private answer = false;
+  private reply: Reply | null = null;
+  /** 1 when fresh. Every strike he gets out of the way of costs some, so nobody is untouchable. */
+  private nerve = 1;
+  private lastStrings: ThugString[] = [];
+  /** How far away he likes to stand right now, and until when. */
+  private range = 2.2;
+  /** Seconds left of making room after a string, and what follows. */
+  private retreat = 0;
+  private hop = false;
+  private rush = false;
   private watching = -1;
 
   constructor(private readonly random: () => number) {}
 
   reset(wait = 1.2) {
     this.wait = wait;
-    this.guardLeft = this.blocked = this.sinceKick = 0;
+    this.guardLeft = this.blocked = 0;
     this.seen = [];
     this.shots = this.same = 0;
     this.button = '';
-    this.follow = this.answer = false;
+    this.answer = this.hop = this.rush = false;
+    this.plan = [];
+    this.reply = null;
+    this.nerve = 1;
+    this.retreat = 0;
+    this.lastStrings = [];
   }
 
   get guarding() {
@@ -104,7 +128,47 @@ export class ThugBrain {
   shaken(seconds: number) {
     this.wait = Math.max(this.wait, seconds);
     this.guardLeft = 0;
-    this.follow = this.answer = false;
+    this.answer = this.hop = false;
+    this.plan = [];
+    this.reply = null;
+  }
+
+  /** Looks at a strike as it starts and makes up his mind. Being hit already leaves him few choices. */
+  private consider(foe: Fighter, reeling: boolean, streak: number) {
+    const known = this.familiarity(foe.moveName!), { nerve } = this;
+    const hit = foe.moment('hit'), id = foe.action!.id, { unblockable, leap } = foe.move!;
+    const chance = reeling
+      ? { dodge: known * 0.3 + (streak >= 4 ? 0.45 : 0), parry: 0, guard: known * 0.6 + (streak >= 5 ? 1 : 0) }
+      : { dodge: (0.19 + known * 0.26) * nerve, parry: (0.13 + known * 0.28) * nerve, guard: 0.1 + known * 0.42 };
+    let roll = this.random();
+    this.reply = null;
+    if ((roll -= unblockable || leap ? chance.dodge * 1.7 : chance.dodge) < 0) this.reply = { kind: 'dodge', at: Math.max(0.02, hit - 0.11), id };
+    else if (!unblockable && (roll -= chance.parry) < 0) this.reply = { kind: 'parry', at: Math.max(0.02, hit - 0.12), id };
+    else if (!unblockable && (roll -= chance.guard) < 0) this.guardLeft = 0.55;
+  }
+
+  /** Follows up on what he decided. Returns true when it takes over from everything else. */
+  private react(v: ThugView, angle: number, distance: number) {
+    const { reply } = this, { me, foe } = v;
+    if (!reply) return false;
+    if (foe.state !== 'attack' || foe.action?.id !== reply.id || distance > 3.4) {
+      this.reply = null;
+      return false;
+    }
+    if (foe.time < reply.at) return false;
+    this.reply = null;
+    this.nerve = Math.max(0.15, this.nerve - 0.36);
+    if (me.state === 'guard') me.free();
+    if (reply.kind === 'parry') {
+      v.parry();
+      return true;
+    }
+    // Back from what sweeps round, aside from what comes straight.
+    const back = foe.move!.arc >= 110 || this.random() < 0.25;
+    this.side = this.random() < 0.5 ? -1 : 1;
+    v.dodge(angle + (back ? Math.PI + this.side * 0.35 : this.side * 1.75));
+    if (this.random() < 0.55) this.answer = true;
+    return true;
   }
 
   tick(dt: number, v: ThugView) {
@@ -113,32 +177,37 @@ export class ThugBrain {
     this.wait -= dt;
     this.guardLeft = Math.max(0, this.guardLeft - dt);
     this.sideTime -= dt;
+    this.retreat = Math.max(0, this.retreat - dt);
+    this.nerve = Math.min(1, this.nerve + dt * 0.22);
 
     if (me.state === 'attack') {
-      const next = me.move?.next.light;
-      if (this.follow && next && me.time >= me.moment('chain') && foe.standing && distance < 2.6) {
-        this.follow = false;
-        v.attack(next);
-      }
+      if (me.time < me.moment('chain') || !this.plan.length) return;
+      const next = this.plan.shift()!;
+      if (foe.standing && distance < MOVES[next].reach + MOVES[next].lunge - 0.5) v.attack(next, 0.08);
+      else this.plan = [];
       return;
     }
     const { intent } = me;
     intent.x = intent.z = 0;
+    intent.sprint = false;
     intent.face = angle;
     // Mid-combo he can only save himself from a string he has seen before.
     const reeling = me.state === 'hit' && me.time > 0.1;
     if (me.state !== 'free' && me.state !== 'guard' && !reeling) return;
 
-    if (this.answer && foe.standing) {
-      this.answer = false;
-      this.start(v, 'thugStraight', this.random() < 0.5);
-      return;
-    }
     // React once to each attack that starts near him.
-    if (foe.state === 'attack' && foe.action && foe.action.id !== this.watching && distance < 2.6) {
+    if (foe.state === 'attack' && foe.action && foe.action.id !== this.watching && !foe.move!.effect && distance < 1.5 + foe.move!.lunge * foe.power) {
       this.watching = foe.action.id;
-      const known = this.familiarity(foe.moveName!);
-      if (this.random() < (reeling ? 0 : 0.1) + known * 0.8 || me.streak >= 5) this.guardLeft = 0.55;
+      this.consider(foe, reeling, me.streak);
+    }
+    if (this.react(v, angle, distance)) return;
+    if (this.answer && foe.standing && !reeling && !this.reply) {
+      this.answer = false;
+      if (distance < 2.8) {
+        const quick: ThugMove[][] = [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
+        this.start(v, quick[Math.floor(this.random() * quick.length)]);
+        return;
+      }
     }
     if (reeling && !this.guarding) return;
     if (this.guarding) {
@@ -147,75 +216,137 @@ export class ThugBrain {
         // Two blocked in a row: his turn.
         this.blocked = 0;
         this.guardLeft = 0;
-        this.start(v, 'thugSwing', false);
+        this.start(v, this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
       }
       return;
     }
+    // A parry that met nothing drops again by itself.
+    if (me.state === 'guard' && me.parryLeft > 0) return;
     this.blocked = 0;
     if (me.state === 'guard') me.free();
     if (!foe.standing) {
       // Give a fallen opponent room to stand up.
+      this.plan = [];
       this.wait = Math.max(this.wait, 0.7);
       if (distance < 2.6) this.step(intent, angle + Math.PI, 0.7);
       return;
     }
 
+    if (this.hop) {
+      // Out of the exchange in one step, before she can answer.
+      this.hop = false;
+      if (distance < 2.4) {
+        v.dodge(angle + Math.PI + (this.random() - 0.5) * 0.9);
+        return;
+      }
+    }
     if (v.empty) v.drop();
     if (v.armed && this.gunman(v, angle, distance)) return;
 
-    if (distance > 3) {
+    if (distance > 3.1) {
+      if (this.wait <= 0.1 && distance < 3.9 && this.random() < 0.02) return this.start(v, this.choose(THUG_STRINGS, true));
       this.step(intent, angle, distance > 4.5 ? 1 : 0.85);
       if (distance > 4.5) delete intent.face;
       return;
     }
     if (this.wait <= 0 && distance < 2.9) {
-      const roll = this.random();
-      this.sinceKick++;
-      const guarding = foe.state === 'guard';
-      const kick = this.sinceKick >= 5 || roll < (guarding ? 0.5 : 0.18);
-      if (kick) {
-        this.sinceKick = 0;
-        this.start(v, 'thugKick', false);
-      } else if (roll < 0.72) this.start(v, 'thugStraight', this.random() < 0.55);
-      else this.start(v, 'thugSwing', false);
-      return;
+      // Against someone who hides behind her guard, the unblockable ones.
+      if (foe.state === 'guard' && this.random() < 0.45) return this.start(v, [this.random() < 0.6 ? 'thugKick' : 'thugSweep']);
+      return this.start(v, this.choose(THUG_STRINGS, distance > 2.1));
     }
 
-    // Circle at arm's length, drifting in as the next attack gets close.
+    // Circle, in and out, drifting in as the next attack gets close.
     if (this.sideTime <= 0) {
       this.side = this.random() < 0.5 ? -1 : 1;
-      this.sideTime = 0.8 + this.random() * 1.4;
+      this.sideTime = 0.5 + this.random() * 1.3;
+      this.range = 1.85 + this.random() * 0.95;
     }
-    const want = this.wait < 0.35 ? 1.6 : 2.15;
-    const inward = clamp((distance - want) * 1.6, -1, 1);
+    const want = this.wait < 0.35 ? 1.6 : this.range;
+    const inward = clamp((distance - want) * 1.7, -1, 1);
     const around = angle + (Math.PI / 2) * this.side;
-    intent.x = Math.sin(angle) * inward + Math.sin(around) * 0.5;
-    intent.z = Math.cos(angle) * inward + Math.cos(around) * 0.5;
+    intent.x = Math.sin(angle) * inward + Math.sin(around) * 0.55;
+    intent.z = Math.cos(angle) * inward + Math.cos(around) * 0.55;
   }
 
-  /** With a gun he keeps his distance and takes his time to aim. Up close he may still try to shoot. */
+  /**
+   * With a gun he wants distance. Get close and he fights with hands and feet, makes room, and
+   * shoots again. Now and then he rushes in by himself, or risks a shot at arm's length.
+   */
   private gunman(v: ThugView, angle: number, distance: number) {
     const { intent } = v.me;
-    if (this.wait <= 0 && v.sight && distance < 11 && (distance > 2.1 || this.random() < 0.6)) {
-      this.start(v, 'thugShoot', false);
+    if (this.retreat > 0 && distance < 4.4) {
+      this.step(intent, angle + Math.PI + Math.sin(this.retreat * 5) * 0.5 * this.side, 1);
+      intent.sprint = true;
+      if (this.retreat < 0.05) this.wait = Math.min(this.wait, 0.25);
       return true;
     }
-    if (distance < 2.1 && this.wait <= 0) return false;
+    if (this.retreat > 0) {
+      // Room enough. Shoot before she closes it again.
+      this.retreat = 0;
+      this.wait = Math.min(this.wait, 0.1 + this.random() * 0.3);
+    }
+    if (this.wait <= 0) {
+      const roll = this.random();
+      if (distance < 2.35) {
+        if (roll < 0.16 && v.sight) this.start(v, ['thugShoot']);
+        else if (roll < 0.3) {
+          this.hop = true;
+          this.retreat = 0.9 + this.random() * 0.5;
+          this.wait = 0.3;
+        } else {
+          this.start(v, this.choose(GUNMAN_STRINGS, false));
+          this.retreat = 1.6 + this.random() * 0.8;
+          this.hop = this.random() < 0.6;
+        }
+        return true;
+      }
+      if (this.rush || (distance < 4.6 && roll < 0.2)) {
+        this.rush = distance > 3.2;
+        if (this.rush) this.step(intent, angle, 1);
+        else {
+          this.start(v, this.choose(GUNMAN_STRINGS, true));
+          this.retreat = 1.4 + this.random() * 0.8;
+          this.hop = true;
+        }
+        return true;
+      }
+      if (v.sight && distance < 11) {
+        this.start(v, ['thugShoot']);
+        // Sometimes two in quick succession.
+        if (this.random() < 0.3) this.wait = 0.2;
+        return true;
+      }
+    }
     if (this.sideTime <= 0) {
       this.side = this.random() < 0.5 ? -1 : 1;
-      this.sideTime = 0.9 + this.random() * 1.6;
+      this.sideTime = 0.6 + this.random() * 1.4;
+      this.range = 3.6 + this.random() * 2.6;
     }
-    const inward = !v.sight ? 1 : distance > 6 ? 0.9 : distance < 3.4 ? -0.9 : 0;
+    const inward = !v.sight ? 1 : clamp((distance - this.range) * 0.8, -1, 1);
     const around = angle + (Math.PI / 2) * this.side;
-    intent.x = Math.sin(angle) * inward + Math.sin(around) * 0.45;
-    intent.z = Math.cos(angle) * inward + Math.cos(around) * 0.45;
+    intent.x = Math.sin(angle) * inward + Math.sin(around) * 0.6;
+    intent.z = Math.cos(angle) * inward + Math.cos(around) * 0.6;
     return true;
   }
 
-  private start(v: ThugView, move: MoveName, follow: boolean) {
-    this.follow = follow;
-    this.wait = 0.9 + this.random() * 1.1;
-    v.attack(move);
+  /** A string by weight, but none of the last three. */
+  private choose(list: readonly ThugString[], far: boolean) {
+    const open = list.filter((s) => !!s.far === far && !this.lastStrings.includes(s));
+    const pool = open.length ? open : list.filter((s) => !!s.far === far);
+    let roll = this.random() * pool.reduce((sum, s) => sum + (s.weight ?? 1), 0);
+    const pick = pool.find((s) => (roll -= s.weight ?? 1) < 0) ?? pool[pool.length - 1];
+    this.lastStrings.push(pick);
+    if (this.lastStrings.length > 3) this.lastStrings.shift();
+    return pick.moves;
+  }
+
+  private start(v: ThugView, moves: readonly ThugMove[]) {
+    this.plan = moves.slice(1);
+    // A pause between strings, short or long, so his rhythm cannot be learned.
+    const calm = this.random();
+    this.wait = 0.55 + calm * calm * 1.5 + (moves.length - 1) * 0.35;
+    if (moves[0] !== 'thugShoot' && this.random() < 0.3) this.hop = true;
+    v.attack(moves[0]);
   }
 
   private step(intent: { x: number; z: number }, angle: number, amount: number) {

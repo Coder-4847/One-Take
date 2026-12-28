@@ -181,7 +181,7 @@ export class Fighter {
     r.apply(1);
     const rest = new Vector3().copy(this.animator.rig.joints.hips.bone.position);
     this.animator.snap({ x, y: this.y, z, facing, speed: 0, verticalSpeed: 0, turnSpeed: 0, grounded: true, state: 'idle', lookYaw: facing, lookPitch: 0 });
-    this.animator.carry(rest, 0.38);
+    this.animator.carry(rest, 0.46);
     this.ragdoll = null;
     this.slide.x = this.slide.z = 0;
     this.enter('rise', up ? 'riseBack' : 'riseFront', { fade: 0 });

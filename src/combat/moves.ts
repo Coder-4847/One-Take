@@ -43,7 +43,10 @@ export type MoveName =
   | 'elbow' | 'bodyhook' | 'knee' | 'backfist' | 'pushkick' | 'legkick' | 'axekick'
   | 'superman' | 'flyingknee' | 'flyingkick'
   | 'toss' | 'disarm' | 'grab'
-  | 'thugStraight' | 'thugSwing' | 'thugKick' | 'thugShoot';
+  | ThugMove;
+export type ThugMove =
+  | 'thugStraight' | 'thugSwing' | 'thugKick' | 'thugShoot' | 'thugHook' | 'thugElbow' | 'thugBody' | 'thugKnee' | 'thugUpper'
+  | 'thugBack' | 'thugLow' | 'thugPush' | 'thugRound' | 'thugLeap' | 'thugSweep';
 
 /**
  * How a string can begin, by where the stick points compared with the opponent. The first one that
@@ -53,6 +56,42 @@ export const OPENERS: Record<'light' | 'heavy', Record<'none' | 'toward' | 'side
   light: { none: ['jab', 'elbow'], toward: ['jab', 'elbow'], side: ['bodyhook', 'jab'], away: ['backfist', 'jab'] },
   heavy: { none: ['roundhouse', 'legkick'], toward: ['roundhouse', 'axekick'], side: ['legkick', 'roundhouse'], away: ['pushkick', 'legkick'] },
 };
+
+/**
+ * What the thug strings together. `far` ones start outside arm's length and close the distance.
+ * `weight` is how often he picks it compared with the others.
+ */
+export interface ThugString { moves: ThugMove[]; far?: boolean; weight?: number }
+export const THUG_STRINGS: ThugString[] = [
+  { moves: ['thugStraight', 'thugHook'], weight: 1.4 },
+  { moves: ['thugStraight', 'thugHook', 'thugUpper'] },
+  { moves: ['thugStraight', 'thugLow'] },
+  { moves: ['thugHook', 'thugBody', 'thugKnee'] },
+  { moves: ['thugBody', 'thugElbow'] },
+  { moves: ['thugElbow', 'thugBack'] },
+  { moves: ['thugLow', 'thugStraight', 'thugSwing'] },
+  { moves: ['thugKnee', 'thugPush'] },
+  { moves: ['thugStraight', 'thugSweep'], weight: 0.7 },
+  { moves: ['thugSwing'] },
+  { moves: ['thugRound'] },
+  { moves: ['thugKick'], weight: 1.2 },
+  { moves: ['thugLeap'], far: true, weight: 1.2 },
+  { moves: ['thugLeap', 'thugElbow'], far: true },
+  { moves: ['thugPush', 'thugStraight'], far: true },
+  { moves: ['thugLow', 'thugRound'], far: true },
+  { moves: ['thugKick'], far: true },
+];
+/** With a gun in his hand he keeps it short, then makes room to shoot again. */
+export const GUNMAN_STRINGS: ThugString[] = [
+  { moves: ['thugBack'] },
+  { moves: ['thugPush'], weight: 1.5 },
+  { moves: ['thugElbow', 'thugPush'], weight: 1.3 },
+  { moves: ['thugKnee', 'thugBack'] },
+  { moves: ['thugLow', 'thugPush'] },
+  { moves: ['thugStraight', 'thugKick'], weight: 0.7 },
+  { moves: ['thugLeap'], far: true },
+  { moves: ['thugPush'], far: true },
+];
 
 export const MOVES: Record<MoveName, Move> = {
   // Mara, first string: straight lines, ending in the spin kick. Heavy branches off at every step.
@@ -82,9 +121,20 @@ export const MOVES: Record<MoveName, Move> = {
   grab: { clip: 'grab', damage: 15, posture: 20, range: 0.78, reach: 1.25, arc: 120, lunge: 0.9, reaction: 'down', push: 5.6, lift: 4, side: 1, height: 'mid', stop: 0.05, heavy: true, effect: 'grab', next: {} },
 
   // The thug. Slow wind-ups that can be read, then a fast strike.
-  thugStraight: { clip: 'thugStraight', damage: 9, posture: 24, range: 1.08, reach: 1.5, arc: 60, lunge: 1.5, reaction: 'head', push: 2.8, lift: 0, side: -1, height: 'high', stop: 0.07, limb: 'handR', next: { light: 'thugSwing' } },
+  thugStraight: { clip: 'thugStraight', damage: 9, posture: 24, range: 1.08, reach: 1.5, arc: 60, lunge: 1.5, reaction: 'head', push: 2.8, lift: 0, side: -1, height: 'high', stop: 0.07, limb: 'handR', next: {} },
   thugSwing: { clip: 'thugSwing', damage: 14, posture: 36, range: 0.9, reach: 1.45, arc: 120, lunge: 1.5, reaction: 'stagger', push: 3.8, lift: 0, side: -1, height: 'high', stop: 0.09, limb: 'handL', heavy: true, next: {} },
   thugKick: { clip: 'thugKick', damage: 16, posture: 0, range: 1.22, reach: 1.7, arc: 50, lunge: 2, reaction: 'down', push: 6, lift: 1.8, side: 1, height: 'mid', stop: 0.12, limb: 'footR', heavy: true, unblockable: true, next: {} },
+  thugHook: { clip: 'thugHook', damage: 9, posture: 24, range: 0.84, reach: 1.42, arc: 110, lunge: 1.5, reaction: 'turn', push: 2.8, lift: 0, side: -1, height: 'high', stop: 0.08, limb: 'handL', next: {} },
+  thugElbow: { clip: 'thugElbow', damage: 9, posture: 22, range: 0.76, reach: 1.38, arc: 100, lunge: 1.7, reaction: 'head', push: 2.4, lift: 0, side: 1, height: 'high', stop: 0.08, limb: 'elbowR', next: {} },
+  thugBody: { clip: 'thugBody', damage: 8, posture: 24, range: 0.82, reach: 1.4, arc: 110, lunge: 1.3, reaction: 'body', push: 2, lift: 0, side: -1, height: 'mid', stop: 0.08, limb: 'handL', next: {} },
+  thugKnee: { clip: 'thugKnee', damage: 11, posture: 28, range: 0.68, reach: 1.32, arc: 90, lunge: 1.5, reaction: 'body', push: 3, lift: 0, side: 1, height: 'mid', stop: 0.09, limb: 'kneeR', next: {} },
+  thugUpper: { clip: 'thugUpper', damage: 13, posture: 32, range: 0.8, reach: 1.36, arc: 80, lunge: 1.4, reaction: 'stagger', push: 3.4, lift: 0, side: 1, height: 'high', stop: 0.1, limb: 'handR', heavy: true, next: {} },
+  thugBack: { clip: 'thugBack', damage: 13, posture: 34, range: 0.98, reach: 1.52, arc: 110, lunge: 1.7, reaction: 'turn', push: 4, lift: 0, side: 1, height: 'high', stop: 0.1, limb: 'handR', heavy: true, next: {} },
+  thugLow: { clip: 'thugLow', damage: 7, posture: 22, range: 1.02, reach: 1.56, arc: 110, lunge: 1.6, reaction: 'leg', push: 1.4, lift: 0, side: 1, height: 'mid', stop: 0.07, limb: 'footR', next: {} },
+  thugPush: { clip: 'thugPush', damage: 9, posture: 34, range: 1.16, reach: 1.7, arc: 70, lunge: 1.9, reaction: 'stagger', push: 7.5, lift: 0, side: 1, height: 'mid', stop: 0.1, limb: 'footR', heavy: true, next: {} },
+  thugRound: { clip: 'thugRound', damage: 15, posture: 38, range: 1.18, reach: 1.68, arc: 110, lunge: 1.9, reaction: 'stagger', push: 4.6, lift: 0, side: 1, height: 'high', stop: 0.11, limb: 'footR', heavy: true, next: {} },
+  thugLeap: { clip: 'thugLeap', damage: 13, posture: 34, range: 1.02, reach: 1.62, arc: 70, lunge: 3.1, reaction: 'stagger', push: 5, lift: 0, side: -1, height: 'high', stop: 0.11, limb: 'handR', heavy: true, leap: true, next: {} },
+  thugSweep: { clip: 'thugSweep', damage: 9, posture: 0, range: 1.04, reach: 1.56, arc: 140, lunge: 1.5, reaction: 'down', push: 1.6, lift: 1.4, side: 1, height: 'low', stop: 0.1, limb: 'footR', heavy: true, unblockable: true, next: {} },
   thugShoot: { clip: 'thugAim', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 2.4, lift: 0, side: 1, height: 'mid', stop: 0.06, effect: 'shoot', next: {} },
 };
 
@@ -107,6 +157,7 @@ export const COMBAT = {
   counterDamage: 1.5,
 
   dodgeDistance: 2.3,
+  thugDodge: 1.55,
   /** Part of the dodge that cannot be hit, in seconds. */
   dodgeSafeFrom: 0.03,
   dodgeSafeTo: 0.27,

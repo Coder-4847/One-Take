@@ -43,7 +43,7 @@ export class ClipLibrary {
   sampler(name: string, mirror = false): ClipSampler {
     const key = mirror ? `${name}|mirror` : name;
     let s = this.samplers.get(key);
-    if (!s) this.samplers.set(key, (s = new ClipSampler(this.get(name), mirror)));
+    if (!s) this.samplers.set(key, (s = new ClipSampler(this.get(name), mirror, true)));
     return s;
   }
 

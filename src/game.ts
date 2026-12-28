@@ -1,4 +1,6 @@
+import type { BoneName } from './anim/skeleton';
 import { FixedStep } from './core/fixedStep';
+import { TimeFlow } from './core/timeFlow';
 import { angleDelta, clamp, damp, lerp, lerpAngle, smooth } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
 import { Input } from './input/input';
@@ -71,7 +73,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
   const [tx, ty, tz] = stage.opponent.at;
   const thugSpawn = { x: tx, y: ty, z: tz, facing: (stage.opponent.facing * Math.PI) / 180 };
-  const thugBody = new PlayerController(world, { ...MOVEMENT, runSpeed: 4.4, strafeSpeed: 1.9, acceleration: 20, turnRateRun: 420 }, thugSpawn);
+  const thugBody = new PlayerController(world, { ...MOVEMENT, runSpeed: 4.4, strafeSpeed: 1.9, acceleration: 24, turnRate: 12 }, thugSpawn);
   const thugLook = createFighter(THUG);
   const thug = new Fighter('thug', thugBody, new Animator(thugLook.rig, clips, createFloorProbe(world, thugBody.collider)), clips, COMBAT.thugHealth);
   world.step();
@@ -99,11 +101,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   let fps = 60;
   let frames: number[] = [];
 
-  /** Real seconds of frozen time after a hit, then of slow motion after a knockout. */
-  let freeze = 0;
-  let slow = 0;
-  /** Right after hit-stop the blow follows through at part speed, which gives it weight. */
-  let follow = 0;
+  const flow = new TimeFlow();
   let shaken: Fighter | null = null;
   let hum = 0;
   let drama = 0;
@@ -118,8 +116,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const thugPose: AnimatorInput = { ...pose, ...thugSpawn, stance: 'brawl' };
   thug.animator.snap(thugPose);
 
+  const LIMBS = { handL: 'fingersL', handR: 'fingersR', footL: 'toeL', footR: 'toeR', elbowL: 'elbowL', elbowR: 'elbowR', kneeL: 'shinL', kneeR: 'shinR' } as const;
   const buzz = (strong: number, weak: number, ms: number) => settings.rumble && input.rumble(strong, weak, ms);
-  const limb = (f: Fighter, name: 'handL' | 'handR' | 'footR') => () => f.animator.rig.joints[name].bone.getWorldPosition(new Vector3());
+  const limb = (f: Fighter, name: BoneName) => () => f.animator.rig.joints[name].bone.getWorldPosition(new Vector3());
   const muzzle = (f: Fighter) => (f.held ? weapons.muzzle(f.held) : limb(f, 'handR')());
   /** Everything you see, hear and feel when something happens in the fight. */
   fight.onEvent = (e: FightEvent) => {
@@ -132,8 +131,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
           sounds.aimed();
           break;
         }
-        const at = limb(e.who, e.move.clip === 'thugSwing' ? 'handL' : e.move.clip === 'thugKick' ? 'footR' : 'handR');
-        effects.warn(at, !!e.move.unblockable, e.who.moment('hit'));
+        const at = limb(e.who, LIMBS[e.move.limb ?? 'handR']);
+        effects.warn(at, !!e.move.unblockable, e.who.moment('hit') - e.who.time);
         sounds.warn(!!e.move.unblockable);
         break;
       }
@@ -142,8 +141,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         break;
       case 'hit': {
         const power = clamp(e.move.damage / 18 + (e.counter ? 0.25 : 0), 0.2, 1);
-        freeze = e.move.stop * (e.counter ? 1.35 : 1) + (e.ko ? 0.06 : 0);
-        follow = 0.05 + power * 0.07;
+        flow.hit(e.move.stop * (e.counter ? 1.35 : 1) + (e.ko ? 0.06 : 0), !!fight.stunt.name && !e.ko);
         shaken = e.who;
         effects.hit(e, e.angle, power);
         if (power > 0.6) effects.shock(e, power);
@@ -163,8 +161,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         rig.kick((Math.random() - 0.5) * shot!.kick * 0.9, shot!.kick * (mine ? 0.95 : 0.25), mine ? shot!.kick * (e.close ? 1.2 : 0.5) : 0);
         if (mine && e.reaches) {
           // A bullet that lands stops time for an instant too.
-          freeze = Math.max(freeze, shot!.pellets > 1 ? 0.07 : shot!.auto ? 0.012 : 0.035);
-          follow = Math.max(follow, 0.04);
+          flow.hit(shot!.pellets > 1 ? 0.07 : shot!.auto ? 0.012 : 0.035, !!shot!.auto || !!fight.stunt.name);
         }
         if (mine) buzz(clamp(0.25 * shot!.kick, 0.15, 0.8), 0.5, 40 + shot!.kick * 35);
         break;
@@ -175,8 +172,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         if (e.how === 'scoop') animator.land(4.5);
         if (e.how === 'catch') effects.catch(limb(mara, 'handR'));
         if (e.how === 'disarm') {
-          slow = Math.max(slow, 0.24);
-          freeze = 0.05;
+          flow.slowMotion(0.24);
+          flow.hit(0.05);
           shaken = thug;
           rig.kick(0.5, 0.2, 1.8);
           effects.catch(limb(mara, 'handR'));
@@ -184,7 +181,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         break;
       case 'pop':
         // A little more time to see it and reach for it.
-        slow = Math.max(slow, 0.42);
+        flow.slowMotion(0.42);
         break;
       case 'leap':
         sounds.leap();
@@ -198,9 +195,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
           if (e.finisher || e.ko) sounds.finish();
         }
         if (beat.at === 'elbowR' || beat.at === 'shinL') sounds.crack();
-        freeze = Math.max(freeze, beat.stop);
+        // Only the last blow stops time. The ones before it flow into each other.
+        flow.hit(beat.stop, beat.kind !== 'release');
         shaken = thug;
-        if (beat.slow) slow = Math.max(slow, beat.slow);
+        if (beat.slow) flow.slowMotion(beat.slow);
         break;
       }
       case 'toss':
@@ -215,7 +213,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         effects.shatter(e);
         break;
       case 'block':
-        freeze = 0.045;
+        flow.hit(0.045);
         shaken = e.who;
         effects.block(e, e.angle);
         sounds.block();
@@ -223,7 +221,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         buzz(0.3, 0.2, 70);
         break;
       case 'parry':
-        freeze = 0.11;
+        flow.hit(0.1);
         shaken = e.by;
         effects.parry(e, e.angle);
         sounds.parry();
@@ -231,7 +229,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         buzz(0.2, 0.9, 110);
         break;
       case 'evade':
-        slow = Math.max(slow, 0.16);
+        flow.slowMotion(0.2);
         break;
       case 'break':
         sounds.break();
@@ -245,7 +243,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         buzz(clamp(e.strength / 12, 0.2, 0.7), 0.2, 120);
         break;
       case 'ko':
-        slow = Math.max(slow, 0.75);
+        flow.slowMotion(0.75);
         rig.kick(0, 0, 3);
         break;
     }
@@ -262,7 +260,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const restart = () => {
     fight.reset();
     effects.clear();
-    freeze = slow = follow = 0;
+    flow.clear();
     rig.scene = null;
     bars.classList.remove('on');
     quiet = 9;
@@ -417,7 +415,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   };
 
   /** Turns the simulated state of a fighter into what its animator needs. */
-  const fill = (f: Fighter, foe: Fighter, out: AnimatorInput, alpha: number, dt: number) => {
+  const fill = (f: Fighter, foe: Fighter, out: AnimatorInput, alpha: number) => {
     const a = f.body.previous, b = f.body.current;
     out.x = lerp(a.x, b.x, alpha);
     out.y = lerp(a.y, b.y, alpha);
@@ -425,7 +423,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     out.facing = lerpAngle(a.facing, b.facing, alpha);
     out.speed = f.body.speed;
     out.verticalSpeed = f.body.velocity.y;
-    out.turnSpeed = damp(out.turnSpeed, f.body.turnSpeed, 0.04, dt);
+    out.turnSpeed = f.body.turnSpeed;
+    const { push } = f.body, sin = Math.sin(out.facing), cos = Math.cos(out.facing);
+    out.push = { x: cos * push.x - sin * push.z, z: sin * push.x + cos * push.z };
+    out.paired = f.state === 'duet';
     out.grounded = f.body.grounded;
     out.state = f.body.state;
     out.moveAngle = angleDelta(b.facing, Math.atan2(f.body.velocity.x, f.body.velocity.z));
@@ -447,9 +448,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const draw = (f: Fighter, input: AnimatorInput, alpha: number, dt: number) => {
     if (f.ragdoll) f.ragdoll.apply(alpha);
     else f.animator.update(dt, input);
-    if (freeze > 0 && f === shaken) {
+    if (flow.grip > 0 && f === shaken) {
       // The body that was hit trembles while time stands still.
-      const k = Math.min(freeze, 0.1) * 0.28;
+      const k = Math.min(flow.grip, 0.1) * 0.28;
       f.animator.rig.root.position.x += Math.sin(time * 190) * k;
       f.animator.rig.root.position.z += Math.cos(time * 170) * k;
     }
@@ -468,7 +469,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     rig.charge = mara.charge ?? 0;
     drama = damp(drama, on ? 1 : 0, 0.08, dt);
     view.drama = drama;
-    if (mara.charge !== null && freeze <= 0) {
+    if (mara.charge !== null && flow.grip <= 0) {
       if ((hum -= dt) <= 0) {
         hum = 0.07;
         sounds.charge(mara.charge);
@@ -478,7 +479,6 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     }
   };
 
-  const LIMBS = { handL: 'fingersL', handR: 'fingersR', footL: 'toeL', footR: 'toeR', elbowL: 'elbowL', elbowR: 'elbowR', kneeL: 'shinL', kneeR: 'shinR' } as const;
   const swept = new Vector3();
   /** Ribbons follow the striking fist or foot, only while it is fast. */
   const airTrails = (dt: number) => {
@@ -530,17 +530,14 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) restart();
       } else readCommand();
       // Hit-stop, then slow motion that eases back to full speed.
-      freeze = Math.max(0, freeze - dt);
-      slow = Math.max(0, slow - dt);
-      if (freeze === 0) follow = Math.max(0, follow - dt);
-      clock.timeScale = freeze > 0 ? 0.02 : slow > 0 ? lerp(1, 0.22, smooth(slow / 0.3)) : follow > 0 ? 0.5 : 1;
+      clock.timeScale = flow.update(dt);
       alpha = clock.advance(dt, tick);
       gameDt = Math.min(dt, 0.1) * clock.timeScale;
       quiet = fight.threatened ? 0 : quiet + dt;
       rig.focus = fight.threatened || thug.limp && mara.toward(thug).distance < 4 ? thug.body.current : null;
 
       stageFinisher(dt);
-      fill(thug, mara, thugPose, alpha, gameDt);
+      fill(thug, mara, thugPose, alpha);
       propMeshes.forEach((m, i) => {
         const p = props[i].translation(), r = props[i].rotation(), q = propPrevious[i];
         m.position.set(lerp(q.p.x, p.x, alpha), lerp(q.p.y, p.y, alpha), lerp(q.p.z, p.z, alpha));
@@ -551,7 +548,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     if (mode !== 'paused') {
       // He is posed first, because her hands and feet aim for where he is now.
       if (fight.active) draw(thug, thugPose, alpha, gameDt);
-      if (mode === 'playing') fill(mara, thug, pose, alpha, gameDt);
+      if (mode === 'playing') fill(mara, thug, pose, alpha);
       draw(mara, pose, alpha, gameDt);
       if (mode === 'playing') airTrails(gameDt);
       rig.update(pose, settings.fieldOfView, settings.cameraMotion, dt);

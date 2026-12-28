@@ -4,7 +4,7 @@ import { LENGTH, updateJoint, type BoneName, type Rig } from './skeleton';
 import { ANGLES, type Pose } from './pose';
 
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
-const a = new Vector3(), b = new Vector3(), c = new Vector3(), dir = new Vector3(), pole = new Vector3(), mid = new Vector3(), end = new Vector3();
+const a = new Vector3(), b = new Vector3(), c = new Vector3(), dir = new Vector3(), pole = new Vector3(), out = new Vector3(), mid = new Vector3(), end = new Vector3();
 const ax = new Vector3(), ay = new Vector3(), az = new Vector3();
 const m = new Matrix4();
 const q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), inv = new Quaternion(), footQ = new Quaternion();
@@ -92,18 +92,33 @@ function solveArm(rig: Rig, side: 'L' | 'R', pose: Pose) {
   updateJoint(elbow);
   const [x, y, z, weight, swing] = pose.v[`reach${side}`];
   if (weight > 0.001) {
+    // Hand and elbow travel from where the free arm has them to the target. Blending the joint
+    // angles instead could swing the arm round the wrong way within a single frame.
+    const k = saturate(weight);
+    updateJoint(hand);
     a.copy(arm.p);
-    end.set(x, y, z);
+    end.set(x, y, z).sub(hand.p).multiplyScalar(k).add(hand.p);
     // The elbow hangs down and slightly back, and lifts outward with `swing`.
     pole.set(s * Math.sin(swing * DEG), -Math.cos(swing * DEG), -0.25);
+    if (k < 0.999) {
+      out.subVectors(elbow.p, arm.p);
+      dir.subVectors(hand.p, arm.p).normalize();
+      out.addScaledVector(dir, -out.dot(dir));
+      const bent = out.length();
+      // An almost straight arm has no elbow direction of its own.
+      if (bent > 0.004) pole.normalize().multiplyScalar(k).addScaledVector(out, ((1 - k) * saturate(bent / 0.03)) / bent);
+      if (pole.lengthSq() < 1e-4) pole.set(s * 0.2, -1, -0.25);
+    }
     bend(a, end, LENGTH.upperArm, LENGTH.foreArm, pole);
     c.copy(pole).negate();
     limbRotation(b.subVectors(mid, a).normalize(), c, q1);
     limbRotation(b.subVectors(end, mid).normalize(), c, q2);
     q3.copy(inv.copy(q1).invert()).multiply(q2);
     q1.premultiply(inv.copy(arm.parent!.q).invert());
-    arm.bone.quaternion.slerp(q1, saturate(weight));
-    elbow.bone.quaternion.slerp(q3, saturate(weight));
+    // Only the twist of the arm still differs at the start, so it is settled early.
+    const twist = saturate(k / 0.4);
+    arm.bone.quaternion.slerp(q1, twist);
+    elbow.bone.quaternion.slerp(q3, twist);
     updateJoint(arm);
     updateJoint(elbow);
   }

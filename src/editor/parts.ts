@@ -73,5 +73,7 @@ export const CLIP_LABELS: Record<string, string> = {
   parry: 'Parry', block: 'Block', blockHit: 'Block hit', dodge: 'Dodge', hitHead: 'Hit: head', hitBody: 'Hit: body', hitTurn: 'Hit: turned', hitLeg: 'Hit: leg', stagger: 'Stagger', recoil: 'Parried',
   toss: 'Throw item', disarm: 'Disarm', grab: 'Body throw', kickup: 'Kick up gun', catch: 'Catch',
   stunned: 'Stunned', riseBack: 'Get up: back', riseFront: 'Get up: front', brawl: 'Thug stance', thugStraight: 'Thug punch', thugSwing: 'Thug swing', thugKick: 'Thug kick', thugAim: 'Thug aim',
+  thugHook: 'Thug hook', thugElbow: 'Thug elbow', thugBody: 'Thug body hook', thugKnee: 'Thug knee', thugUpper: 'Thug uppercut', thugBack: 'Thug backfist',
+  thugLow: 'Thug leg kick', thugPush: 'Thug push kick', thugRound: 'Thug roundhouse', thugLeap: 'Thug leap', thugSweep: 'Thug sweep',
 };
 export const CLIP_ORDER = Object.keys(CLIP_LABELS);

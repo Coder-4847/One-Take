@@ -24,7 +24,7 @@ describe('clips', () => {
       'axekick', 'backfist', 'block', 'blockHit', 'bodyhook', 'brawl', 'catch', 'cross', 'disarm', 'dodge', 'elbow', 'fall', 'finaleMara', 'finaleThug', 'flyingkick', 'flyingknee',
       'grab', 'guard', 'gunMara', 'gunThug', 'hipMara', 'hipThug', 'hitBody', 'hitHead', 'hitLeg', 'hitTurn', 'hook', 'idle', 'jab', 'kickup', 'knee', 'kneesMara', 'kneesThug',
       'legkick', 'lockMara', 'lockThug', 'overMara', 'overThug', 'parry', 'plant', 'pushkick', 'recoil', 'rise', 'riseBack', 'riseFront', 'roundhouse', 'run', 'spinkick', 'sprint',
-      'stagger', 'stunned', 'superman', 'sweep', 'thugAim', 'thugKick', 'thugStraight', 'thugSwing', 'toss', 'uppercut', 'walk',
+      'stagger', 'stunned', 'superman', 'sweep', 'thugAim', 'thugBack', 'thugBody', 'thugElbow', 'thugHook', 'thugKick', 'thugKnee', 'thugLeap', 'thugLow', 'thugPush', 'thugRound', 'thugStraight', 'thugSweep', 'thugSwing', 'thugUpper', 'toss', 'uppercut', 'walk',
     ]);
   });
 

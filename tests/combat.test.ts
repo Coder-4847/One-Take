@@ -45,7 +45,10 @@ function arena(seed = 3, gap = 1.6) {
     for (let i = 0; i < seconds / TICK; i++) step(typeof c === 'function' ? c() : c);
   };
   /** Keeps the thug from choosing anything himself. */
-  const calm = () => fight.brain.shaken(99);
+  const calm = () => {
+    fight.brain.shaken(99);
+    (fight.brain as unknown as { consider: () => void }).consider = () => {};
+  };
   const names = (type: FightEvent['type']) => events.filter((e) => e.type === type).map((e) => ('move' in e ? e.move.clip : e.type));
   return { fight, mara, thug, events, step, run, calm, names, world };
 }
@@ -246,7 +249,7 @@ describe('falling', () => {
 
 describe('the thug', () => {
   it('always shows an attack at least 0.45 s before it lands', () => {
-    for (const m of ['thugStraight', 'thugSwing', 'thugKick'] as const) expect(clips.get(MOVES[m].clip).events!.hit).toBeGreaterThanOrEqual(0.45);
+    for (const m of (Object.keys(MOVES) as MoveName[]).filter((n) => n.startsWith('thug'))) expect(clips.get(MOVES[m].clip).events!.hit).toBeGreaterThanOrEqual(0.45);
   });
 
   it('beats someone who does nothing, but not at once', () => {
@@ -259,7 +262,7 @@ describe('the thug', () => {
     expect(a.mara.state).toBe('dead');
     expect(t).toBeGreaterThan(9);
     expect(t).toBeLessThan(60);
-    expect(new Set(a.names('warn')).size).toBe(3);
+    expect(new Set(a.names('warn')).size).toBeGreaterThan(4);
   });
 
   it('learns a repeated move and starts blocking it', () => {
@@ -280,16 +283,14 @@ describe('the thug', () => {
 
   it('answers a string he has read, and she can still parry the answer', () => {
     const a = arena();
-    a.calm();
-    (a.fight.brain as unknown as { random: () => number }).random = () => 0;
+    (a.fight.brain as unknown as { random: () => number }).random = () => 0.5;
     a.run(6, () => (a.names('parry').length ? {} : { light: a.mara.state === 'free' }));
     const first = a.events.findIndex((e) => e.type === 'parry');
     expect(first).toBeGreaterThan(-1);
     expect(a.events.slice(first).some((e) => e.type === 'hit' && e.who === a.mara)).toBe(true);
 
     const b = arena();
-    b.calm();
-    (b.fight.brain as unknown as { random: () => number }).random = () => 0;
+    (b.fight.brain as unknown as { random: () => number }).random = () => 0.5;
     for (let i = 0; i < 6 / TICK && !b.names('parry').length; i++) b.step({ light: b.mara.state === 'free' });
     let pressed = false;
     for (let i = 0; i < 1.2 / TICK; i++) {

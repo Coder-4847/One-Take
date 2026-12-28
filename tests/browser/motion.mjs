@@ -1,6 +1,6 @@
 /**
  * Draws motion strips to .shots/motion-<set>.png, for judging animation by eye.
- * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`. They can run at the same time.
+ * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`. They can run at the same time.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,11 +15,11 @@ try {
   playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
 }
 const set = process.argv[2] ?? 'move';
-const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends'].indexOf(set);
+const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends', 'turns', 'enemy'].indexOf(set);
 mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: ['move', 'look'].includes(set) ? { width: 220, height: 280 } : { width: 300, height: 260 } });
+const page = await browser.newPage({ viewport: ['move', 'look', 'turns'].includes(set) ? { width: 220, height: 280 } : { width: 300, height: 260 } });
 await page.goto(`http://localhost:${port}/?renderer=webgl`);
 await page.waitForFunction(() => window.oneTake);
 const { image, slide } = await page.evaluate(async (want) => {
@@ -28,7 +28,7 @@ const { image, slide } = await page.evaluate(async (want) => {
   const draw = g.view.render.bind(g.view);
   g.view.render = () => {};
   document.querySelector('.menu button').click();
-  const wide = !['move', 'look'].includes(want);
+  const wide = !['move', 'look', 'turns'].includes(want);
   const W = wide ? 300 : 220, H = wide ? 260 : 280, N = wide ? 8 : 9;
   const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }));
   let auto = null;
@@ -41,7 +41,7 @@ const { image, slide } = await page.evaluate(async (want) => {
   };
   const side = Math.PI / 2, front = 0.35;
   const { fight } = g, { mara, thug } = fight;
-  const fighting = !['move', 'look'].includes(want);
+  const fighting = !['move', 'look', 'turns'].includes(want);
   fight.active = fighting;
   // Both stand on open floor, close enough to touch, and the thug waits for orders.
   const meet = (distance = 1.6) => {
@@ -190,6 +190,25 @@ const { image, slide } = await page.evaluate(async (want) => {
       ['string two', side, 0.05, 0.13, () => { meet(1.4); fight.opener = { name: 'jab', ago: 0 }; string('light', 4, true); }],
       ['hit: turned', side, 0.02, 0.09, () => { meet(1.2); thug.enter('hit', 'hitTurn', { fade: 0.03 }); }],
       ['hit: leg', side, 0.02, 0.08, () => { meet(1.2); thug.enter('hit', 'hitLeg', { fade: 0.03 }); }],
+    ],
+    // The camera keeps its direction in these, so the turn itself is what moves.
+    turns: [
+      ['turn left on the run', front, 0.01, 0.04, () => { key('keydown', 'KeyW'); run(0.7); key('keyup', 'KeyW'); key('keydown', 'KeyA'); }],
+      ['turn right round on the run', side, 0.01, 0.045, () => { key('keydown', 'KeyW'); run(0.7); key('keyup', 'KeyW'); key('keydown', 'KeyS'); }],
+      ['turn right round, sprinting', -side, 0.01, 0.055, () => { key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); run(0.8); key('keyup', 'KeyW'); key('keydown', 'KeyS'); }],
+      ['turn round, front', front, 0.01, 0.055, () => { key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); run(0.8); key('keyup', 'KeyW'); key('keydown', 'KeyS'); }],
+      ['turn to a stop', -side, 0.01, 0.045, () => { key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); run(0.8); key('keyup', 'KeyW'); }],
+    ],
+    enemy: [
+      ['hook', side, 0.05, 0.085, sent('thugHook')],
+      ['uppercut', side, 0.05, 0.095, sent('thugUpper')],
+      ['knee', side, 0.05, 0.085, sent('thugKnee')],
+      ['backfist', side, 0.05, 0.1, sent('thugBack')],
+      ['leg kick', side, 0.05, 0.085, sent('thugLow')],
+      ['push kick', side, 0.05, 0.095, sent('thugPush')],
+      ['roundhouse', side, 0.05, 0.1, sent('thugRound')],
+      ['leap', side, 0.05, 0.095, () => { meet(3.2); thug.attack('thugLeap', thug.toward(mara).angle); }],
+      ['sweep', side, 0.05, 0.1, sent('thugSweep')],
     ],
     ends: [
       ['over the top, the throw', side, 1.75, 0.09, () => duet('over')],

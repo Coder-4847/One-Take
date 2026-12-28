@@ -25,6 +25,10 @@ export interface AnimatorInput {
   /** Where the camera looks, so her head can follow. */
   lookYaw: number;
   lookPitch: number;
+  /** Acceleration in character space, in m/s². The body leans into it. */
+  push?: { x: number; z: number };
+  /** In a planned move for two, where both bodies strain against each other. */
+  paired?: boolean;
   /** Direction of travel relative to where she faces, in radians. Zero is straight ahead. */
   moveAngle?: number;
   /** Fighting stance, held while an opponent is near. */
@@ -59,6 +63,8 @@ interface Anchor {
 }
 const newAnchor = (): Anchor => ({ x: 0, z: 0, yaw: 0, lift: 0, pitch: 0, step: -1, fromX: 0, fromZ: 0, fromYaw: 0, fromLift: 0 });
 
+const newStance = () => ({ down: false, x: 0, z: 0, dx: 0, dz: 0 });
+
 const STEP_TIME = 0.19;
 /** How far a foot may be from its place in the middle of a move before it steps, in metres. */
 const QUICK_STEP = 0.1;
@@ -68,7 +74,24 @@ const STEP_DISTANCE = 0.11;
 const STEP_ANGLE = 24 * DEG;
 const GUARD_HOLD = 1.5;
 const UP = new Vector3(0, 1, 0);
+/**
+ * Blends toward `from` without changing its mind about which way round is shorter. The plain
+ * version may do that halfway, and a leg then swaps sides in one frame.
+ */
+function steadySlerp(q: Quaternion, from: Quaternion, k: number, seen: Map<BoneName, Quaternion>, name: BoneName) {
+  let last = seen.get(name);
+  if (!last) seen.set(name, (last = from.clone()));
+  if (last.dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+  last.copy(q);
+  const angle = Math.acos(clamp(q.dot(from), -1, 1)), sin = Math.sin(angle);
+  if (sin < 1e-3) return;
+  const a = Math.sin((1 - k) * angle) / sin, b = Math.sin(k * angle) / sin;
+  q.set(q.x * a + from.x * b, q.y * a + from.y * b, q.z * a + from.z * b, q.w * a + from.w * b);
+}
+
 const SIDES = ['L', 'R'] as const;
+const scratchPoint = new Vector3();
+const TRACKED = ['hips', 'chest', 'neck', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'] as const;
 
 /**
  * Turns what the player is doing into one pose per frame.
@@ -92,6 +115,12 @@ export class Animator {
   private readonly squash = new Spring(3.1, 0.6);
   private readonly lean = new Spring(3, 0.85);
   private readonly bank = new Spring(3, 0.9);
+  private readonly sweep = new Spring(3.4, 0.85);
+  private strain = 0;
+  /** The spot each stepping foot stands on, and how far that is from where the stride wants it. */
+  private readonly stance = { L: newStance(), R: newStance() };
+  /** The foot that takes the weight in a reversal. */
+  private brace: { side: 'L' | 'R'; x: number; z: number; yaw: number } | null = null;
   private readonly nod = new Spring(4.2, 0.42);
   private readonly twist = new Spring(4.2, 0.42);
   private readonly tiltX = new Spring(4, 0.9);
@@ -116,7 +145,7 @@ export class Animator {
   private settle = 0;
   /** 1 at the start of a move, falling to 0 while a kicking foot is still on its way in. */
   private catchUp = 0;
-  private carried: { q: Map<BoneName, Quaternion>; hips: Vector3; weight: number; time: number } | null = null;
+  private carried: { q: Map<BoneName, Quaternion>; to: Map<BoneName, Quaternion>; hips: Vector3; weight: number; time: number } | null = null;
   private lastSpeed = 0;
   private lastFacing = 0;
   private lastY = 0;
@@ -142,7 +171,7 @@ export class Animator {
   carry(hips: Vector3, seconds: number) {
     const q = new Map<BoneName, Quaternion>();
     for (const n of BONE_NAMES) q.set(n, this.rig.joints[n].bone.quaternion.clone());
-    this.carried = { q, hips: hips.clone(), weight: 1, time: seconds };
+    this.carried = { q, to: new Map(), hips: hips.clone(), weight: 1, time: seconds };
   }
 
   land(speed: number) {
@@ -157,14 +186,17 @@ export class Animator {
     this.stepOffset = this.pelvisDrop = this.moving = this.air = this.plant = this.guard = this.guardHold = this.actionWeight = this.settle = this.change = this.charge = 0;
     this.action = this.carried = null;
     this.holding.reset();
-    for (const s of [this.nod, this.twist, this.tiltX, this.tiltZ, this.squash, this.lean, this.bank, this.tailPitch, this.tailYaw]) s.value = s.velocity = 0;
+    for (const s of [this.nod, this.twist, this.tiltX, this.tiltZ, this.squash, this.lean, this.bank, this.sweep, this.tailPitch, this.tailYaw]) s.value = s.velocity = 0;
     this.clips.sampler('idle').sample(0, this.stand);
     this.inertia.reset(this.stand);
+    this.brace = null;
+    this.strain = 0;
     for (const side of SIDES) {
       const a = this.anchors[side];
       Object.assign(a, newAnchor());
       this.toWorld(i, this.stand.v[`foot${side}`], a);
       this.footOffset[side] = 0;
+      Object.assign(this.stance[side], newStance());
       this.ground[side].identity();
     }
   }
@@ -202,7 +234,8 @@ export class Animator {
       for (let k = 0; k < 5; k++) to[k] = lerp(s[k], g[k], smooth(mv));
     }
 
-    if (this.plant > 0.001) pose.blend(this.clips.sampler('plant').sample(0, this.temp), smooth(this.plant));
+    if (this.plant > 0.001) pose.blend(this.clips.sampler('plant').sample(0, this.temp), smooth(this.plant) * 0.7, 0);
+    this.braceFoot(i, pose);
     if (this.air > 0.001) {
       const rising = saturate((i.verticalSpeed + 2.5) / 6);
       const air = this.clips.sampler('fall').sample(0, this.temp);
@@ -223,6 +256,7 @@ export class Animator {
     if (i.contacts?.length) applyContacts(pose, rig, i.contacts, { x: rig.root.position.x, y: rig.root.position.y, z: rig.root.position.z, facing: i.facing });
     applyPose(rig, pose, this.ground);
     if (dt > 1e-5) this.inertia.observe(rig);
+    this.trackMotion(dt);
     this.holding.wrist(rig);
     this.blendCarried(dt);
     this.swingHair(dt, i);
@@ -255,6 +289,25 @@ export class Animator {
     this.actionWeight = next ? 1 : Math.max(0, this.actionWeight - dt / 0.2);
   }
 
+  private readonly tracks = new Map<string, { p: Vector3; v: Vector3 }>();
+  /** Notes where every joint is and how fast it moves, in world space. */
+  private trackMotion(dt: number) {
+    const { root, joints } = this.rig, sin = Math.sin(root.rotation.y), cos = Math.cos(root.rotation.y);
+    for (const n of [...TRACKED, 'crown'] as const) {
+      const j = joints[n === 'crown' ? 'head' : n];
+      const p = n === 'crown' ? scratchPoint.set(0, 0.16, 0).applyQuaternion(j.q).add(j.p) : scratchPoint.copy(j.p);
+      p.set(root.position.x + cos * p.x + sin * p.z, root.position.y + p.y, root.position.z - sin * p.x + cos * p.z);
+      const t = this.tracks.get(n);
+      if (!t) this.tracks.set(n, { p: p.clone(), v: new Vector3() });
+      else if (dt > 1e-4) {
+        t.v.subVectors(p, t.p).divideScalar(dt);
+        t.p.copy(p);
+      }
+    }
+  }
+  /** Speed of a joint in m/s, for handing the body over to a ragdoll. */
+  readonly momentum = (name: string) => this.tracks.get(name)?.v ?? null;
+
   private blendCarried(dt: number) {
     const c = this.carried;
     if (!c) return;
@@ -267,7 +320,7 @@ export class Animator {
     const { joints } = this.rig;
     joints.hips.bone.position.lerp(c.hips, k);
     for (const n of BONE_NAMES) {
-      if (!n.startsWith('tail')) joints[n].bone.quaternion.slerp(c.q.get(n)!, k);
+      if (!n.startsWith('tail')) steadySlerp(joints[n].bone.quaternion, c.q.get(n)!, k, c.to, n);
       updateJoint(joints[n]);
     }
   }
@@ -292,7 +345,7 @@ export class Animator {
     // Start with the right foot swinging, so the first step is immediate.
     if (wasStill && this.moving >= 0.05) this.phase = 0.12;
     this.air = damp(this.air, i.grounded ? 0 : 1, i.grounded ? 0.034 : 0.06, dt);
-    this.plant = damp(this.plant, i.state === 'pivot' ? 1 : 0, 0.034, dt);
+    this.plant = damp(this.plant, i.state === 'pivot' ? 1 : 0, i.state === 'pivot' ? 0.04 : 0.075, dt);
     this.guardHold = i.guard || i.action ? GUARD_HOLD : Math.max(0, this.guardHold - dt);
     this.guard = damp(this.guard, this.guardHold > 0 && i.speed < 4 ? 1 : 0, this.guardHold > 0 ? 0.05 : 0.16, dt);
   }
@@ -334,10 +387,73 @@ export class Animator {
     }
   }
 
+  /**
+   * A foot that has landed in a stride stays on that spot, also while she turns, speeds up or
+   * brakes. What that costs is made up in the air on the way to the next step.
+   */
+  private holdSteps(dt: number, i: AnimatorInput) {
+    for (const side of SIDES) {
+      const s = this.stance[side], f = this.steps.v[`foot${side}`];
+      this.toWorld(i, f, scratchAnchor);
+      if (this.planted[side] && i.grounded) {
+        if (!s.down) {
+          s.x = scratchAnchor.x + s.dx;
+          s.z = scratchAnchor.z + s.dz;
+          s.down = true;
+        }
+        s.dx = s.x - scratchAnchor.x;
+        s.dz = s.z - scratchAnchor.z;
+        const far = Math.hypot(s.dx, s.dz);
+        if (far > 0.26) {
+          s.dx *= 0.26 / far;
+          s.dz *= 0.26 / far;
+          s.x = scratchAnchor.x + s.dx;
+          s.z = scratchAnchor.z + s.dz;
+        }
+      } else {
+        s.down = false;
+        s.dx = damp(s.dx, 0, 0.045, dt);
+        s.dz = damp(s.dz, 0, 0.045, dt);
+      }
+      const sin = Math.sin(i.facing), cos = Math.cos(i.facing);
+      f[0] += cos * s.dx - sin * s.dz;
+      f[2] += sin * s.dx + cos * s.dz;
+    }
+  }
+
+  /** In a reversal the leading foot is thrown out ahead, stays there, and she turns over it. */
+  private braceFoot(i: AnimatorInput, pose: Pose) {
+    if (this.plant < 0.02 || !i.grounded || i.action) {
+      this.brace = null;
+      return;
+    }
+    const angle = i.facing + (i.moveAngle ?? 0);
+    if (!this.brace) {
+      if (i.state !== 'pivot') return;
+      const along = (side: 'L' | 'R') => pose.v[`foot${side}`][0] * Math.sin(i.moveAngle ?? 0) + pose.v[`foot${side}`][2] * Math.cos(i.moveAngle ?? 0);
+      const side = along('L') > along('R') ? 'L' : 'R', out = side === 'L' ? 0.12 : -0.12;
+      const reach = 0.3 + Math.min(i.speed, 8) * 0.035;
+      this.brace = {
+        side, yaw: i.facing + (side === 'L' ? 0.5 : -0.5),
+        x: i.x + Math.sin(angle) * reach + Math.cos(i.facing) * out, z: i.z + Math.cos(angle) * reach - Math.sin(i.facing) * out,
+      };
+    }
+    const b = this.brace, k = smooth(this.plant), f = pose.v[`foot${b.side}`];
+    const dx = b.x - i.x, dz = b.z - i.z, sin = Math.sin(i.facing), cos = Math.cos(i.facing);
+    const far = Math.hypot(dx, dz), hold = far > 0.62 ? 0.62 / far : 1;
+    f[0] = lerp(f[0], (cos * dx - sin * dz) * hold, k);
+    f[2] = lerp(f[2], (sin * dx + cos * dz) * hold, k);
+    f[1] = lerp(f[1], 0, k);
+    f[3] = lerp(f[3], 0, k);
+    f[4] = lerp(f[4], clamp(angleDelta(i.facing, b.yaw) / DEG, -70, 70), k);
+  }
+
   /** Keeps standing feet fixed to the floor, stepping one at a time when she turns or shifts. */
   private updateFeet(dt: number, i: AnimatorInput, mv: number) {
     const walking = mv > 0.5 || !i.grounded;
     const striking = !!this.action || this.settle > 0;
+    if (walking && !this.action) this.holdSteps(dt, i);
+    else for (const side of SIDES) this.stance[side].down = false;
     for (const side of SIDES) {
       const a = this.anchors[side], other = this.anchors[side === 'L' ? 'R' : 'L'];
       if (walking) {
@@ -445,8 +561,28 @@ export class Animator {
   private addMotion(dt: number, i: AnimatorInput, pose: Pose, mv: number) {
     const accel = dt > 0 ? clamp((i.speed - this.lastSpeed) / dt, -40, 40) : 0;
     this.lastSpeed = i.speed;
-    const lean = this.lean.update(i.grounded ? accel * 0.0075 : 0, dt);
-    const bank = this.bank.update(i.grounded ? clamp(-i.turnSpeed * i.speed * 0.0115, -0.34, 0.34) : 0, dt);
+    const push = i.push && !i.action ? i.push : null;
+    const lean = this.lean.update(!i.grounded ? 0 : push ? clamp(push.z * 0.0085, -0.3, 0.3) : accel * 0.0075, dt);
+    const bank = this.bank.update(!i.grounded ? 0 : push ? clamp(-push.x * 0.0095, -0.32, 0.32) : clamp(-i.turnSpeed * i.speed * 0.0115, -0.34, 0.34), dt);
+    // Eyes, then shoulders, then hips: the turn runs down the body.
+    const sweep = this.sweep.update(i.action ? 0 : clamp(i.turnSpeed * 0.05, -0.55, 0.55), dt);
+    rotate(pose, 'head', 0, sweep * 0.55, 0);
+    rotate(pose, 'neck', 0, sweep * 0.3, 0);
+    rotate(pose, 'chest', 0, sweep * 0.34, 0);
+    rotate(pose, 'spine', 0, sweep * 0.16, 0);
+    // Hard pushes bend the knees.
+    if (push) pose.v.move[1] -= Math.min(Math.hypot(push.x, push.z) / 48, 1) * 0.045 * saturate(i.speed / 3) * mv;
+
+    this.strain = damp(this.strain, i.paired ? 1 : 0, 0.09, dt);
+    if (this.strain > 0.01) {
+      // Two people pulling at each other are never quite still.
+      const t = this.time, k = this.strain * 0.026;
+      const a = Math.sin(t * 13.1) + Math.sin(t * 21.7 + 1.3) * 0.6, b = Math.sin(t * 16.3 + 0.7) + Math.sin(t * 9.2 + 2.1) * 0.7;
+      rotate(pose, 'spine', a * k, b * k, 0);
+      rotate(pose, 'chest', -b * k * 0.7, a * k * 0.8, b * k * 0.5);
+      rotate(pose, 'head', b * k, -a * k, a * k * 0.6);
+      pose.v.move[1] += a * k * 0.16;
+    }
     const squash = clamp(this.squash.update(0, dt), -0.34, 0.05);
     this.rig.root.rotation.z = bank;
     pose.v.move[1] += squash;

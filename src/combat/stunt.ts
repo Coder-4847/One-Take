@@ -144,7 +144,10 @@ export class Stunt {
     // Letting go without a blow makes no sound of its own. The floor does that.
     if (b.kind !== 'shot' && (b.limb || (!last && b.damage > 4))) this.fight.emit({ type: 'hit', who: thug, by: mara, move: { ...move, effect: undefined }, angle, counter: false, ko, ...at });
     this.fight.emit({ type: 'beat', who: thug, beat: b, ko, finisher: d.finisher, ...at });
-    if (!last) return;
+    if (!last) {
+      if (damage > 0) thug.animator.flinch(b.at.endsWith('L') ? 0.4 : -0.4, b.at === 'head' ? -0.9 : 0.6, 0.55);
+      return;
+    }
 
     this.released = true;
     const [fx, up, fz] = b.fling!;
@@ -152,7 +155,7 @@ export class Stunt {
     const v = { x: hc * x + hs * fz, y: up, z: -hs * x + hc * fz };
     thug.enter('down', null);
     this.fight.guns.pop(thug);
-    const r = (thug.ragdoll = new Ragdoll(thug.animator.rig, this.world, v));
+    const r = (thug.ragdoll = new Ragdoll(thug.animator.rig, this.world, v, thug.animator.momentum));
     const flat = Math.hypot(v.x, v.z) || 1;
     if (b.spin) r.spin(v.x / flat, v.z / flat, b.spin);
     r.onSlam = (speed, p) => this.fight.emit({ type: 'slam', who: thug, strength: speed, x: p.x, y: p.y, z: p.z });

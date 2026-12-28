@@ -1,5 +1,5 @@
 import { GROUPS, RAPIER, type World } from '../physics/physics';
-import { angleDelta, clamp, DEG, seededRandom } from '../core/math';
+import { angleDelta, clamp, DEG, remap, seededRandom } from '../core/math';
 import type { Fighter } from './fighter';
 import type { Beat } from './duets';
 import { Gunplay } from './gunplay';
@@ -138,9 +138,11 @@ export class Fight {
   }
 
   /** Starts one of the thug's attacks, with the warning that goes with it. */
-  sendThug(name: MoveName) {
+  sendThug(name: MoveName, lead = 0) {
     const { mara, thug } = this;
     thug.attack(name, thug.toward(mara).angle);
+    thug.time = lead;
+    if (thug.action) thug.action.time = lead;
     this.emit({ type: 'warn', who: thug, move: MOVES[name], ...this.spot(thug, 1.6) });
   }
 
@@ -159,8 +161,13 @@ export class Fight {
       } else if (!thug.limp && thug.state !== 'rise' && thug.state !== 'duet') {
         this.brain.tick(dt, {
           me: thug, foe: mara,
-          attack: (m) => this.sendThug(m),
+          attack: (m, lead) => this.sendThug(m, lead),
           guard: () => thug.enter('guard', 'block', { fade: 0.06 }),
+          parry: () => {
+            thug.enter('guard', 'block', { fade: 0.045 });
+            thug.parryLeft = COMBAT.parryWindow;
+          },
+          dodge: (angle) => this.sidestep(thug, angle),
           armed: thug.armed,
           sight: thug.armed && this.guns.armoury.clear(thug, mara),
           empty: !!thug.held && !thug.armed,
@@ -262,6 +269,16 @@ export class Fight {
     return false;
   }
 
+  /** A quick step in a world direction, with the body leaning into it. */
+  private sidestep(f: Fighter, angle: number) {
+    f.enter('dodge', 'dodge', { fade: 0.05 });
+    f.aim = angle;
+    f.streak = 0;
+    const local = angleDelta(f.body.facing, angle);
+    f.tilt.x = Math.sin(local) * 0.42;
+    f.tilt.z = Math.cos(local) * 0.3;
+  }
+
   private canStart(what: Buffered) {
     const { mara } = this;
     const t = mara.time;
@@ -303,11 +320,7 @@ export class Fight {
 
     if (what === 'dodge') {
       const away = near ? to.angle + Math.PI : mara.body.facing + Math.PI;
-      mara.aim = amount > 0.3 ? stick : away;
-      mara.enter('dodge', 'dodge', { fade: 0.05 });
-      const local = angleDelta(mara.body.facing, mara.aim);
-      mara.tilt.x = Math.sin(local) * 0.42;
-      mara.tilt.z = Math.cos(local) * 0.3;
+      this.sidestep(mara, amount > 0.3 ? stick : away);
       this.dodgeWait = mara.duration + 0.1;
       this.combo = null;
       return;
@@ -382,12 +395,15 @@ export class Fight {
     const { intent, slide } = f;
     delete intent.drive;
     if (f.state === 'duet') return this.stunt.drive(f, dt);
-    intent.faceHalfLife = 0.06;
     const to = f.toward(foe);
     if (f.state === 'free') {
+      delete intent.faceHalfLife;
+      // Closing in is done at a run, circling at a step.
+      intent.pace = remap(to.distance, 1.9, 3.2);
       if (Math.hypot(slide.x, slide.z) > 0.6) intent.drive = { ...slide };
       return;
     }
+    intent.faceHalfLife = 0.06;
     intent.sprint = false;
     intent.drive = { ...slide };
     if (f.state === 'attack') {
@@ -409,7 +425,7 @@ export class Fight {
       }
     } else if (f.state === 'dodge') {
       const k = clamp(1 - f.time / 0.3, 0, 1);
-      const speed = ((COMBAT.dodgeDistance * 2) / 0.3) * k * 0.98;
+      const speed = (((f === this.mara ? COMBAT.dodgeDistance : COMBAT.thugDodge) * 2) / 0.3) * k * 0.98;
       intent.drive.x += Math.sin(f.aim) * speed;
       intent.drive.z += Math.cos(f.aim) * speed;
       if (this.engaged) intent.face = to.angle;
@@ -463,7 +479,7 @@ export class Fight {
       return;
     }
     if (foe.state === 'guard' && facing && !move.unblockable) {
-      if (foe === this.thug && this.brain.ready(!!move.heavy)) return this.deflected(f, foe, move, angle, at);
+      if (foe === this.thug && (foe.parryLeft > 0 || this.brain.ready(!!move.heavy))) return this.deflected(f, foe, move, angle, at);
       if (foe.parryLeft > 0) return this.parried(f, foe, move, angle, at);
       return this.blocked(f, foe, name, angle, at);
     }
@@ -479,7 +495,7 @@ export class Fight {
     this.emit({ type: 'parry', who: foe, by: f, move, angle: angle + Math.PI, ...at });
     this.brain.shaken(0.8);
     this.guns.pop(f);
-    if (!this.strain(f, COMBAT.parryPosture)) f.enter('recoil', 'recoil', { mirror: move.clip === 'thugSwing', fade: 0.02 });
+    if (!this.strain(f, COMBAT.parryPosture)) f.enter('recoil', 'recoil', { mirror: !!move.limb?.endsWith('L'), fade: 0.02 });
   }
 
   /** The thug has read her and knocks the strike aside. She is open, but can defend before his answer lands. */
@@ -554,7 +570,7 @@ export class Fight {
     const x = Math.sin(angle), z = Math.cos(angle);
     f.enter('down', null);
     if (f === this.thug) this.guns.pop(f);
-    const r = (f.ragdoll = new Ragdoll(f.animator.rig, this.world, { x: x * push * 0.62, y: lift, z: z * push * 0.62 }));
+    const r = (f.ragdoll = new Ragdoll(f.animator.rig, this.world, { x: x * push * 0.62, y: lift, z: z * push * 0.62 }, f.animator.momentum));
     r.onSlam = (speed, at) => this.emit({ type: 'slam', who: f, strength: speed, x: at.x, y: at.y, z: at.z });
     if (move.height === 'low') {
       // Legs go one way, shoulders the other.

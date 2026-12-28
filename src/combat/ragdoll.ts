@@ -1,13 +1,13 @@
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { GROUPS, type World } from '../physics/physics';
-import { clamp } from '../core/math';
+import { clamp, lerp } from '../core/math';
 import { BONE_NAMES, updateJoint, type BoneName, type Rig } from '../anim/skeleton';
 
-const POINTS = [
+export const POINTS = [
   'hips', 'chest', 'neck', 'crown', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR',
   'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR',
 ] as const;
-type PointName = (typeof POINTS)[number];
+export type PointName = (typeof POINTS)[number];
 
 interface Point {
   p: Vector3;
@@ -24,6 +24,10 @@ const RADIUS: Record<PointName, number> = {
   thighL: 0.09, thighR: 0.09, shinL: 0.06, shinR: 0.06, footL: 0.06, footR: 0.06,
 };
 const HEAVY: Partial<Record<PointName, number>> = { hips: 4, chest: 4, neck: 2, thighL: 2.5, thighR: 2.5, armL: 1.6, armR: 1.6, crown: 1.4 };
+/** Share of the throw each part gets at once. The joints pull the rest along. */
+const TRAIL: Partial<Record<PointName, number>> = {
+  hips: 1.12, chest: 1.12, neck: 1, crown: 0.72, thighL: 1.05, thighR: 1.05, armL: 1, armR: 1, elbowL: 0.72, elbowR: 0.72, handL: 0.5, handR: 0.5, shinL: 0.74, shinR: 0.74, footL: 0.42, footR: 0.42,
+};
 const GRAVITY = 19;
 const ITERATIONS = 8;
 
@@ -47,6 +51,8 @@ export class Ragdoll {
     private readonly rig: Rig,
     private readonly world: World,
     velocity: { x: number; y: number; z: number },
+    /** Speed every part had in the last moment of the animation, in m/s. It is carried into the fall. */
+    momentum?: (name: PointName) => Vector3 | null,
   ) {
     rig.root.updateMatrixWorld(true);
     const { joints } = rig;
@@ -56,7 +62,15 @@ export class Ragdoll {
       this.points[n] = { p, last: p.clone(), radius: RADIUS[n], mass: HEAVY[n] ?? 1 };
     }
     this.connect();
-    this.push(velocity);
+    for (const n of POINTS) {
+      const pt = this.points[n], v = momentum?.(n);
+      if (v) pt.last.addScaledVector(v, -Math.min(1, 5 / (v.length() || 1)) * 0.6 / 120);
+      // The middle of the body is thrown. Head, hands and feet trail behind it, so it folds.
+      const k = TRAIL[n] ?? 1;
+      pt.last.x -= (velocity.x * k) / 120;
+      pt.last.y -= (velocity.y * lerp(1, k, 0.5)) / 120;
+      pt.last.z -= (velocity.z * k) / 120;
+    }
   }
 
   private connect() {

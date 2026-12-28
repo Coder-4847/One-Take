@@ -1,5 +1,5 @@
 import { GROUPS, RAPIER, type World } from '../physics/physics';
-import { angleDelta, clamp, DEG, dampAngle, lerp, moveTowards, remap } from '../core/math';
+import { angleDelta, clamp, damp, dampAngle, DEG, lerp, wrapAngle } from '../core/math';
 import { BODY, type MovementConfig } from './movementConfig';
 
 /** What the player wants, already turned into world space. */
@@ -11,8 +11,10 @@ export interface MoveIntent {
   jumpHeld: boolean;
   /** Face this way and step in any direction instead of turning to run. */
   face?: number;
-  /** Half-life of turning toward `face`. */
+  /** Half-life of turning toward `face`. Left out, the body turns with its own weight. */
   faceHalfLife?: number;
+  /** 0 to 1: how much of her running speed she may use toward whoever she faces. */
+  pace?: number;
   /** An exact ground speed, for lunges, dodges and knockback. Overrides x and z. */
   drive?: { x: number; z: number };
 }
@@ -46,8 +48,10 @@ export class PlayerController {
   grounded = true;
   state: Locomotion = 'idle';
   facing: number;
-  /** Signed turning speed of the travel direction, rad/s. Drives the body lean. */
+  /** Signed turning speed of the body, rad/s. */
   turnSpeed = 0;
+  /** What the feet are pushing, in m/s². The body leans into it. */
+  readonly push = { x: 0, z: 0 };
   /** Downward speed of the most recent landing. */
   landingSpeed = 0;
   onJump?: () => void;
@@ -64,6 +68,7 @@ export class PlayerController {
   private jumping = false;
   private landingLock = 0;
   private pivoting = false;
+  private heldUp = 0;
   /** Time spent falling without moving, for example between two leaning boxes. */
   private wedgedTime = 0;
 
@@ -104,6 +109,7 @@ export class PlayerController {
     this.previous = { ...spawn };
     this.jumpBuffer = this.airTime = this.landingLock = this.wedgedTime = 0;
     this.jumping = this.pivoting = false;
+    this.settle();
     this.grounded = true;
     this.body.setTranslation({ x: spawn.x, y: spawn.y + CENTER_Y, z: spawn.z }, true);
   }
@@ -122,10 +128,15 @@ export class PlayerController {
     this.facing = facing;
     this.current = { x, y, z, facing };
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.settle();
     this.grounded = true;
     this.jumping = this.pivoting = false;
     this.state = 'idle';
     this.body.setTranslation({ x, y: y + CENTER_Y, z }, true);
+  }
+
+  private settle() {
+    this.turnSpeed = this.push.x = this.push.z = 0;
   }
 
   tick(dt: number, intent: MoveIntent) {
@@ -143,9 +154,9 @@ export class PlayerController {
     const speed = this.speed;
 
     if (!this.grounded) {
-      this.turnSpeed = 0;
       this.pivoting = false;
-      if (amount < 0.01) return;
+      this.push.x = this.push.z = 0;
+      if (amount < 0.01) return this.turn(dt, this.facing);
       // Air control can redirect, but never adds speed beyond the take-off speed.
       const limit = Math.max(speed, c.runSpeed * amount);
       v.x += intent.x * c.airAcceleration * dt;
@@ -155,73 +166,84 @@ export class PlayerController {
         v.x *= limit / after;
         v.z *= limit / after;
       }
-      this.facing = dampAngle(this.facing, Math.atan2(intent.x, intent.z), c.facingHalfLife * 3, dt);
-      return;
+      return this.turn(dt, Math.atan2(intent.x, intent.z), 0.5);
     }
 
     this.landingLock = Math.max(0, this.landingLock - dt);
+    const wish = Math.atan2(intent.x, intent.z);
+    const facing = intent.face !== undefined;
     let target = 0;
     if (amount > 0.01) {
-      if (intent.sprint && amount > 0.6) target = c.sprintSpeed;
+      if (facing) {
+        // Stepping round someone is slower than closing the distance to them.
+        const ahead = Math.max(0, Math.cos(angleDelta(intent.face!, wish)));
+        target = lerp(c.strafeSpeed, c.runSpeed, Math.max(ahead * (intent.pace ?? 0), intent.sprint ? 0.8 : 0)) * amount;
+      } else if (intent.sprint && amount > 0.6) target = c.sprintSpeed;
       else if (intent.walk) target = c.walkSpeed * amount;
       else target = Math.max(c.runSpeed * amount, 0.7);
       if (this.landingLock > 0) target *= c.hardLandingFactor;
     }
 
-    if (intent.drive || intent.face !== undefined) {
+    if (intent.drive) {
       this.pivoting = false;
-      this.turnSpeed = 0;
-      if (intent.face !== undefined) this.facing = dampAngle(this.facing, intent.face, intent.faceHalfLife ?? 0.06, dt);
-      if (intent.drive) {
-        v.x = intent.drive.x;
-        v.z = intent.drive.z;
-      } else {
-        const tx = intent.x * c.strafeSpeed - v.x, tz = intent.z * c.strafeSpeed - v.z;
-        const gap = Math.hypot(tx, tz), step = Math.min(gap, (amount > 0.01 ? c.acceleration : c.deceleration) * dt);
-        if (gap > 1e-6) {
-          v.x += (tx / gap) * step;
-          v.z += (tz / gap) * step;
-        }
-      }
+      this.push.x = this.push.z = 0;
+      v.x = intent.drive.x;
+      v.z = intent.drive.z;
+    } else this.shiftWeight(dt, amount > 0.01 ? Math.sin(wish) * target : 0, amount > 0.01 ? Math.cos(wish) * target : 0, target);
+
+    if (facing) {
+      this.pivoting = false;
+      if (intent.faceHalfLife !== undefined) {
+        const before = this.facing;
+        this.facing = dampAngle(before, intent.face!, intent.faceHalfLife, dt);
+        this.turnSpeed = clamp(angleDelta(before, this.facing) / dt, -12, 12);
+      } else this.turn(dt, intent.face!, 1.35);
+    } else if (!intent.drive) this.turn(dt, amount > 0.01 ? wish : this.facing);
+  }
+
+  /**
+   * Speed changes the way a body does it: the push builds up, has a limit, and eases off near the
+   * goal. Corners cut themselves, and a reversal brakes, plants and pushes off in one motion.
+   */
+  private shiftWeight(dt: number, tx: number, tz: number, target: number) {
+    const c = this.config, v = this.velocity, p = this.push;
+    const gx = tx - v.x, gz = tz - v.z, gap = Math.hypot(gx, gz), speed = this.speed;
+    const along = speed > 0.2 && target > 0 ? (v.x * tx + v.z * tz) / (speed * target) : 1;
+    this.pivoting = target > 0 && (this.pivoting ? along < 0 : along < Math.cos(c.pivotAngle * DEG) && speed > c.runSpeed * 0.55);
+    const limit = target <= 0 ? c.deceleration : along < 0 ? c.reversal : speed > target + 0.05 && along > 0.9 ? c.sprintRelease : c.acceleration;
+    if (gap < 0.04) {
+      v.x = tx;
+      v.z = tz;
+      p.x = p.z = 0;
       return;
     }
-
-    const wish = Math.atan2(intent.x, intent.z);
-    let heading = speed > 0.05 ? Math.atan2(v.x, v.z) : amount > 0.01 ? wish : this.facing;
-    let next = speed;
-    this.turnSpeed = 0;
-
-    if (amount > 0.01) {
-      const delta = angleDelta(heading, wish);
-      const away = Math.abs(delta) > c.pivotAngle * DEG;
-      if (away && speed > c.runSpeed * 0.6) this.pivoting = true;
-      if (!away) this.pivoting = false;
-
-      if (this.pivoting) {
-        next = moveTowards(speed, 0, c.pivotBrake * dt);
-        if (next <= 0.4) {
-          // Weight has transferred: push off the planted foot in the new direction.
-          heading = wish;
-          next = 1.6;
-          this.pivoting = false;
-        }
-      } else {
-        const rate = lerp(c.turnRateRun, c.turnRateSprint, remap(speed, c.runSpeed, c.sprintSpeed)) * DEG;
-        const turn = speed < 0.6 ? delta : clamp(delta, -rate * dt, rate * dt);
-        heading += turn;
-        if (speed >= 0.6) this.turnSpeed = turn / dt;
-        const slowing = speed > target;
-        const change = !slowing ? c.acceleration : target >= c.runSpeed * 0.95 ? c.sprintRelease : c.deceleration;
-        next = moveTowards(speed, target, change * dt);
-      }
-      this.facing = dampAngle(this.facing, this.pivoting ? wish : heading, c.facingHalfLife, dt);
-    } else {
-      this.pivoting = false;
-      next = moveTowards(speed, 0, c.deceleration * dt);
+    const pull = Math.min(limit, gap * c.easing);
+    p.x = damp(p.x, (gx / gap) * pull, c.pushHalfLife, dt);
+    p.z = damp(p.z, (gz / gap) * pull, c.pushHalfLife, dt);
+    v.x += p.x * dt;
+    v.z += p.z * dt;
+    // Something is in the way: put a shoulder into it, which moves boxes and does nothing to walls.
+    this.heldUp = target > 3 && speed < 1.6 ? this.heldUp + dt : 0;
+    if (this.heldUp > 0.1) {
+      v.x = (tx / target) * 3;
+      v.z = (tz / target) * 3;
     }
+    // A push that is still dying away must not carry her past the goal.
+    if ((tx - v.x) * gx + (tz - v.z) * gz < 0) {
+      v.x = tx;
+      v.z = tz;
+    }
+  }
 
-    v.x = Math.sin(heading) * next;
-    v.z = Math.cos(heading) * next;
+  /** Turns the body like a weight on a spring: it gathers speed, sweeps round and settles. */
+  private turn(dt: number, goal: number, rate = 1) {
+    const w = this.config.turnRate * rate;
+    let off = angleDelta(this.facing, goal);
+    // Half-way round either way is as short. Keep going the way it already turns.
+    if (Math.abs(off) > 2.4 && Math.abs(this.turnSpeed) > 1.5 && Math.sign(off) !== Math.sign(this.turnSpeed)) off += Math.sign(this.turnSpeed) * Math.PI * 2;
+    this.turnSpeed += (off * w * w - 2 * w * this.turnSpeed) * dt;
+    this.turnSpeed = clamp(this.turnSpeed, -this.config.maxTurn, this.config.maxTurn);
+    this.facing = wrapAngle(this.facing + this.turnSpeed * dt);
   }
 
   private applyVertical(dt: number, intent: MoveIntent) {
