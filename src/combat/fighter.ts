@@ -9,9 +9,9 @@ import type { Ragdoll } from './ragdoll';
 
 /**
  * free: can do anything. attack, dodge, guard: her own choice. parry: just turned a hit away.
- * hit, stunned, recoil: cannot act. duet: in a planned move for two. down: limp. rise: getting up, cannot be hit. dead: limp for good.
+ * parkour: vaulting, sliding, running along a wall. hit, stunned, recoil: cannot act. duet: in a planned move for two. down: limp. rise: getting up, cannot be hit. dead: limp for good.
  */
-export type FighterState = 'free' | 'attack' | 'dodge' | 'guard' | 'parry' | 'hit' | 'stunned' | 'recoil' | 'down' | 'rise' | 'dead' | 'duet';
+export type FighterState = 'free' | 'attack' | 'dodge' | 'guard' | 'parry' | 'hit' | 'stunned' | 'recoil' | 'down' | 'rise' | 'dead' | 'duet' | 'parkour';
 
 let nextId = 1;
 
@@ -54,6 +54,8 @@ export class Fighter {
   fired = 0;
   /** Hits taken without a chance to act, so nobody can be juggled forever. */
   streak = 0;
+  /** Seconds a clip plays on although she is free to do anything, like the kick off a wall. */
+  flourish = 0;
 
   constructor(
     readonly name: 'mara' | 'thug',
@@ -96,6 +98,7 @@ export class Fighter {
     this.lunged = this.fired = 0;
     this.power = 1;
     this.charge = null;
+    this.flourish = 0;
     if (state !== 'attack') this.moveName = null;
     this.tilt.x = this.tilt.z = 0;
     this.action = clip ? { id: nextId++, clip, mirror: !!o.mirror, time: 0, fade: o.fade ?? 0.07 } : null;
@@ -142,6 +145,7 @@ export class Fighter {
   advance(dt: number) {
     this.time += dt;
     if (this.action) this.action.time = this.time;
+    if (this.flourish > 0 && (this.flourish -= dt) <= 0) this.action = null;
     this.parryLeft = Math.max(0, this.parryLeft - dt);
     this.counter = Math.max(0, this.counter - dt);
     this.aiming = Math.max(0, this.aiming - dt);

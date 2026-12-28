@@ -41,7 +41,7 @@ export interface Move {
 export type MoveName =
   | 'jab' | 'cross' | 'hook' | 'roundhouse' | 'spinkick' | 'uppercut' | 'sweep'
   | 'elbow' | 'bodyhook' | 'knee' | 'backfist' | 'pushkick' | 'legkick' | 'axekick'
-  | 'superman' | 'flyingknee' | 'flyingkick'
+  | 'superman' | 'flyingknee' | 'flyingkick' | 'slidekick' | 'divekick'
   | 'toss' | 'disarm' | 'grab'
   | ThugMove;
 export type ThugMove =
@@ -114,6 +114,10 @@ export const MOVES: Record<MoveName, Move> = {
   superman: { clip: 'superman', damage: 12, posture: 20, range: 1.0, reach: 1.7, arc: 80, lunge: 3, reaction: 'stagger', push: 5.4, lift: 0, side: -1, height: 'high', stop: 0.12, heavy: true, leap: true, limb: 'handR', next: { light: 'elbow', heavy: 'uppercut' } },
   flyingknee: { clip: 'flyingknee', damage: 15, posture: 26, range: 0.72, reach: 1.5, arc: 90, lunge: 3.2, reaction: 'stagger', push: 6, lift: 0, side: 1, height: 'mid', stop: 0.14, heavy: true, leap: true, limb: 'kneeR', next: { light: 'elbow', heavy: 'axekick' } },
   flyingkick: { clip: 'flyingkick', damage: 20, posture: 40, range: 1.08, reach: 1.8, arc: 80, lunge: 4.2, reaction: 'down', push: 8.5, lift: 3, side: 1, height: 'mid', stop: 0.2, heavy: true, leap: true, unblockable: true, limb: 'footR', next: {} },
+
+  // Out of parkour. The slide takes his legs, the dive comes down from a wall, a line or a roof.
+  slidekick: { clip: 'slide', damage: 11, posture: 30, range: 0.7, reach: 1.1, arc: 140, lunge: 0, reaction: 'down', push: 3.4, lift: 1.8, side: 1, height: 'low', stop: 0.1, heavy: true, limb: 'footR', next: {} },
+  divekick: { clip: 'divekick', damage: 19, posture: 40, range: 0.9, reach: 1.7, arc: 120, lunge: 5, reaction: 'down', push: 8, lift: 2.4, side: 1, height: 'mid', stop: 0.17, heavy: true, leap: true, limb: 'footR', next: { light: 'elbow', heavy: 'spinkick' } },
 
   // Hands on. A toss, disarm or grab leads into any opener.
   toss: { clip: 'toss', damage: 0, posture: 0, range: 0, reach: 0, arc: 0, lunge: 0, reaction: 'stagger', push: 3, lift: 0, side: 1, height: 'high', stop: 0.07, effect: 'toss', next: {} },
@@ -193,6 +197,9 @@ export const COMBAT = {
   pickupReach: 1.5,
   catchReach: 2.1,
   throwSpeed: 17,
+  /** How far ahead and how far down a dive kick finds him, in metres. */
+  diveReach: 6.5,
+  diveDrop: 5,
 
   /** Seconds of holding heavy at a sprint for a full charge, and what that adds. */
   chargeTime: 0.8,

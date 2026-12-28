@@ -35,6 +35,10 @@ export interface AnimatorInput {
   guard?: boolean;
   stance?: 'guard' | 'brawl';
   action?: ActionView | null;
+  /** The clip owns every limb although she is off the ground: parkour. */
+  owned?: boolean;
+  /** Tilt of the whole body in radians, away from a wall. */
+  roll?: number;
   /** Leans the body, in character space. Used by dodges. */
   tilt?: { x: number; z: number };
   /** What she carries and where it points. */
@@ -117,6 +121,7 @@ export class Animator {
   private readonly bank = new Spring(3, 0.9);
   private readonly sweep = new Spring(3.4, 0.85);
   private strain = 0;
+  private tilted = 0;
   /** The spot each stepping foot stands on, and how far that is from where the stride wants it. */
   private readonly stance = { L: newStance(), R: newStance() };
   /** The foot that takes the weight in a reversal. */
@@ -190,7 +195,7 @@ export class Animator {
     this.clips.sampler('idle').sample(0, this.stand);
     this.inertia.reset(this.stand);
     this.brace = null;
-    this.strain = 0;
+    this.strain = this.tilted = 0;
     for (const side of SIDES) {
       const a = this.anchors[side];
       Object.assign(a, newAnchor());
@@ -340,11 +345,11 @@ export class Animator {
   private updateWeights(dt: number, i: AnimatorInput) {
     const wasStill = this.moving < 0.05;
     // Actions own the whole body, legs included, so the steps stop while one plays.
-    const wantMove = i.action ? 0 : i.grounded ? saturate((i.speed - 0.15) / 0.7) : this.moving;
+    const wantMove = i.action || i.owned ? 0 : i.grounded ? saturate((i.speed - 0.15) / 0.7) : this.moving;
     this.moving = damp(this.moving, wantMove, i.action ? 0.028 : wantMove > this.moving ? 0.045 : 0.07, dt);
     // Start with the right foot swinging, so the first step is immediate.
     if (wasStill && this.moving >= 0.05) this.phase = 0.12;
-    this.air = damp(this.air, i.grounded ? 0 : 1, i.grounded ? 0.034 : 0.06, dt);
+    this.air = i.owned ? damp(this.air, 0, 0.02, dt) : damp(this.air, i.grounded ? 0 : 1, i.grounded ? 0.034 : 0.06, dt);
     this.plant = damp(this.plant, i.state === 'pivot' ? 1 : 0, i.state === 'pivot' ? 0.04 : 0.075, dt);
     this.guardHold = i.guard || i.action ? GUARD_HOLD : Math.max(0, this.guardHold - dt);
     this.guard = damp(this.guard, this.guardHold > 0 && i.speed < 4 ? 1 : 0, this.guardHold > 0 ? 0.05 : 0.16, dt);
@@ -450,6 +455,19 @@ export class Animator {
 
   /** Keeps standing feet fixed to the floor, stepping one at a time when she turns or shifts. */
   private updateFeet(dt: number, i: AnimatorInput, mv: number) {
+    if (i.owned) {
+      // Hands and feet are where the clip has them. The standing feet only follow along.
+      for (const side of SIDES) {
+        const a = this.anchors[side], f = this.stand.v[`foot${side}`];
+        this.toWorld(i, f, a);
+        a.lift = f[1];
+        a.pitch = f[3];
+        a.step = -1;
+        this.stance[side].down = false;
+        this.steps.v[`foot${side}`].splice(0, 5, ...f);
+      }
+      return;
+    }
     const walking = mv > 0.5 || !i.grounded;
     const striking = !!this.action || this.settle > 0;
     if (walking && !this.action) this.holdSteps(dt, i);
@@ -584,7 +602,8 @@ export class Animator {
       pose.v.move[1] += a * k * 0.16;
     }
     const squash = clamp(this.squash.update(0, dt), -0.34, 0.05);
-    this.rig.root.rotation.z = bank;
+    this.tilted = damp(this.tilted, i.roll ?? 0, 0.03, dt);
+    this.rig.root.rotation.z = bank + this.tilted;
     pose.v.move[1] += squash;
     pose.v.move[2] -= lean * 0.1 - squash * 0.25;
     rotate(pose, 'hips', lean * 0.6 - squash * 0.7, 0, 0);

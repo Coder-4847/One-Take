@@ -11,6 +11,9 @@ import { Ragdoll } from './ragdoll';
 import { ThugBrain } from './thug';
 import { Take, type Door, type Role } from './take';
 import type { Breakables } from '../world/breakables';
+import { Parkour, type ZipLine } from '../player/parkour';
+import { Falls } from './falls';
+import type { Post } from './take';
 
 /** What the player pressed since the last tick, with movement already in world space. */
 export interface Command {
@@ -19,6 +22,9 @@ export interface Command {
   sprint: boolean;
   walk: boolean;
   jumpHeld: boolean;
+  jump?: boolean;
+  slide?: boolean;
+  slideHeld?: boolean;
   light?: boolean;
   heavy?: boolean;
   dodge?: boolean;
@@ -65,6 +71,10 @@ const HEIGHT = { high: 1.5, mid: 1.1, low: 0.32 };
  */
 export class Fight {
   onEvent: (e: FightEvent) => void = () => {};
+  /** Vaults, slides, walls and lines. */
+  readonly parkour: Parkour;
+  /** What happens below the roofs, or null where there is nowhere to fall. */
+  readonly falls: Falls | null;
   knockouts = 0;
   /** False leaves the stage empty, for free running. */
   active = true;
@@ -96,10 +106,13 @@ export class Fight {
     readonly mara: Fighter,
     readonly thug: Fighter,
     readonly random = seededRandom(7),
-    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; breakables?: Breakables; shuffle?: () => number } = {},
+    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; breakables?: Breakables; shuffle?: () => number; zips?: readonly ZipLine[]; posts?: readonly Post[]; pit?: number } = {},
   ) {
     this.brain = new ThugBrain(random);
-    this.take = stage.doors?.length ? new Take(stage.doors, stage.shuffle ?? random) : null;
+    this.parkour = new Parkour(world, mara, stage.zips);
+    mara.body.onLand = (speed) => this.landed(speed);
+    this.falls = stage.pit === undefined ? null : new Falls(world, this, stage.pit);
+    this.take = stage.doors?.length || stage.posts?.length ? new Take(stage.doors ?? [], stage.shuffle ?? random, stage.posts) : null;
     this.breakables = stage.breakables ?? null;
     this.stunt = new Stunt(this, world);
     this.guns = new Gunplay(this, world, stage.items ?? [], stage.rounds ?? []);
@@ -110,6 +123,8 @@ export class Fight {
     this.thug.reset();
     this.guns.reset();
     this.stunt.reset();
+    this.parkour.reset();
+    this.falls?.reset();
     this.opener = null;
     this.sinceQ = this.sinceE = 9;
     this.brain.reset(1.6);
@@ -136,6 +151,12 @@ export class Fight {
     brain.reset(door ? 0.25 : 1.4);
     brain.temper = role.temper;
     if (role.hold) this.guns.armoury.give(role.hold, thug);
+    if (role.post) {
+      this.alert = false;
+      this.entrance = null;
+      for (let i = 0; i < 2; i++) thug.body.place(...role.post.at, role.post.facing * DEG);
+      return;
+    }
     if (!door) return;
     const angle = door.facing * DEG;
     // Twice, so he is not drawn sliding over from where the last one fell.
@@ -189,7 +210,9 @@ export class Fight {
   tick(dt: number, command: Command) {
     const { mara, thug } = this;
     mara.advance(dt);
+    const steered = this.move(dt, command);
     this.playMara(dt, command);
+    if (this.active && this.take?.role.post) this.passBy();
     if (this.active) {
       thug.advance(dt);
       const { distance } = thug.toward(mara);
@@ -221,6 +244,7 @@ export class Fight {
           drop: () => this.guns.drop(thug, 1.2),
         });
         this.steer(thug);
+        this.leash(thug);
       }
     }
     this.guns.tick(dt, command);
@@ -229,8 +253,9 @@ export class Fight {
     for (const f of this.active ? [mara, thug] : [mara]) {
       this.progress(f);
       this.drive(f, f === mara ? thug : mara, dt);
+      if (f === thug) this.brink(f);
       if (f.limp) this.fall(f, dt);
-      else f.body.tick(dt, f.intent);
+      else if (f !== mara || !steered) f.body.tick(dt, f.intent);
     }
     if (this.active) {
       this.separate();
@@ -239,6 +264,69 @@ export class Fight {
       this.wreck();
     }
     this.take?.tick(dt, this);
+    this.falls?.tick(dt);
+  }
+
+  private readonly stick = { x: 0, z: 0 };
+  /** Parkour goes first. While it moves her, nothing else does. */
+  private move(dt: number, c: Command) {
+    const { mara, thug, parkour } = this;
+    this.stick.x = c.x;
+    this.stick.z = c.z;
+    const wasGrab = !!c.grab && !mara.body.grounded || (!!c.grab && !this.engaged);
+    const took = parkour.tick(dt, { x: c.x, z: c.z, sprint: c.sprint, jump: c.jump, slide: c.slide, slideHeld: c.slideHeld, grab: wasGrab, busy: this.engaged && mara.toward(thug).distance < 2.2 });
+    // The press that caught the line is used up.
+    if (parkour.kind === 'zip' && c.grab) c.grab = false;
+    if (parkour.kind === 'slide' && this.active && thug.standing && Math.abs(mara.y - thug.y) < 0.5) {
+      const { angle, distance } = mara.toward(thug);
+      if (distance < MOVES.slidekick.reach && Math.abs(angleDelta(mara.body.facing, angle)) < 70 * DEG && !['dodge'].includes(thug.state)) {
+        const at = { x: thug.x, y: thug.y + 0.3, z: thug.z };
+        this.alert = true;
+        this.emit({ type: 'swing', who: mara, move: MOVES.slidekick, ...at });
+        this.hurt(mara, thug, 'slidekick', MOVES.slidekick, angle, at);
+      }
+    }
+    return took;
+  }
+
+  /** Told when her feet meet the ground again, before the game hears of it. */
+  onLand?: (speed: number, rolled: boolean) => void;
+  private landed(speed: number) {
+    const rolled = this.parkour.landed(speed, this.stick);
+    if (rolled) this.mara.body.landSoftly();
+    this.onLand?.(speed, rolled);
+  }
+
+  /** A man who was left behind on another roof is out of the picture. */
+  private passBy() {
+    const { mara, thug, take } = this, next = take!.cast[take!.index + 1]?.post;
+    if (!next || thug.limp || this.stunt.name || this.alert) return;
+    const near = Math.hypot(next.at[0] - mara.x, next.at[2] - mara.z);
+    if (near > 13 || Math.abs(next.at[1] - mara.y) > 3 || mara.toward(thug).distance < 15) return;
+    take!.index++;
+    take!.passed++;
+    this.cast(null);
+  }
+
+  /** His own steps, lunges and dodges stop at the edge. Being hit over it does not. */
+  private brink(f: Fighter) {
+    const area = this.take?.role.post?.area, { drive } = f.intent;
+    if (!area || !drive || ['hit', 'stunned', 'recoil', 'duet'].includes(f.state)) return;
+    for (const [axis, from, to] of [['x', area[0], area[2]], ['z', area[1], area[3]]] as const) {
+      const at = f[axis] + drive[axis] * 0.05;
+      if ((at > to && drive[axis] > 0) || (at < from && drive[axis] < 0)) drive[axis] = 0;
+    }
+  }
+
+  /** He knows where his roof ends. */
+  private leash(f: Fighter) {
+    const area = this.take?.role.post?.area;
+    if (!area) return;
+    const { intent } = f, ahead = 0.7;
+    for (const [axis, from, to] of [['x', area[0], area[2]], ['z', area[1], area[3]]] as const) {
+      const at = f[axis];
+      if ((at + ahead > to && intent[axis] > 0) || (at - ahead < from && intent[axis] < 0)) intent[axis] = 0;
+    }
   }
 
   /** Leads him round furniture instead of into it. */
@@ -285,6 +373,7 @@ export class Fight {
 
   private playMara(dt: number, c: Command) {
     const { mara } = this;
+    mara.body.boost = this.parkour.boost;
     this.sinceParry += dt;
     this.dodgeWait -= dt;
     this.sinceQ = c.parry ? 0 : this.sinceQ + dt;
@@ -320,6 +409,8 @@ export class Fight {
     // Automatic guns keep firing while the button is held.
     if (c.shootHeld && mara.armed && mara.held!.weapon.shot!.auto && mara.aiming > 0 && !this.buffered && this.guns.canShoot()) this.guns.shoot();
     const want = this.buffered?.what;
+    const strikes = want === 'light' || want === 'heavy';
+    if (strikes && (!mara.body.grounded || this.parkour.active) && this.dive()) return;
     if (want && (mara.body.grounded || want === 'shoot') && this.canStart(want)) {
       this.buffered = null;
       this.start(want, c);
@@ -330,6 +421,27 @@ export class Fight {
     const stick = Math.hypot(c.x, c.z) > 0.4;
     if (mara.state === 'attack' && stick && !want && mara.time > mara.moment('chain') + 0.08) this.endAttack();
     if (mara.state === 'parry' && stick && mara.time > 0.2) mara.free();
+  }
+
+  /** Out of the air, or out of any parkour move with him in front: down onto him, foot first. */
+  private dive() {
+    const { mara, thug, parkour } = this;
+    if (!this.active || !thug.standing || !(mara.state === 'free' || (mara.state === 'parkour' && parkour.kind !== 'hang' && parkour.kind !== 'climb'))) return false;
+    const { angle, distance } = mara.toward(thug), drop = mara.y - thug.y;
+    if (distance > COMBAT.diveReach || distance < 0.9 || drop > COMBAT.diveDrop || drop < -0.7) return false;
+    if (Math.abs(angleDelta(mara.body.facing, angle)) > 100 * DEG && !(mara.body.speed < 2)) return false;
+    this.clearInput();
+    parkour.cancel();
+    this.alert = true;
+    mara.attack('divekick', angle);
+    const time = mara.moment('hit'), move = MOVES.divekick, g = mara.body.gravity;
+    // The arc ends in front of his chest at the moment of the strike.
+    const speed = clamp((distance - move.range) / time, 0, 15), rise = (0.25 - drop) / time + 0.5 * g * time;
+    Object.assign(mara.intent, { x: 0, z: 0 });
+    mara.body.facing = angle;
+    mara.body.launch(Math.sin(angle) * speed, clamp(rise, -9, 8.5), Math.cos(angle) * speed);
+    this.emit({ type: 'leap', who: mara, strength: 1.4, ...this.spot(mara, 0.6) });
+    return true;
   }
 
   /** Attacks out of a sprint. Holding heavy winds up, letting go leaps. */
@@ -558,8 +670,13 @@ export class Fight {
     const name = f.moveName!;
     const { angle, distance } = f.toward(foe);
     const y = HEIGHT[move.height];
+    const level = move.clip === 'divekick' ? 1.6 : 0.9;
     this.emit({ type: 'swing', who: f, move, ...this.spot(f, y) });
-    if (!foe.standing || distance > move.reach || Math.abs(angleDelta(f.body.facing, angle)) > (move.arc / 2) * DEG || Math.abs(f.y - foe.y) > 0.9) return;
+    if (!foe.standing || distance > move.reach || Math.abs(angleDelta(f.body.facing, angle)) > (move.arc / 2) * DEG || Math.abs(f.y - foe.y) > level) return;
+    if (foe === this.mara && this.parkour.safe) {
+      this.emit({ type: 'evade', who: foe, strength: 0, ...this.spot(foe, 0.8) });
+      return;
+    }
     if (move.height === 'low' && !foe.body.grounded) return;
 
     const at = { x: foe.x - Math.sin(angle) * 0.16, y: foe.y + y, z: foe.z - Math.cos(angle) * 0.16 };
@@ -656,7 +773,7 @@ export class Fight {
     return true;
   }
 
-  private throwDown(f: Fighter, move: Move, angle: number, power = 1) {
+  throwDown(f: Fighter, move: Move, angle: number, power = 1) {
     const push = Math.max(move.push, 2.4) * power, lift = Math.max(move.lift, 1.2);
     const x = Math.sin(angle), z = Math.cos(angle);
     f.enter('down', null);
@@ -670,6 +787,14 @@ export class Fight {
       r.push({ x: -sx * 2.6 + x, y: 0, z: -sz * 2.6 + z }, 'neck', 0.8);
     } else if (move.height === 'mid') r.push({ x: x * push * 0.35, y: 0.5, z: z * push * 0.35 }, 'chest', 0.6);
     else r.push({ x: x * push * 0.9, y: lift * 0.4, z: z * push * 0.9 }, 'crown', 0.6);
+  }
+
+  /** Over the edge and gone. */
+  lost(f: Fighter) {
+    if (f.state === 'dead') return;
+    f.health = 0;
+    if (!f.ragdoll) this.throwDown(f, { ...MOVES.pushkick, push: 2 }, f.body.facing);
+    this.countKnockout(this.mara, f);
   }
 
   private knockout(f: Fighter, foe: Fighter, move: Move, angle: number) {
@@ -700,9 +825,10 @@ export class Fight {
     if (this.take && f.state === 'dead') {
       const { take } = this;
       // The next one is through the door before the last has stopped moving.
-      if (!take.won && f.time > 1.15 && this.mara.state !== 'dead' && !this.stunt.name) {
+      const wait = take.cast[take.index + 1]?.post ? 0.9 : 1.15;
+      if (!take.won && f.time > wait && this.mara.state !== 'dead' && !this.stunt.name) {
         take.index++;
-        this.cast(take.door(this.mara));
+        this.cast(take.cast[take.index].post ? null : take.door(this.mara));
       }
       return;
     }

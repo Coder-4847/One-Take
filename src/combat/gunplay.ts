@@ -73,6 +73,8 @@ export class Gunplay {
       case 'free':
       case 'parry':
         return true;
+      case 'parkour':
+        return this.fight.parkour.handFree;
       case 'guard':
       case 'dodge':
         return t > 0.07;
@@ -87,9 +89,9 @@ export class Gunplay {
   /** Pulls the trigger, or throws what cannot fire. Keeps the current string alive either way. */
   shoot() {
     const { mara } = this.fight;
-    if (!mara.held?.weapon.shot || mara.held.ammo <= 0) return this.toss();
+    if (!mara.held?.weapon.shot || mara.held.ammo <= 0) return mara.state === 'parkour' || !mara.body.grounded ? undefined : this.toss();
     // Dodging goes on underneath. Everything else gives way at once.
-    if (mara.state !== 'dodge' && mara.state !== 'free') this.fight.endAttack(0.75);
+    if (!['dodge', 'free', 'parkour'].includes(mara.state)) this.fight.endAttack(0.75);
     this.trigger = mara.aiming > 0 ? 0 : COMBAT.raiseTime;
     mara.aiming = COMBAT.aimHold;
   }
@@ -105,7 +107,7 @@ export class Gunplay {
     if (mara.state !== 'duet') this.point(c);
     if (this.trigger >= 0) {
       // Being hit, or choosing to strike, takes the finger off the trigger.
-      if (!mara.held || !['free', 'dodge', 'parry'].includes(mara.state)) this.trigger = -1;
+      if (!mara.held || !['free', 'dodge', 'parry', 'parkour'].includes(mara.state)) this.trigger = -1;
       else if ((this.trigger -= dt) < 0) {
         this.trigger = -1;
         this.fire(mara, thug);

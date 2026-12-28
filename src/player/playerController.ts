@@ -92,6 +92,16 @@ export class PlayerController {
     this.previous = { ...spawn };
   }
 
+  /** Multiplies her sprint while moves keep linking. */
+  boost = 1;
+  get gravity() {
+    return this.config.gravityDown * 0.8;
+  }
+  /** A roll takes the weight out of a landing. */
+  landSoftly() {
+    this.landingLock = 0;
+  }
+
   get speed() {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
@@ -109,6 +119,7 @@ export class PlayerController {
     this.previous = { ...spawn };
     this.jumpBuffer = this.airTime = this.landingLock = this.wedgedTime = 0;
     this.jumping = this.pivoting = false;
+    this.crouch(false);
     this.settle();
     this.grounded = true;
     this.body.setTranslation({ x: spawn.x, y: spawn.y + CENTER_Y, z: spawn.z }, true);
@@ -134,6 +145,62 @@ export class PlayerController {
     this.state = 'idle';
     this.body.setTranslation({ x, y: y + CENTER_Y, z }, true);
   }
+
+  /** Leaves the ground with exactly this velocity. */
+  launch(x: number, y: number, z: number) {
+    Object.assign(this.velocity, { x, y, z });
+    this.grounded = false;
+    this.jumping = this.thrown = true;
+    this.pivoting = false;
+    this.airTime = 9;
+    this.jumpBuffer = 0;
+    this.push.x = this.push.z = 0;
+    this.state = 'fall';
+  }
+
+  /** One tick along a planned path, without collision. */
+  carry(dt: number, x: number, y: number, z: number, facing: number) {
+    const c = this.current;
+    this.previous = c;
+    Object.assign(this.velocity, { x: (x - c.x) / dt, y: (y - c.y) / dt, z: (z - c.z) / dt });
+    this.turnSpeed = clamp(angleDelta(this.facing, facing) / dt, -12, 12);
+    this.facing = facing;
+    this.current = { x, y, z, facing };
+    this.push.x = this.push.z = 0;
+    this.grounded = false;
+    this.jumping = true;
+    this.airTime = 9;
+    this.jumpBuffer = 0;
+    this.state = 'jump';
+    this.body.setTranslation({ x, y: y + CENTER_Y, z }, true);
+  }
+
+  /** One tick at an exact velocity, stopped by walls and floors. Returns true when it lands. */
+  glide(dt: number, x: number, y: number, z: number, facing: number) {
+    this.previous = this.current;
+    Object.assign(this.velocity, { x, y, z });
+    this.turnSpeed = clamp(angleDelta(this.facing, facing) / dt, -12, 12);
+    this.facing = facing;
+    this.push.x = this.push.z = 0;
+    this.jumping = true;
+    this.airTime = 9;
+    this.jumpBuffer = 0;
+    this.grounded = false;
+    this.move(dt);
+    this.state = this.grounded ? 'run' : 'jump';
+    return this.grounded;
+  }
+
+  /** A low profile for sliding under things. */
+  crouch(on: boolean) {
+    if (on === this.low) return;
+    this.low = on;
+    this.collider.setHalfHeight(on ? 0.02 : HALF_SEGMENT);
+    this.collider.setTranslationWrtParent({ x: 0, y: on ? 0.5 - CENTER_Y : 0, z: 0 });
+  }
+  private low = false;
+  /** In flight by a push instead of a jump: one even arc, whatever the jump button does. */
+  private thrown = false;
 
   private settle() {
     this.turnSpeed = this.push.x = this.push.z = 0;
@@ -178,7 +245,7 @@ export class PlayerController {
         // Stepping round someone is slower than closing the distance to them.
         const ahead = Math.max(0, Math.cos(angleDelta(intent.face!, wish)));
         target = lerp(c.strafeSpeed, c.runSpeed, Math.max(ahead * (intent.pace ?? 0), intent.sprint ? 0.8 : 0)) * amount;
-      } else if (intent.sprint && amount > 0.6) target = c.sprintSpeed;
+      } else if (intent.sprint && amount > 0.6) target = c.sprintSpeed * this.boost;
       else if (intent.walk) target = c.walkSpeed * amount;
       else target = Math.max(c.runSpeed * amount, 0.7);
       if (this.landingLock > 0) target *= c.hardLandingFactor;
@@ -263,6 +330,10 @@ export class PlayerController {
 
     if (this.grounded) {
       v.y = 0;
+      return;
+    }
+    if (this.thrown) {
+      v.y = Math.max(v.y - this.gravity * dt, -c.maxFallSpeed);
       return;
     }
     let gravity = v.y > 0 ? c.gravityUp : c.gravityDown;
@@ -359,7 +430,7 @@ export class PlayerController {
 
   private land() {
     this.landingSpeed = -this.velocity.y;
-    this.jumping = false;
+    this.jumping = this.thrown = false;
     if (this.landingSpeed > this.config.hardLandingSpeed) this.landingLock = this.config.hardLandingTime;
     this.velocity.y = 0;
     this.onLand?.(this.landingSpeed);

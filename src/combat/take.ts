@@ -14,7 +14,9 @@ export interface Temper {
   force?: number;
 }
 export type LookName = 'cook' | 'runner' | 'shooter' | 'bruiser' | 'boss';
-export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper }
+/** A place on the way where one of them waits. `area` is the roof he stays on: x and z from, x and z to. */
+export interface Post { at: [number, number, number]; facing: number; area: [number, number, number, number] }
+export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post }
 
 export interface Door { at: [number, number, number]; facing: number }
 
@@ -27,7 +29,7 @@ const CREW: Role[] = [
 const BOSS: Role = { look: 'boss', health: 140, hold: 'smg', temper: { calm: 0.6, nimble: 1.25, tough: true, force: 1.35 } };
 
 export type Grade = 'D' | 'C' | 'B' | 'A' | 'S';
-export interface Result { won: boolean; down: number; of: number; seconds: number; hits: number; moves: number; points: number; grade: Grade }
+export interface Result { won: boolean; down: number; of: number; seconds: number; hits: number; moves: number; points: number; grade: Grade; flow?: number }
 
 /**
  * One take: a line of opponents who come in one after the other, in a new order every time.
@@ -43,6 +45,11 @@ export class Take {
   reads = 0;
   readonly moves = new Set<string>();
   won = false;
+  /** Men she ran past instead of fighting. */
+  passed = 0;
+  /** Longest line of parkour moves, and falls into the street. */
+  flow = 0;
+  falls = 0;
   /** Seconds since it was won or lost. */
   since = 0;
   private weaponCount = 0;
@@ -50,6 +57,8 @@ export class Take {
   constructor(
     readonly doors: readonly Door[],
     private readonly random: () => number,
+    /** With posts they wait along a route, one each, and the boss at the end of it. */
+    private readonly posts: readonly Post[] = [],
   ) {
     this.reset();
   }
@@ -64,6 +73,11 @@ export class Take {
     if (crew[0].hold) [crew[0], crew[1]] = [crew[1], crew[0]];
     this.weaponCount = Math.floor(this.random() * 2);
     this.cast = [...crew.map((r) => ({ ...r })), { ...BOSS, hold: this.weaponCount ? 'shotgun' : 'smg' }];
+    if (this.posts.length) {
+      const line = [...this.cast.slice(0, this.posts.length - 1), this.cast[this.cast.length - 1]];
+      this.cast = line.map((r, i) => ({ ...r, post: this.posts[i] }));
+    }
+    this.passed = this.flow = this.falls = 0;
     this.index = this.seconds = this.hits = this.lost = this.reads = this.since = 0;
     this.moves.clear();
     this.won = false;
@@ -85,7 +99,8 @@ export class Take {
 
   tick(dt: number, fight: Fight) {
     if (this.won || fight.mara.state === 'dead') this.since += dt;
-    else if (fight.alert) this.seconds += dt;
+    else if (fight.alert || (this.posts.length && fight.mara.body.speed > 0.5) || this.seconds > 0) this.seconds += dt;
+    if (fight.parkour.best > this.flow) this.flow = fight.parkour.best;
   }
 
   note(e: FightEvent, fight: Fight) {
@@ -104,14 +119,19 @@ export class Take {
 
   result(fight: Fight): Result {
     const down = Math.min(this.index + (this.won ? 1 : 0), this.cast.length);
-    const points = this.won ? score(this.seconds, this.lost, this.moves.size, this.reads) : 0;
-    return { won: this.won, down: this.won ? down : fight.knockouts, of: this.cast.length, seconds: this.seconds, hits: this.hits, moves: this.moves.size, points, grade: grade(points) };
+    const run = this.posts.length > 0;
+    // On a route the way counts too: links in one flow, and staying out of the street.
+    const points = this.won ? Math.max(0, score(this.seconds, this.lost, this.moves.size, this.reads + (run ? this.flow * 1.4 : 0), run ? ROUTE : ROOM) - this.passed * 14 - this.falls * 5) : 0;
+    return { won: this.won, down: this.won ? down : fight.knockouts, of: this.cast.length, seconds: this.seconds, hits: this.hits, moves: this.moves.size, points, grade: grade(points), flow: run ? this.flow : undefined };
   }
 }
 
 /** 0 to 100. Not getting hit and not repeating yourself count most, then pace and reading him. */
-export function score(seconds: number, lost: number, moves: number, reads: number) {
-  return Math.round(36 * clamp(1 - lost / 120, 0, 1) + 32 * clamp(moves / 19, 0, 1) + 16 * clamp(1 - (seconds - 70) / 110, 0, 1) + 16 * clamp(reads / 22, 0, 1));
+interface Par { moves: number; quick: number; slow: number; reads: number }
+const ROOM: Par = { moves: 19, quick: 70, slow: 180, reads: 22 };
+const ROUTE: Par = { moves: 19, quick: 75, slow: 200, reads: 22 };
+export function score(seconds: number, lost: number, moves: number, reads: number, par: Par = ROOM) {
+  return Math.round(36 * clamp(1 - lost / 120, 0, 1) + 32 * clamp(moves / par.moves, 0, 1) + 16 * clamp(1 - (seconds - par.quick) / (par.slow - par.quick), 0, 1) + 16 * clamp(reads / par.reads, 0, 1));
 }
 export function grade(points: number): Grade {
   return points >= 86 ? 'S' : points >= 70 ? 'A' : points >= 52 ? 'B' : points >= 34 ? 'C' : 'D';

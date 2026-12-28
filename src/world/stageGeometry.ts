@@ -1,4 +1,4 @@
-import type { Piece, StageData, Vec3 } from './stageTypes';
+import type { Piece, StageData, Surface, Vec3 } from './stageTypes';
 import { GROUPS, RAPIER, type World } from '../physics/physics';
 
 export interface Solid {
@@ -16,6 +16,7 @@ export interface Solid {
   shadow: boolean;
   /** Solid but not drawn. */
   hidden?: boolean;
+  surface?: Surface;
 }
 
 const rad = (deg = 0) => (deg * Math.PI) / 180;
@@ -35,6 +36,7 @@ export function expandPiece(p: Piece): Solid[] {
         ghost: p.kind === 'box' && !!p.ghost,
         glow: p.kind === 'box' && !!p.glow,
         hidden: p.kind === 'box' && !!p.hidden,
+        surface: p.kind === 'box' ? p.surface : undefined,
         shadow: !(p.kind === 'box' && p.noShadow),
       }];
     case 'pillar':
@@ -45,6 +47,8 @@ export function expandPiece(p: Piece): Solid[] {
         size: [p.radius * 2, p.height, p.radius * 2],
         turn: 0,
         sides: p.sides ?? 8,
+        hidden: p.hidden,
+        surface: p.surface,
       }];
     case 'stairs': {
       const turn = rad(p.turn);
