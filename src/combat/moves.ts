@@ -169,6 +169,10 @@ export const COMBAT = {
   stunDamage: 1.4,
   /** Health back for a knockout. */
   knockoutHeal: 35,
+  /** The same between two men of a take, where five of them have to be enough. */
+  takeHeal: 14,
+  /** How often a man who is fresh and steady on his feet breaks a grab. */
+  grabBreak: 0.4,
   /** Fighters face each other and step sideways inside this distance. */
   engageDistance: 4.2,
   minDistance: 0.74,

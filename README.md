@@ -10,6 +10,8 @@ npm install
 npm run dev
 ```
 
+The game opens in the noodle bar. Add `?stage=sound` for the training stage, or choose it in the menu.
+
 Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the address to force WebGL2.
 
 ## Controls
@@ -58,6 +60,14 @@ Heavy after any light attack branches into a kick, an uppercut or a sweep. Try t
 - Repeat one string, or one button, and he learns to block it, knock it aside and hit back.
 - The thin gold bar is balance. When it fills, that fighter is stunned.
 
+## The take
+
+Five men, one after another, in a new order each time. The grade at the end counts, from most to least: not getting hit, using different moves, then speed and reading him (parries, dodges, takedowns, finishers).
+
+- Throw or kick a man into a table to put him through it.
+- A fresh man may break your grab. Hit him first, or parry.
+- The two big men swing through light punches. Use heavy ones, or parry.
+
 ## Weapons
 
 - Shoot any time: running, dodging, or between punches. The punch string continues after the shot.
@@ -85,9 +95,9 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 |---|---|
 | `npm test` | Movement, camera, animation, fight and editor tests against the real physics |
 | `npm run build` | Type check and production build |
-| `npm run check:browser` | Plays the build in a browser on both graphics backends (needs Playwright) |
+| `npm run check:browser` | Plays the build in a browser on both graphics backends. Add `-- bar` for the take in the noodle bar (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
-| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends` (needs Playwright) |
+| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy` (needs Playwright) |
 
 ## Where things are
 
@@ -97,6 +107,11 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/camera/cameraConfig.ts` | Every number behind how the camera feels |
 | `src/input/bindings.ts` | Controls |
 | `src/world/soundstage.ts` | The test stage, as plain data |
+| `src/world/noodleBar.ts` | The noodle bar: layout, doors, breakable things and light, as plain data |
+| `src/world/breakables.ts` | What breaks, and when |
+| `src/render/barSet.ts` | Rain, neon, steam, lamps and the wet floor |
+| `src/combat/take.ts` | The five opponents, how each one fights, and the grade |
+| `src/combat/thug.ts` | How the enemy thinks |
 | `src/anim/clips` | Every move, as plain data |
 | `src/anim/` | Skeleton, blending, foot and hand placement |
 | `src/combat/moves.ts` | Every attack, combo and fight rule, as plain data |

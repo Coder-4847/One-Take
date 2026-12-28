@@ -58,9 +58,10 @@ export class Fighter {
   constructor(
     readonly name: 'mara' | 'thug',
     readonly body: PlayerController,
-    readonly animator: Animator,
+    /** The body he is seen in. A new man brings his own. */
+    public animator: Animator,
     readonly clips: ClipLibrary,
-    readonly maxHealth: number,
+    public maxHealth: number,
   ) {
     this.health = maxHealth;
   }

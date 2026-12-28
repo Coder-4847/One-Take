@@ -169,6 +169,46 @@ export class FightSounds {
     for (const f of [2700, 3900, 5100]) this.tone('triangle', this.vary(f), f * 0.8, 0.07, 0.16);
   }
 
+  /** Wood giving way under a body. */
+  timber() {
+    this.hiss('lowpass', 1900, 160, 0.8, 1.1, 0.22);
+    this.tone('triangle', 170, 52, 0.7, 0.2);
+    for (const t of [0.04, 0.09, 0.17, 0.26]) this.later(t, () => this.hiss('bandpass', this.vary(1300), 500, 3, 0.45, 0.05));
+  }
+  crockery() {
+    this.hiss('highpass', 4600, 3000, 0.7, 0.28, 0.09);
+    this.tone('triangle', this.vary(2900), 2200, 0.05, 0.1);
+  }
+  /** Rain on glass, and the hum of old neon. Runs until the page closes. */
+  rain() {
+    const c = this.context;
+    if (!c || !this.out || !this.noise || this.raining) return;
+    this.raining = true;
+    for (const [type, f, gain, rate] of [['highpass', 3400, 0.022, 1], ['bandpass', 700, 0.03, 0.6], ['lowpass', 190, 0.05, 0.5]] as const) {
+      const src = c.createBufferSource(), filter = c.createBiquadFilter(), g = c.createGain();
+      src.buffer = this.noise;
+      src.loop = true;
+      src.playbackRate.value = rate;
+      filter.type = type;
+      filter.frequency.value = f;
+      g.gain.value = gain;
+      src.connect(filter).connect(g).connect(this.out);
+      src.start();
+    }
+    const hum = c.createOscillator(), low = c.createGain();
+    hum.type = 'sawtooth';
+    hum.frequency.value = 60;
+    low.gain.value = 0.004;
+    hum.connect(low).connect(this.out);
+    hum.start();
+  }
+  private raining = false;
+  /** The end of a take: a bright pair of notes, or a dull one. */
+  verdict(won: boolean) {
+    if (!won) return this.tone('sine', 110, 55, 0.5, 0.7);
+    for (const [t, f] of [[0, 392], [0.13, 587], [0.26, 784]]) this.later(t, () => this.tone('triangle', f, f * 0.995, 0.22, 0.9));
+  }
+
   step(speed: number) {
     const k = Math.min(speed / 8, 1);
     this.hiss('lowpass', this.vary(420 + k * 300), 110, 0.8, 0.05 + k * 0.1, 0.06);

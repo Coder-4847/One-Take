@@ -20,7 +20,7 @@ mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: ['move', 'look', 'turns'].includes(set) ? { width: 220, height: 280 } : { width: 300, height: 260 } });
-await page.goto(`http://localhost:${port}/?renderer=webgl`);
+await page.goto(`http://localhost:${port}/?renderer=webgl&stage=sound`);
 await page.waitForFunction(() => window.oneTake);
 const { image, slide } = await page.evaluate(async (want) => {
   const g = window.oneTake, r = g.view.renderer;

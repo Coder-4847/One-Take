@@ -3,11 +3,25 @@ import { pass, screenUV, vec2, vec3, vec4, float, smoothstep, mix, uniform, lumi
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Quality } from '../core/settings';
+import type { Mood } from '../world/stageTypes';
 
-const PRESETS: Record<Quality, { pixelRatio: number; shadow: number; post: boolean; ao: boolean }> = {
-  low: { pixelRatio: 0.75, shadow: 1024, post: false, ao: false },
-  medium: { pixelRatio: 1, shadow: 2048, post: true, ao: false },
-  high: { pixelRatio: 1.5, shadow: 4096, post: true, ao: true },
+const STUDIO: Mood = {
+  background: 0x14181c,
+  fog: { color: 0x1c2329, near: 22, far: 78 },
+  hemi: { sky: 0xa9bccb, ground: 0x86684c, intensity: 1.55 },
+  key: { color: 0xffd29a, intensity: 4.1, from: [11, 21, 14], area: 27, depth: 62 },
+  rim: { color: 0x8fc0f0, intensity: 2.5, from: [-14, 9, -16] },
+  lamps: [],
+  exposure: 1.05,
+  shadows: [0.84, 0.99, 1.13],
+  lights: [1.07, 1, 0.9],
+  bloom: 0.3,
+};
+
+const PRESETS: Record<Quality, { pixelRatio: number; shadow: number; post: boolean; ao: boolean; mirror: number }> = {
+  low: { pixelRatio: 0.75, shadow: 1024, post: false, ao: false, mirror: 0 },
+  medium: { pixelRatio: 1, shadow: 2048, post: true, ao: false, mirror: 0.35 },
+  high: { pixelRatio: 1.5, shadow: 4096, post: true, ao: true, mirror: 0.6 },
 };
 
 /** Owns the renderer, lights and the final image. WebGPU first, WebGL2 when it is missing. */
@@ -21,22 +35,30 @@ export class Stage3D {
   private occlusion = false;
   private post = true;
 
-  constructor(canvas: HTMLCanvasElement, forceWebGL: boolean) {
+  constructor(canvas: HTMLCanvasElement, forceWebGL: boolean, private readonly mood: Mood = STUDIO) {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = mood.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
-    this.scene.background = new THREE.Color(0x14181c);
-    this.scene.fog = new THREE.Fog(0x1c2329, 22, 78);
-    this.scene.add(new THREE.HemisphereLight(0xa9bccb, 0x86684c, 1.55));
+    this.scene.background = new THREE.Color(mood.background);
+    this.scene.fog = new THREE.Fog(mood.fog.color, mood.fog.near, mood.fog.far);
+    this.scene.add(new THREE.HemisphereLight(mood.hemi.sky, mood.hemi.ground, mood.hemi.intensity));
 
     // Cool rim from behind, so the character separates from the dark walls.
-    const rim = new THREE.DirectionalLight(0x8fc0f0, 2.5);
-    rim.position.set(-14, 9, -16);
+    const rim = new THREE.DirectionalLight(mood.rim.color, mood.rim.intensity);
+    rim.position.set(...mood.rim.from);
     this.scene.add(rim, rim.target);
+    for (const l of mood.lamps) {
+      const lamp = new THREE.PointLight(l.color, l.intensity, l.distance, 1.7);
+      lamp.position.set(...l.at);
+      this.scene.add(lamp);
+    }
   }
+
+  /** Told how sharp mirrors should be, from 0 for none. */
+  onMirror?: (scale: number) => void;
 
   /** Called when the graphics card drops us, for example after a driver restart. */
   onLost?: () => void;
@@ -61,8 +83,11 @@ export class Stage3D {
     }
     this.renderer.setPixelRatio(quality === 'low' ? p.pixelRatio : Math.min(window.devicePixelRatio, p.pixelRatio));
     if (this.key?.shadow.mapSize.x !== p.shadow) this.createKeyLight(p.shadow);
+    this.onMirror?.(p.mirror);
+    this.mirror = p.mirror;
     this.resize();
   }
+  mirror = 0;
 
   /**
    * Resizing a live shadow map leaves its destroyed texture bound in materials, on both backends
@@ -73,13 +98,14 @@ export class Stage3D {
       this.scene.remove(this.key, this.key.target);
       this.key.dispose();
     }
-    const key = (this.key = new THREE.DirectionalLight(0xffd29a, 4.1));
-    key.position.set(11, 21, 14);
+    const key = (this.key = new THREE.DirectionalLight(this.mood.key.color, this.mood.key.intensity));
+    key.position.set(...this.mood.key.from);
+    const { area, depth } = this.mood.key;
     key.castShadow = true;
     key.shadow.mapSize.set(shadowSize, shadowSize);
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.03;
-    Object.assign(key.shadow.camera, { left: -27, right: 27, top: 21, bottom: -21, near: 1, far: 62 });
+    Object.assign(key.shadow.camera, { left: -area, right: area, top: area * 0.78, bottom: -area * 0.78, near: 1, far: depth });
     this.scene.add(key, key.target);
   }
 
@@ -115,13 +141,13 @@ export class Stage3D {
       // Bright things such as lamps are not shaded.
       lit = lit.mul(mix(open, float(1), smoothstep(float(0.7), float(1.6), luminance(lit))));
     }
-    const glow = bloom(color, 0.3, 0.6, 1.0);
+    const glow = bloom(color, this.mood.bloom, 0.6, 1.0);
     let image = lit.add(glow.rgb);
 
     // Film grade: cool shadows, warm lights, a little more contrast around the middle.
     const light = luminance(image);
     const shadows = smoothstep(float(0.35), float(0), light), lights = smoothstep(float(0.25), float(1.1), light);
-    image = image.mul(mix(vec3(1), vec3(0.84, 0.99, 1.13), shadows)).mul(mix(vec3(1), vec3(1.07, 1.0, 0.9), lights));
+    image = image.mul(mix(vec3(1), vec3(...this.mood.shadows), shadows)).mul(mix(vec3(1), vec3(...this.mood.lights), lights));
     const contrast = this.tension.mul(0.12).add(1.08);
     image = max(image, vec3(0.0001)).div(0.18).pow(vec3(contrast)).mul(0.18);
     image = mix(vec3(luminance(image)), image, float(1.1).sub(this.tension.mul(0.35)));

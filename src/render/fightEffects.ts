@@ -18,9 +18,10 @@ interface Flash { mesh: THREE.Mesh; age: number; life: number; from: number; to:
 /** A bright line that shoots along its path and is gone. */
 interface Beam { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; from: THREE.Vector3; to: THREE.Vector3; age: number; life: number; width: number }
 
-const BITS = 220;
+const BITS = 420;
 const HIT = new THREE.Color(0xfff0d2), PARRY = new THREE.Color(0xffc65a), DUST = new THREE.Color(0x8d8478), DANGER = new THREE.Color(0xff3b1f);
 const MUZZLE = new THREE.Color(0xffd08a), BRASS = new THREE.Color(0xd9a441), GLASS = new THREE.Color(0x6fae7a), SIGHT = new THREE.Color(0x7fe3ff), LOCKED = new THREE.Color(0xffffff);
+const TIMBER = new THREE.Color(0x8a5632), tint = new THREE.Color();
 const SHOCK = new THREE.Color(0x6d6252);
 const tmp = new THREE.Vector3(), across = new THREE.Vector3(), along = new THREE.Vector3(), eye = new THREE.Vector3();
 
@@ -201,6 +202,15 @@ export class FightEffects {
   shatter(at: { x: number; y: number; z: number }) {
     this.flash('hit', at, HIT, 0.1, 0.3, 0.08);
     this.burst(26, at, 0, { speed: 4.2, spread: 2.2, up: 0.7, size: 0.017, life: 0.7, color: GLASS, gravity: 12, drag: 1 });
+  }
+  /** Splinters and dust where a table was. */
+  timber(at: { x: number; y: number; z: number }, angle: number) {
+    this.burst(34, at, angle, { speed: 3.6, spread: 1.8, up: 0.8, size: 0.022, life: 1.1, color: TIMBER, gravity: 11, drag: 1 });
+    this.dust(at, 1);
+  }
+  /** Pieces of something small in its own colour. They stay on the floor for a while. */
+  crockery(at: { x: number; y: number; z: number }, angle: number, hex: number) {
+    this.burst(9, at, angle, { speed: 2.4, spread: 1.5, up: 0.7, size: 0.014, life: 2.6, color: tint.set(hex), gravity: 11, drag: 0.8 });
   }
   catch(at: () => THREE.Vector3) {
     this.flash('ring', at(), PARRY, 0.04, 0.15, 0.16, at);

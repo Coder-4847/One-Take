@@ -14,6 +14,8 @@ export interface Solid {
   ghost: boolean;
   glow: boolean;
   shadow: boolean;
+  /** Solid but not drawn. */
+  hidden?: boolean;
 }
 
 const rad = (deg = 0) => (deg * Math.PI) / 180;
@@ -32,6 +34,7 @@ export function expandPiece(p: Piece): Solid[] {
         turn: rad(p.turn),
         ghost: p.kind === 'box' && !!p.ghost,
         glow: p.kind === 'box' && !!p.glow,
+        hidden: p.kind === 'box' && !!p.hidden,
         shadow: !(p.kind === 'box' && p.noShadow),
       }];
     case 'pillar':

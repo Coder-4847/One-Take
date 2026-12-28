@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 5 is ready to test. Phase 6 waits for approval.
+**Now:** Phase 6 is ready to test. Phase 7 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -12,9 +12,55 @@ Phase 5 was added after the plan was written, on request. The plan's phases 5 to
 | 2. Skeleton, animation system, pose editor | Done |
 | 3. Melee, parry, hit reactions | Done |
 | 4. Guns, pickups, throws, disarms | Done |
-| 5. Combat flow: fluid motion, combos, takedowns, finishers | Ready to test |
-| 6. Quality gate: one finished room, with the big graphics upgrade | Not started |
+| 5. Combat flow: fluid motion, combos, takedowns, finishers | Done |
+| 6. Quality gate: one finished room, with the big graphics upgrade | Ready to test |
 | 7 to 16 | Not started |
+
+## Phase 6: one finished room
+
+Done when: you replay it 10 times by choice. Only a person can judge that.
+
+### Built
+- **The noodle bar.** Rain on the windows, neon, hanging lamps that swing when bodies land, steam, light shafts, posters, and a wet floor that mirrors the lights.
+- **One take.** Five different men come in through two doors, one after another, in a new order each time. The boss is always last. The ones who are down stay on the floor.
+- **An end card** with a grade from D to S, time, hits taken and moves used. The best one is kept in the browser. One press starts again.
+- **A set that breaks.** Tables under a falling body, and every bowl, jar and bottle near a blow or a bullet. Stools get knocked over.
+- **Movement.** Speed builds up and turns like a body with weight. Her head and shoulders lead a turn, she leans into it, and one foot plants when she reverses.
+- **Takedowns and finishers.** Limbs flow through each pose instead of stopping at it. Only the last blow stops time. Falling bodies keep their speed and fold around the hit.
+- **A craftier enemy.** Eleven new strikes in 25 strings, none repeated straight away. He slips, parries, blocks, answers back and steps away.
+- **A gunman who thinks.** He shoots from afar, fights with fists, knees and the gun arm up close, makes room and shoots again. Now and then he rushes in or fires at arm's length.
+- The old stage is now the training stage, in the title and pause menu.
+
+### Measured
+- Turning never goes faster than 13 radians per second. It was 37. Pushes stay under 56 m/s². They were 138.
+- Mara was nearly still for 23 to 58 percent of a takedown. Now it is 2 to 17 percent, and 45 percent in the gun finisher.
+- Chased for 144 seconds in all, six gunmen fired 26 shots from a distance and 5 at arm's length, struck 57 times and made room 21 times.
+- Whole takes played by simulated players: one who defends well wins 3 of 3 with an A or S. One who sees 60 percent of attacks coming wins 3 of 3 with an A or S. One who attacks with everything but never defends wins 4 of 6. One who mashes light wins 0 of 6.
+- A take lasts about one minute for these simulated players. People will need longer.
+
+### Decisions
+- A fresh, steady man breaks a grab 4 times in 10. Hurt him or wear down his balance first. Without this, E alone was the best move in the game.
+- In a take a knockout gives back 14 health, not 35.
+- The two big men finish their own strike through a light punch.
+- The grade came forward from a later phase, because it gives a reason to play again.
+- Opponents still come one at a time. Groups are a later phase.
+- Mirrors run on medium and high quality only.
+
+### Still weak
+- The three simulated players who defend all win. Real players will tell whether it is too easy.
+- In the roll over his back her hands still miss him by up to 45 cm.
+- In the clinch, the last kick looks slightly short.
+- In the gun finisher he still holds still for almost half of it.
+- Bodies on the floor do not get in anyone's way, and can overlap.
+- Fighters in the bar are lit well, but their faces still do not move.
+- The kitchen cannot be entered.
+- No music, and bullets still leave no marks on walls.
+
+### Not verified
+- Frame rate on a real graphics card. The room is much heavier than the old stage. Try medium or low if it stutters.
+- How the rain, breaking wood and end notes sound.
+- Whether it is fun.
+- Everything listed as not verified in Phase 1.
 
 ## Phase 5: combat flow
 

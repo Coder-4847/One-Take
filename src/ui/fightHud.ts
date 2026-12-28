@@ -3,6 +3,7 @@ import type { Fighter } from '../combat/fighter';
 import { COMBAT } from '../combat/moves';
 import type { GrabKind } from '../combat/fight';
 import { WEAPONS } from '../combat/weapons';
+import type { Result } from '../combat/take';
 import type { Device } from '../input/input';
 
 const div = (className: string, parent: HTMLElement) => {
@@ -114,6 +115,21 @@ export class WeaponHud {
   }
 }
 
+/** What the end card needs to know about a take. */
+export interface TakeView { result: () => Result; since: number; won: boolean; count: [number, number]; onEnd: (won: boolean) => void }
+
+const BEST = 'one-take/best';
+interface Best { points: number; grade: string; seconds: number }
+const readBest = (): Best | null => {
+  try {
+    const b = JSON.parse(localStorage.getItem(BEST) ?? 'null') as Best | null;
+    return b && typeof b.points === 'number' && typeof b.seconds === 'number' && /^[SABCD]$/.test(b.grade) ? b : null;
+  } catch {
+    return null;
+  }
+};
+const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 /** Thin bars that only show during a fight, and the screen after a defeat. */
 export class FightHud {
   /** The defeat screen is up and takes a press. */
@@ -122,6 +138,9 @@ export class FightHud {
   private readonly cut: HTMLElement;
   private readonly score: HTMLElement;
   private readonly prompt: HTMLElement;
+  private readonly title: HTMLElement;
+  private readonly grade: HTMLElement;
+  private readonly count: HTMLElement;
   private readonly mara: Bars;
   private readonly thug: Bars;
   private since = 0;
@@ -130,11 +149,13 @@ export class FightHud {
     this.root = div('fight', parent);
     this.mara = new Bars(this.root, 'mara', 'Health');
     this.thug = new Bars(this.root, 'thug', 'Opponent health');
+    this.count = div('count', this.root);
+    this.count.setAttribute('role', 'img');
     this.cut = div('cut', parent);
     this.cut.setAttribute('role', 'status');
     this.cut.hidden = true;
-    const title = this.cut.appendChild(document.createElement('strong'));
-    title.textContent = 'Cut';
+    this.grade = div('grade', this.cut);
+    this.title = this.cut.appendChild(document.createElement('strong'));
     this.score = this.cut.appendChild(document.createElement('p'));
     this.prompt = this.cut.appendChild(document.createElement('p'));
   }
@@ -148,17 +169,47 @@ export class FightHud {
     this.thug.reset();
   }
 
-  update(dt: number, playing: boolean, mara: Fighter, thug: Fighter, knockouts: number, fighting: boolean, device: Device) {
+  update(dt: number, playing: boolean, mara: Fighter, thug: Fighter, knockouts: number, fighting: boolean, device: Device, take: TakeView | null = null) {
     const dead = mara.state === 'dead';
+    if (take && this.count.dataset.shown !== String(take.count)) {
+      this.count.dataset.shown = String(take.count);
+      this.count.setAttribute('aria-label', `${take.count[0]} of ${take.count[1]} down`);
+      this.count.replaceChildren(...Array.from({ length: take.count[1] }, (_, i) => {
+        const pip = document.createElement('i');
+        if (i < take.count[0]) pip.className = 'down';
+        return pip;
+      }));
+    }
     this.root.classList.toggle('on', playing && !dead && (fighting || mara.health < mara.maxHealth));
     this.mara.update(dt, mara);
     this.thug.update(dt, thug);
-    if (!dead || !playing) return;
+    if (!(dead || take?.won) || !playing) return;
     this.since += dt;
-    if (this.since < 1.6 || this.over) return;
+    if (this.since < (take?.won ? 2.6 : 1.6) || this.over) return;
     this.over = true;
-    this.score.textContent = knockouts === 0 ? 'He is still standing.' : knockouts === 1 ? 'You knocked him out once.' : `You knocked him out ${knockouts} times.`;
-    this.prompt.textContent = device === 'gamepad' ? 'Press X to go again' : 'Click to go again';
+    this.grade.hidden = true;
+    this.title.textContent = 'Cut';
+    if (!take) this.score.textContent = knockouts === 0 ? 'He is still standing.' : knockouts === 1 ? 'You knocked him out once.' : `You knocked him out ${knockouts} times.`;
+    else {
+      const r = take.result();
+      take.onEnd(r.won);
+      if (r.won) {
+        this.title.textContent = "That's a take";
+        this.grade.hidden = false;
+        this.grade.textContent = r.grade;
+        this.grade.dataset.grade = r.grade;
+        const best = readBest(), better = !best || r.points > best.points;
+        if (better) {
+          try {
+            localStorage.setItem(BEST, JSON.stringify({ points: r.points, grade: r.grade, seconds: r.seconds }));
+          } catch { /* Private windows may refuse. The grade still shows. */ }
+        }
+        const line = [clockText(r.seconds), r.hits === 1 ? '1 hit taken' : `${r.hits} hits taken`, r.moves === 1 ? '1 move' : `${r.moves} different moves`];
+        this.score.replaceChildren(...line.map((t) => Object.assign(document.createElement('span'), { textContent: t })), Object.assign(document.createElement('span'), { className: 'best', textContent: better ? (best ? `New best. It was ${best.grade}, ${clockText(best.seconds)}` : 'Your first full take') : `Best: ${best!.grade}, ${clockText(best!.seconds)}` }));
+      } else this.score.textContent = r.down === 0 ? `Nobody down. ${r.of} to go.` : r.down === r.of - 1 ? 'Only the last one was left.' : `${r.down} of ${r.of} down.`;
+    }
+    this.cut.classList.toggle('won', !!take?.won);
+    this.prompt.textContent = `${device === 'gamepad' ? 'Press X' : 'Click'} ${take ? 'for a new take' : 'to go again'}`;
     this.cut.hidden = false;
     // A frame later, so the fade plays.
     requestAnimationFrame(() => this.over && this.cut.classList.add('on'));

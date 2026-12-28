@@ -47,6 +47,7 @@ export class Gunplay {
     this.arm();
   }
   private arm() {
+    if (this.fight.take) return;
     const kind = this.rounds.length ? this.rounds[this.round % this.rounds.length] : null;
     if (kind) this.armoury.give(kind, this.fight.thug);
   }
@@ -287,7 +288,7 @@ export class Gunplay {
   /** A planned move for two, unless he is quicker or has seen it coming. */
   private takedown(angle: number) {
     const { mara, thug, brain, stunt } = this.fight;
-    const open = !['attack', 'dodge'].includes(thug.state) && !(thug.state !== 'stunned' && brain.readsGrab());
+    const open = !['attack', 'dodge'].includes(thug.state) && !(thug.state !== 'stunned' && brain.readsGrab(['free', 'guard'].includes(thug.state) && thug.posture < 35 && thug.health > thug.maxHealth * 0.6));
     if (!open || !thug.body.grounded) return mara.attack('grab', angle);
     brain.sawHit('grab');
     const { name, mirror } = stunt.pick(['over', 'knees', 'hip']);

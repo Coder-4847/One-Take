@@ -1,6 +1,7 @@
 import { clamp } from '../core/math';
+import type { Temper } from './take';
 import type { Fighter } from './fighter';
-import { GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
+import { COMBAT, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
 
 export interface ThugView {
   me: Fighter;
@@ -42,12 +43,15 @@ export class ThugBrain {
   /** 1 when fresh. Every strike he gets out of the way of costs some, so nobody is untouchable. */
   private nerve = 1;
   private lastStrings: ThugString[] = [];
+  /** The man's character. */
+  temper: Temper = { calm: 1, nimble: 1 };
   /** How far away he likes to stand right now, and until when. */
   private range = 2.2;
   /** Seconds left of making room after a string, and what follows. */
   private retreat = 0;
   private hop = false;
   private rush = false;
+  private hurting = false;
   private watching = -1;
 
   constructor(private readonly random: () => number) {}
@@ -58,7 +62,7 @@ export class ThugBrain {
     this.seen = [];
     this.shots = this.same = 0;
     this.button = '';
-    this.answer = this.hop = this.rush = false;
+    this.answer = this.hop = this.rush = this.hurting = false;
     this.plan = [];
     this.reply = null;
     this.nerve = 1;
@@ -91,8 +95,8 @@ export class ThugBrain {
     return streak >= 4 || this.random() < (this.shots - 1) * 0.17;
   }
   /** Grabs are broken once he expects them. */
-  readsGrab() {
-    return this.random() < this.familiarity('grab') * 0.85;
+  readsGrab(fresh = false) {
+    return this.random() < Math.max(this.familiarity('grab') * 0.85, fresh ? COMBAT.grabBreak : 0);
   }
 
   sawHit(move: MoveName) {
@@ -138,8 +142,12 @@ export class ThugBrain {
     const known = this.familiarity(foe.moveName!), { nerve } = this;
     const hit = foe.moment('hit'), id = foe.action!.id, { unblockable, leap } = foe.move!;
     const chance = reeling
-      ? { dodge: known * 0.3 + (streak >= 4 ? 0.45 : 0), parry: 0, guard: known * 0.6 + (streak >= 5 ? 1 : 0) }
-      : { dodge: (0.19 + known * 0.26) * nerve, parry: (0.13 + known * 0.28) * nerve, guard: 0.1 + known * 0.42 };
+      ? { dodge: known * 0.3 + (streak >= 3 ? 0.42 : 0), parry: 0, guard: known * 0.6 + (streak >= 5 ? 1 : 0) }
+      : { dodge: (0.2 + known * 0.26) * nerve, parry: (0.22 + known * 0.26) * nerve, guard: 0.1 + known * 0.42 };
+    const { nimble } = this.temper;
+    chance.dodge *= nimble;
+    chance.parry *= nimble;
+    chance.guard *= nimble;
     let roll = this.random();
     this.reply = null;
     if ((roll -= unblockable || leap ? chance.dodge * 1.7 : chance.dodge) < 0) this.reply = { kind: 'dodge', at: Math.max(0.02, hit - 0.11), id };
@@ -193,7 +201,15 @@ export class ThugBrain {
     intent.face = angle;
     // Mid-combo he can only save himself from a string he has seen before.
     const reeling = me.state === 'hit' && me.time > 0.1;
+    if (me.state === 'hit') this.hurting = true;
     if (me.state !== 'free' && me.state !== 'guard' && !reeling) return;
+    if (this.hurting && me.state === 'free') {
+      // Shakes it off and swings straight back, or gets out of reach first.
+      this.hurting = false;
+      const roll = this.random();
+      if (roll < 0.34) this.answer = true;
+      else if (roll < 0.54) this.hop = true;
+    }
 
     // React once to each attack that starts near him.
     if (foe.state === 'attack' && foe.action && foe.action.id !== this.watching && !foe.move!.effect && distance < 1.5 + foe.move!.lunge * foe.power) {
@@ -237,6 +253,8 @@ export class ThugBrain {
       this.hop = false;
       if (distance < 2.4) {
         v.dodge(angle + Math.PI + (this.random() - 0.5) * 0.9);
+        // With a gun one step is rarely enough.
+        if (v.armed && this.random() < 0.6) this.hop = true;
         return;
       }
     }
@@ -344,7 +362,7 @@ export class ThugBrain {
     this.plan = moves.slice(1);
     // A pause between strings, short or long, so his rhythm cannot be learned.
     const calm = this.random();
-    this.wait = 0.55 + calm * calm * 1.5 + (moves.length - 1) * 0.35;
+    this.wait = (0.55 + calm * calm * 1.5) * this.temper.calm + (moves.length - 1) * 0.35;
     if (moves[0] !== 'thugShoot' && this.random() < 0.3) this.hop = true;
     v.attack(moves[0]);
   }

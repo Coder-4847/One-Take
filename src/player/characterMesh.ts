@@ -46,10 +46,12 @@ export interface Build {
   legs: number;
   neck: number;
   head: number;
-  hair: 'ponytail' | 'beanie';
+  hair: 'ponytail' | 'beanie' | 'short' | 'bald' | 'headband';
+  beard?: boolean;
   /** Colour of the beanie. */
   hat?: number;
 }
+import type { LookName } from '../combat/take';
 export interface Look { palette: Palette; build: Build }
 
 const MARA_PALETTE: Palette = {
@@ -65,6 +67,30 @@ export const THUG: Look = {
     trousers: 0x2b2d30, belt: 0x1c1b1a, shoe: 0x5b4634, sole: 0x1d1c1b, lips: 0x7f5244,
   },
   build: { shoulders: 0.034, torso: 1.2, arms: 1.34, legs: 1.17, neck: 1.42, head: 1.05, hair: 'beanie', hat: 0x2f6f73 },
+};
+
+/** The people of the noodle bar take. Each reads from across the room by shape and one strong colour. */
+export const CREW: Record<LookName, Look> = {
+  cook: {
+    palette: { skin: 0xb98763, hair: 0x1d1a1b, jacket: 0xe0d8c6, jacketDark: 0xb9ae98, shirt: 0x8a2f24, trousers: 0x31343a, belt: 0xd6cdb8, shoe: 0x26262a, sole: 0x151517, lips: 0x8f5a48 },
+    build: { shoulders: 0.02, torso: 1.26, arms: 1.2, legs: 1.12, neck: 1.25, head: 1.03, hair: 'headband', hat: 0xc23a26 },
+  },
+  runner: {
+    palette: { skin: 0x8a5a41, hair: 0xc9a35a, jacket: 0xe39a1f, jacketDark: 0xa86a12, shirt: 0x1d1f24, trousers: 0x8d8a7c, belt: 0x17171a, shoe: 0x2b2c31, sole: 0xc4452b, lips: 0x6e4434 },
+    build: { shoulders: 0.018, torso: 1.1, arms: 1.18, legs: 1.06, neck: 1.2, head: 1.0, hair: 'short' },
+  },
+  shooter: {
+    palette: { skin: 0xc89a7a, hair: 0x5b4a3a, jacket: 0x2b4a63, jacketDark: 0x1c3245, shirt: 0xd8d4c8, trousers: 0x23262b, belt: 0x5a3b24, shoe: 0x3b2a1e, sole: 0x141313, lips: 0x9b6552 },
+    build: { shoulders: 0.022, torso: 1.12, arms: 1.18, legs: 1.08, neck: 1.2, head: 1.02, hair: 'short', beard: true },
+  },
+  bruiser: {
+    palette: { skin: 0xa9765a, hair: 0x2a211d, jacket: 0x5b2030, jacketDark: 0x3d1520, shirt: 0x8d8f88, trousers: 0x2a2c30, belt: 0x141312, shoe: 0x2f2a26, sole: 0x141313, lips: 0x7f5244 },
+    build: { shoulders: 0.055, torso: 1.4, arms: 1.6, legs: 1.32, neck: 1.7, head: 1.06, hair: 'bald', beard: true },
+  },
+  boss: {
+    palette: { skin: 0xbf8f72, hair: 0xb9b4aa, jacket: 0x17181c, jacketDark: 0x0e0f12, shirt: 0xb8202e, trousers: 0x17181c, belt: 0xb08a3c, shoe: 0x101012, sole: 0x3a3a3e, lips: 0x8d5a4a },
+    build: { shoulders: 0.034, torso: 1.16, arms: 1.3, legs: 1.12, neck: 1.3, head: 1.03, hair: 'short', beard: true },
+  },
 };
 
 const v = new THREE.Vector3();
@@ -198,7 +224,7 @@ function buildHead(b: BodyBuilder, p: Palette, build: Build) {
       { bone, y: 0.082, rx: 0.006, rf: 0.008, x: s * 0.067, z: -0.006 },
     ], 6, p.skin, { variation: 0.03 });
     // Loose strand framing the face.
-    if (!beanie) b.loft([
+    if (build.hair === 'ponytail') b.loft([
       { bone, y: 0.196, rx: 0.014, rf: 0.02, x: s * 0.05, z: 0.054 },
       { bone, y: 0.16, rx: 0.009, rf: 0.02, x: s * 0.067, z: 0.047 },
       { bone, y: 0.11, rx: 0.006, rf: 0.013, x: s * 0.072, z: 0.036 },
@@ -216,6 +242,8 @@ function buildHead(b: BodyBuilder, p: Palette, build: Build) {
       { bone, y: 0.186, rx: 0.086, rf: 0.092, rb: 0.112, z: -0.002 },
       { bone, y: 0.15, rx: 0.085, rf: 0.09, rb: 0.111, z: -0.004 },
     ], 11, build.hat ?? p.jacketDark, { variation: 0.05, turn: 0 });
+  }
+  if (build.beard ?? beanie) {
     // Beard, wrapping the jaw.
     b.loft([
       { bone, y: 0.078, rx: 0.069, rf: 0.046, rb: 0.04, z: 0.012 },
@@ -223,6 +251,26 @@ function buildHead(b: BodyBuilder, p: Palette, build: Build) {
       { bone, y: 0.012, rx: 0.05, rf: 0.074, rb: 0.03, z: 0.016 },
       { bone, y: -0.014, rx: 0.03, rf: 0.045, rb: 0.02, z: 0.03 },
     ], 9, p.hair, { variation: 0.04, turn: 0 });
+  }
+  if (beanie || build.hair === 'bald') return;
+  if (build.hair !== 'ponytail') {
+    // Cropped close, higher on top.
+    b.loft([
+      { bone, y: 0.258, rx: 0.03, rf: 0.036, rb: 0.036, z: -0.01 },
+      { bone, y: 0.242, rx: 0.06, rf: 0.066, rb: 0.076, z: -0.006 },
+      { bone, y: 0.208, rx: 0.074, rf: 0.078, rb: 0.097, z: -0.003 },
+      { bone, y: 0.18, rx: 0.076, rf: 0.07, rb: 0.103, z: -0.002 },
+      { bone, y: 0.158, rx: 0.075, rf: 0.012, rb: 0.103, z: -0.002 },
+    ], 10, p.hair, { variation: 0.035 });
+    b.loft([
+      { bone, y: 0.17, rx: 0.075, rf: 0.004, rb: 0.088, z: -0.018 },
+      { bone, y: 0.11, rx: 0.071, rf: 0.002, rb: 0.078, z: -0.024 },
+      { bone, y: 0.062, rx: 0.055, rf: 0.002, rb: 0.052, z: -0.028 },
+    ], 9, p.hair, { variation: 0.03 });
+    if (build.hair === 'headband') b.loft([
+      { bone, y: 0.188, rx: 0.08, rf: 0.086, rb: 0.109, z: -0.003 },
+      { bone, y: 0.158, rx: 0.08, rf: 0.087, rb: 0.111, z: -0.003 },
+    ], 11, build.hat ?? p.jacketDark, { variation: 0.04, turn: 0 });
     return;
   }
   // Hair: a cap swept back, and the back of the head.

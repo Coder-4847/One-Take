@@ -18,13 +18,105 @@ try {
 const args = process.argv.slice(2);
 const backends = ['webgl', 'webgpu'].filter((b) => !args.some((a) => a.startsWith('web')) || args.includes(b));
 mkdirSync('.shots', { recursive: true });
-const port = 4170 + (backends.length > 1 ? 0 : backends[0].length);
+const port = 4170 + (backends.length > 1 ? 0 : backends[0].length) + (args.includes('bar') ? 10 : 0);
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const failures = [];
 const expect = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
   if (!ok) failures.push(what);
 };
+
+/** The take in the noodle bar: five men, doors, breaking furniture, the end card and a retry. */
+async function checkBar(page, backend, shot, expect) {
+  await shot('bar-title');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    const g = window.oneTake;
+    g.view.renderer.setAnimationLoop(null);
+    const draw = window.drawNow ?? g.view.render.bind(g.view);
+    window.step = (seconds) => {
+      g.view.render = () => {};
+      for (let i = 0; i < Math.round(seconds * 60); i++) g.frame(1 / 60);
+      g.view.render = draw;
+      draw();
+    };
+    window.stand = (mx, mz, tx, tz) => {
+      const { mara, thug } = g.fight, a = Math.atan2(tx - mx, tz - mz);
+      g.fight.alert = true;
+      g.fight.brain.shaken(99);
+      // He holds still for the camera.
+      g.fight.brain.consider = () => {};
+      if (thug.state !== 'free') thug.free();
+      if (mara.state !== 'free') mara.free();
+      for (let i = 0; i < 2; i++) {
+        mara.body.place(mx, 0, mz, a);
+        thug.body.place(tx, 0, tz, a + Math.PI);
+      }
+      g.rig.yaw = a;
+      window.step(0.4);
+    };
+  });
+  const step = async (s) => {
+    await page.evaluate((v) => window.step(v), s);
+    await page.waitForTimeout(150);
+  };
+  await step(1.5);
+  await shot('bar-start');
+  const start = await page.evaluate(() => ({ men: window.oneTake.take.cast.length, health: window.oneTake.fight.thug.maxHealth }));
+  expect(start.men === 5, `${backend}: five opponents are waiting`);
+  await page.evaluate(() => {
+    const g = window.oneTake;
+    window.stand(3.7, 1, 4.8, 1);
+    g.fight.throwDown(g.fight.thug, { reaction: 'down', push: 6.5, lift: 2.6, height: 'high' }, Math.PI / 2);
+    window.step(0.42);
+  });
+  await page.waitForTimeout(150);
+  await shot('bar-table');
+  expect(await page.evaluate(() => window.oneTake.breakables.list.some((f) => f.kind === 'table' && f.broken)), `${backend}: a thrown man breaks a table`);
+  for (let i = 1; i < 5; i++) {
+    await page.evaluate(() => {
+      const g = window.oneTake;
+      window.step(2.6);
+      window.stand(-0.6, 1.4, 0.4, 1.2);
+      g.fight.thug.health = 1;
+      g.fight.mara.attack('cross', g.fight.mara.toward(g.fight.thug).angle);
+    });
+    for (let k = 0; k < 30 && !(await page.evaluate((n) => window.oneTake.take.index === n, i)); k++) await page.evaluate(() => window.step(0.1));
+    if (i === 1) {
+      await step(0.4);
+      await shot('bar-entrance');
+      const seen = await page.evaluate(() => { window.step(0.5); const { fight, rig } = window.oneTake; const a = Math.atan2(fight.thug.x - rig.position.x, fight.thug.z - rig.position.z) - rig.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); });
+      expect(seen < 0.8, `${backend}: the camera has found the man who came in (${((seen * 180) / Math.PI).toFixed(0)}° off centre)`);
+    }
+  }
+  const last = await page.evaluate(() => ({ index: window.oneTake.take.index, bodies: window.oneTake.fight.remains.length, shown: [...window.oneTake.view.scene.children].filter((c) => c.visible && c.children.some((m) => m.isSkinnedMesh)).length }));
+  expect(last.index === 4 && last.bodies === 4, `${backend}: the fifth man is in, four are on the floor (${JSON.stringify(last)})`);
+  for (let k = 0; k < 4 && !(await page.evaluate(() => window.oneTake.take.won)); k++) await page.evaluate(() => {
+    const g = window.oneTake;
+    window.stand(-0.6, 1.4, 0.4, 1.2);
+    g.fight.thug.health = 1;
+    g.fight.mara.attack('cross', g.fight.mara.toward(g.fight.thug).angle);
+    window.step(1);
+  });
+  await page.evaluate(() => window.step(4));
+  await page.waitForTimeout(1100);
+  await shot('bar-end');
+  const card = await page.evaluate(() => ({ grade: document.querySelector('.grade').textContent, text: document.querySelector('.cut').innerText, saved: localStorage.getItem('one-take/best') }));
+  expect(/^[SABCD]$/.test(card.grade) && !!card.saved, `${backend}: the end card shows a grade and keeps the best (${card.text.replace(/\s+/g, ' ')})`);
+  await page.mouse.down();
+  await step(0.05);
+  await page.mouse.up();
+  await step(0.3);
+  expect(await page.evaluate(() => window.oneTake.take.index === 0 && document.querySelector('.cut').hidden && !window.oneTake.breakables.list.some((f) => f.broken) && window.oneTake.fight.remains.length === 0), `${backend}: a click starts a new take on a clean set`);
+  for (const q of ['low', 'medium', 'high']) {
+    await page.evaluate((v) => window.oneTake.view.setQuality(v), q);
+    await step(0.05);
+    await shot(`bar-${q}`);
+  }
+  const info = await page.evaluate(() => { let calls = 0; window.oneTake.view.scene.traverse((o) => (calls += o.isMesh || o.isSprite ? 1 : 0)); return calls; });
+  console.log(`     ${backend}: ${info} objects in the room`);
+}
 
 for (const backend of backends) {
   const browser = await playwright.chromium.launch({
@@ -100,7 +192,10 @@ for (const backend of backends) {
       };
     });
   }
-  await page.goto(`http://localhost:${port}/${backend === 'webgl' ? '?renderer=webgl' : ''}`);
+  const address = (stage) => `http://localhost:${port}/?${[backend === 'webgl' && 'renderer=webgl', stage && `stage=${stage}`].filter(Boolean).join('&')}`;
+  // `bar` checks only the noodle bar, `stage` only the training stage.
+  const barOnly = args.includes('bar');
+  await page.goto(address(barOnly ? '' : 'sound'));
   await page.waitForFunction(() => window.oneTake || document.querySelector('.failure'), null, { timeout: 120000 });
   expect(await page.evaluate(() => !!window.oneTake), `${backend}: game starts`);
   if (!(await page.evaluate(() => !!window.oneTake))) {
@@ -133,6 +228,13 @@ for (const backend of backends) {
     // A blank frame compresses to almost nothing.
     expect(png.length > 150_000, `${backend}: picture "${n}" is not blank`);
   };
+  if (barOnly) {
+    await checkBar(page, backend, shot, expect);
+    expect(problems.length === 0, `${backend}: no errors or warnings`);
+    if (problems.length) console.log([...new Set(problems)].slice(0, 8).join('\n').slice(0, 3000));
+    await browser.close();
+    continue;
+  }
   await shot('title');
 
   // Real loop, real keyboard.
@@ -381,6 +483,11 @@ for (const backend of backends) {
   await step(0.3);
   expect((await held('mara')) === 'pistol' && (await held('thug')) === null, `${backend}: E takes the gun out of his hand`);
   await meet(1.2);
+  await page.evaluate(() => {
+    // He moves in and out on his own, so put him within reach just before the grab.
+    const { mara, thug } = window.oneTake.fight;
+    for (let i = 0; i < 2; i++) thug.body.place(mara.x, 0, mara.z - 1.15, 0);
+  });
   await tap('KeyE');
   await step(0.35);
   await shot('takedown');

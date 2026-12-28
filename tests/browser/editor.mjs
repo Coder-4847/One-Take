@@ -30,7 +30,7 @@ await Promise.all([['desktop', { viewport: { width: 1280, height: 720 } }], ['ph
   page.on('pageerror', (e) => problems.push(String(e)));
   await page.addInitScript(() => localStorage.setItem('one-take/settings', '{"quality":"low"}'));
   const start = async () => {
-    await page.goto('http://localhost:4195/?renderer=webgl');
+    await page.goto('http://localhost:4195/?renderer=webgl&stage=sound');
     await page.waitForFunction(() => window.oneTake && !document.querySelector('#loading'));
     await page.getByRole('button', { name: 'Pose editor' }).click();
     await page.getByRole('navigation', { name: 'Moves' }).waitFor();

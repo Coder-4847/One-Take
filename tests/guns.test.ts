@@ -313,6 +313,39 @@ describe('the gunman', () => {
     expect(a.names('shot')).toHaveLength(1);
     expect(a.thug.held).toBeNull();
   });
+  it('shoots from afar, fights up close, makes room and shoots again, never in the same order', () => {
+    const orders: string[] = [];
+    let shots = 0, blows = 0, room = 0, pointBlank = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const a = arena({ seed, gap: 5, rounds: ['smg'] });
+      a.thug.held!.ammo = 99;
+      a.mara.health = a.mara.maxHealth;
+      const order: string[] = [];
+      a.fight.onEvent = (e) => {
+        if (e.type !== 'warn') return;
+        const near = a.mara.toward(a.thug).distance < 2.4, gun = e.move.effect === 'shoot';
+        order.push(gun ? (near ? 'point-blank' : 'shot') : e.move.clip);
+        if (gun) near ? pointBlank++ : shots++;
+        else blows++;
+      };
+      let near = false;
+      // She walks after him the whole time and never dies.
+      a.run(24, () => {
+        a.mara.health = 100;
+        a.mara.posture = 0;
+        const to = a.mara.toward(a.thug);
+        if (to.distance < 1.9) near = true;
+        if (near && to.distance > 3.2) { near = false; room++; }
+        return to.distance > 1.5 ? { x: Math.sin(to.angle), z: Math.cos(to.angle) } : {};
+      });
+      orders.push(order.slice(0, 8).join());
+    }
+    console.log(`gunman: ${shots} shots, ${pointBlank} point-blank, ${blows} blows, made room ${room} times`);
+    expect(shots).toBeGreaterThan(8);
+    expect(blows).toBeGreaterThan(12);
+    expect(room).toBeGreaterThan(8);
+    expect(new Set(orders).size).toBe(6);
+  });
   it('steps out of the line when she only shoots', () => {
     let evades = 0, shots = 0;
     for (let seed = 1; seed <= 5; seed++) {

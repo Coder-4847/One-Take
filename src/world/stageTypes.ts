@@ -2,7 +2,7 @@ export type Vec3 = [number, number, number];
 
 /** Boxes and wedges sit on `at`: x and z are the centre, y is the bottom. Rotation is in degrees. */
 export type Piece =
-  | { kind: 'box'; at: Vec3; size: Vec3; color: number; turn?: number; ghost?: boolean; glow?: boolean; noShadow?: boolean }
+  | { kind: 'box'; at: Vec3; size: Vec3; color: number; turn?: number; ghost?: boolean; glow?: boolean; noShadow?: boolean; hidden?: boolean }
   /** Rises toward -z before turning. */
   | { kind: 'wedge'; at: Vec3; size: Vec3; color: number; turn?: number }
   /** Climbs toward -z before turning, starting at `at`. */
@@ -26,6 +26,24 @@ export interface Tape {
   width?: number;
 }
 
+/** Gives way in a fight. `at` is the centre of its foot. */
+export interface Breakable { kind: 'table' | 'bottle' | 'bowl' | 'jar'; at: Vec3; size?: Vec3; color: number }
+
+/** Light, air and colour of a place. */
+export interface Mood {
+  background: number;
+  fog: { color: number; near: number; far: number };
+  hemi: { sky: number; ground: number; intensity: number };
+  key: { color: number; intensity: number; from: Vec3; area: number; depth: number };
+  rim: { color: number; intensity: number; from: Vec3 };
+  lamps: { at: Vec3; color: number; intensity: number; distance: number }[];
+  exposure: number;
+  /** Multiplies dark and light parts of the picture. */
+  shadows: Vec3;
+  lights: Vec3;
+  bloom: number;
+}
+
 export interface StageData {
   name: string;
   spawn: { at: Vec3; facing: number };
@@ -34,7 +52,13 @@ export interface StageData {
   bounds: { halfX: number; halfZ: number; height: number };
   pieces: Piece[];
   /** Cardboard boxes the player can knock around. */
-  props: { at: Vec3; size: Vec3; turn: number }[];
+  props: { at: Vec3; size: Vec3; turn: number; look?: 'carton' | 'stool' | 'crate' }[];
+  breakables?: Breakable[];
+  /** Ways in for the opponents of a take. A stage without doors has one opponent who keeps getting up. */
+  doors?: { at: Vec3; facing: number }[];
+  /** How the room around the pieces is built. */
+  shell?: 'warehouse' | 'bar';
+  mood?: Mood;
   /** Weapons lying around. `at` is the surface they lie on. */
   items: { kind: 'pistol' | 'smg' | 'shotgun' | 'bottle'; at: Vec3; turn: number }[];
   labels: Label[];

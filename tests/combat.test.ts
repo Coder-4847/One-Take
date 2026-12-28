@@ -281,10 +281,41 @@ describe('the thug', () => {
     expect(rate([{ heavy: true }])).toBeGreaterThan(0.2);
   });
 
+  it('slips and parries a fresh attack now and then, and never repeats a string straight away', () => {
+    let attacks = 0, slipped = 0, turned = 0;
+    const moves = new Set<string>();
+    for (let seed = 1; seed <= 10; seed++) {
+      const a = arena(seed, 1.7);
+      a.fight.alert = true;
+      let last = '';
+      a.fight.onEvent = (e) => {
+        if (e.type === 'swing' && e.who === a.mara) attacks++;
+        if (e.type === 'parry' && e.who === a.thug) turned++;
+        if (e.type === 'warn') moves.add(e.move.clip);
+      };
+      const heavies = ['jab', 'roundhouse', 'elbow', 'legkick', 'bodyhook', 'pushkick'] as const;
+      for (let k = 0; k < 14; k++) {
+        a.run(1.1, () => {
+          a.mara.health = 100;
+          a.thug.health = COMBAT.thugHealth;
+          if (a.thug.state === 'dodge' && last !== 'dodge') slipped++;
+          last = a.thug.state;
+          return {};
+        });
+        if (a.mara.state === 'free') a.mara.attack(heavies[k % 6], a.mara.toward(a.thug).angle);
+      }
+    }
+    console.log(`fresh attacks ${attacks}, slipped or stepped back ${slipped}, parried ${turned}, his strikes ${moves.size} kinds`);
+    expect(turned / attacks).toBeGreaterThan(0.06);
+    expect(slipped / attacks).toBeGreaterThan(0.12);
+    expect((turned + slipped) / attacks).toBeLessThan(1);
+    expect(moves.size).toBeGreaterThanOrEqual(11);
+  });
+
   it('answers a string he has read, and she can still parry the answer', () => {
     const a = arena();
     (a.fight.brain as unknown as { random: () => number }).random = () => 0.5;
-    a.run(6, () => (a.names('parry').length ? {} : { light: a.mara.state === 'free' }));
+    a.run(9, () => (a.names('parry').length ? {} : { light: a.mara.state === 'free' }));
     const first = a.events.findIndex((e) => e.type === 'parry');
     expect(first).toBeGreaterThan(-1);
     expect(a.events.slice(first).some((e) => e.type === 'hit' && e.who === a.mara)).toBe(true);

@@ -30,6 +30,9 @@ export interface MenuActions {
   start: () => void;
   restart: () => void;
   editor: () => void;
+  /** Changes between the take and the training stage. */
+  stage: () => void;
+  training: boolean;
   settingsChanged: () => void;
 }
 
@@ -38,8 +41,9 @@ export class Menu {
   readonly root = el('div', 'menu');
   private readonly heading = el('h1', '', 'One Take');
   private readonly startButton = el('button', 'primary', 'Start') as HTMLButtonElement;
-  private readonly restartButton = el('button', '', 'Back to start mark') as HTMLButtonElement;
+  private readonly restartButton = el('button', '', 'New take') as HTMLButtonElement;
   private readonly editorButton = el('button', '', 'Pose editor') as HTMLButtonElement;
+  private readonly stageButton = el('button') as HTMLButtonElement;
   private readonly settingsPanel = el('div', 'settings');
   private readonly settingsButton = el('button', '', 'Settings') as HTMLButtonElement;
   private refreshers: (() => void)[] = [];
@@ -53,11 +57,13 @@ export class Menu {
     this.startButton.addEventListener('click', () => actions.start());
     this.restartButton.addEventListener('click', () => actions.restart());
     this.editorButton.addEventListener('click', () => actions.editor());
+    this.stageButton.textContent = actions.training ? 'Go to the noodle bar' : 'Training stage';
+    this.stageButton.addEventListener('click', () => actions.stage());
     this.settingsPanel.id = 'settings';
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.editorButton, this.settingsButton, this.settingsPanel);
+    column.append(this.heading, this.startButton, this.restartButton, this.stageButton, this.editorButton, this.settingsButton, this.settingsPanel);
     this.root.append(column);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {
@@ -77,6 +83,7 @@ export class Menu {
     if (mode === 'hidden') return;
     this.heading.textContent = mode === 'title' ? 'One Take' : 'Paused';
     this.startButton.textContent = mode === 'title' ? 'Start' : 'Resume';
+    if (this.actions.training) this.restartButton.textContent = 'Back to start mark';
     this.restartButton.hidden = mode === 'title';
     this.toggleSettings(false);
     this.startButton.focus({ preventScroll: true });

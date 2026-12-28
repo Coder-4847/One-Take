@@ -198,13 +198,16 @@ export function buildStageMesh(stage: StageData): THREE.Group {
     root.add(mesh);
   };
 
-  const solids = stage.pieces.flatMap(expandPiece);
+  const solids = stage.pieces.flatMap(expandPiece).filter((s) => !s.hidden);
   const geo = (list: Solid[]) => list.map((s) => paint(solidGeometry(s), s.color, 0.05, s.center[1] - s.size[1] / 2 < 0.1, s.shape === 'wedge' ? 3 : 6));
   add(geo(solids.filter((s) => !s.glow)), matte, true);
-  const { wall, roof, glow } = shell(stage);
+  const { wall, roof, glow } = stage.shell === 'bar' ? { wall: [], roof: [], glow: [] } : shell(stage);
   add([...wall, ...roof], matte, false);
+  matte.roughness = stage.shell === 'bar' ? 0.5 : 0.86;
   add([...geo(solids.filter((s) => s.glow)), ...glow], bright, false);
 
+  // The bar brings its own floor and walls.
+  if (stage.shell === 'bar') return root;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(stage.bounds.halfX * 2, stage.bounds.halfZ * 2),
     new THREE.MeshStandardMaterial({ map: floorTexture(stage), roughness: 0.72 }),
@@ -230,12 +233,28 @@ export function buildStageMesh(stage: StageData): THREE.Group {
 /** Cardboard cartons with a tape seam, one mesh each because they move. */
 export function buildPropMeshes(stage: StageData): THREE.Object3D[] {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
-  return stage.props.map(({ size: [w, h, l] }) => {
+  const lacquer = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, flatShading: true });
+  return stage.props.map(({ size: [w, h, l], look }) => {
     const plain = (g: THREE.BufferGeometry, color: number) => {
       const n = g.toNonIndexed();
       n.deleteAttribute('uv');
       return paint(n, color, 0.05, false, 6);
     };
+    if (look === 'stool') {
+      const top = h / 2, leg = 0x39424a;
+      const parts = [
+        plain(new THREE.CylinderGeometry(w * 0.52, w * 0.5, 0.07, 12).translate(0, top - 0.035, 0), 0xb33324),
+        plain(new THREE.CylinderGeometry(w * 0.4, w * 0.4, 0.02, 10, 1, true).translate(0, -h * 0.2, 0), leg),
+      ];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.78;
+        const g = new THREE.CylinderGeometry(0.014, 0.014, h - 0.06, 5).rotateX(0.13).translate(0, -0.03, w * 0.38).rotateY(a);
+        parts.push(plain(g, leg));
+      }
+      const mesh = new THREE.Mesh(mergeGeometries(parts), lacquer);
+      mesh.castShadow = mesh.receiveShadow = true;
+      return mesh;
+    }
     const mesh = new THREE.Mesh(
       mergeGeometries([
         plain(new THREE.BoxGeometry(w, h, l), 0xb08a5b),
