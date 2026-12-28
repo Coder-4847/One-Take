@@ -37,12 +37,30 @@ button:focus-visible { color: var(--ink); background: var(--accent); outline: no
 .row input[type='checkbox'] { width: 20px; height: 20px; }
 .row :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-.hints, .notice { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; opacity: 0; transition: opacity 0.6s; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
+.hints, .notice { position: absolute; left: 50%; transform: translateX(-50%); bottom: 92px; opacity: 0; transition: opacity 0.6s; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 .hints { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; width: max-content; max-width: 92vw; font-size: 19px; }
-.notice { bottom: 84px; font-size: 21px; }
+.notice { bottom: 170px; font-size: 21px; }
 .hints.on, .notice.on { opacity: 1; }
 .hints span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; color: var(--ink); background: var(--paper); border-radius: 3px; text-shadow: none; }
+
+.fight { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
+.fight.on { opacity: 1; }
+.bars { position: absolute; width: min(300px, 40vw); }
+.bars.mara { left: clamp(18px, 4vw, 64px); bottom: clamp(18px, 5vh, 52px); }
+.bars.thug { left: 50%; top: clamp(16px, 4vh, 40px); width: min(380px, 60vw); transform: translateX(-50%); }
+.fight .bar { position: relative; height: 7px; background: rgb(12 15 18 / 0.6); overflow: hidden; }
+.fight .bar i { position: absolute; inset: 0; transform-origin: left; background: var(--paper); }
+.fight .bar i.lost { background: #c4452b; }
+.fight .bar.balance { height: 4px; margin-top: 4px; }
+.fight .bars.thug .bar i { transform-origin: center; }
+.fight .bar.balance i { background: var(--accent); }
+.fight .bar.balance.broken i { animation: flash 0.3s steps(2) infinite; }
+@keyframes flash { 50% { background: var(--paper); } }
+.cut { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgb(8 10 12 / 0.62); opacity: 0; transition: opacity 0.5s; font-size: 24px; text-align: center; }
+.cut.on { opacity: 1; }
+.cut strong { font-size: clamp(72px, 18vh, 170px); font-weight: 600; line-height: 0.9; }
+.cut p { margin: 0; color: var(--paper); }
 
 .readout { position: absolute; left: 16px; top: 16px; margin: 0; padding: 8px 12px; font: 13px/1.5 ui-monospace, monospace; background: rgb(12 15 18 / 0.75); }
 .failure { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; padding: 24px; background: var(--ink); font-size: 24px; text-align: center; pointer-events: auto; z-index: 2; }
@@ -51,4 +69,4 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 #loading.done { opacity: 0; }
 .lil-gui { pointer-events: auto; }
 
-@media (prefers-reduced-motion: reduce) { #ui *, #ui::before, #ui::after { transition-duration: 0.01s !important; } }
+@media (prefers-reduced-motion: reduce) { #ui *, #ui::before, #ui::after { transition-duration: 0.01s !important; animation: none !important; } }

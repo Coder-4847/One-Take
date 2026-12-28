@@ -1,0 +1,158 @@
+import { Vector3 } from 'three/webgpu';
+import type { ActionView } from '../anim/actions';
+import type { Animator } from '../anim/animator';
+import type { ClipLibrary } from '../anim/library';
+import type { MoveIntent, PlayerController } from '../player/playerController';
+import { COMBAT, MOVES, type Move, type MoveName } from './moves';
+import type { Ragdoll } from './ragdoll';
+
+/**
+ * free: can do anything. attack, dodge, guard: her own choice. parry: just turned a hit away.
+ * hit, stunned, recoil: cannot act. down: limp. rise: getting up, cannot be hit. dead: limp for good.
+ */
+export type FighterState = 'free' | 'attack' | 'dodge' | 'guard' | 'parry' | 'hit' | 'stunned' | 'recoil' | 'down' | 'rise' | 'dead';
+
+let nextId = 1;
+
+/** One body in the fight: its health, what it is doing, and how that moves it. */
+export class Fighter {
+  health: number;
+  posture = 0;
+  state: FighterState = 'free';
+  /** Seconds in the current state. */
+  time = 0;
+  moveName: MoveName | null = null;
+  action: ActionView | null = null;
+  /** The strike of the current move has already been judged. */
+  struck = false;
+  /** Seconds of parry left. */
+  parryLeft = 0;
+  /** Seconds the counter bonus lasts. */
+  counter = 0;
+  /** Speed from being hit or dodging, dying off quickly. */
+  readonly slide = { x: 0, z: 0 };
+  /** World direction locked in for the current action. */
+  aim = 0;
+  lunged = 0;
+  ragdoll: Ragdoll | null = null;
+  readonly intent: MoveIntent = { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false };
+  readonly tilt = { x: 0, z: 0 };
+  postureWait = 0;
+  /** Hits taken without a chance to act, so nobody can be juggled forever. */
+  streak = 0;
+
+  constructor(
+    readonly name: 'mara' | 'thug',
+    readonly body: PlayerController,
+    readonly animator: Animator,
+    readonly clips: ClipLibrary,
+    readonly maxHealth: number,
+  ) {
+    this.health = maxHealth;
+  }
+
+  get move(): Move | null {
+    return this.moveName ? MOVES[this.moveName] : null;
+  }
+  get x() {
+    return this.body.current.x;
+  }
+  get y() {
+    return this.body.current.y;
+  }
+  get z() {
+    return this.body.current.z;
+  }
+  get limp() {
+    return this.state === 'down' || this.state === 'dead';
+  }
+  /** Can be aimed at and hit. */
+  get standing() {
+    return !this.limp && this.state !== 'rise';
+  }
+  get acting() {
+    return this.state !== 'free';
+  }
+
+  enter(state: FighterState, clip: string | null, o: { mirror?: boolean; fade?: number } = {}) {
+    this.state = state;
+    this.time = 0;
+    this.struck = false;
+    this.lunged = 0;
+    if (state !== 'attack') this.moveName = null;
+    this.tilt.x = this.tilt.z = 0;
+    this.action = clip ? { id: nextId++, clip, mirror: !!o.mirror, time: 0, fade: o.fade ?? 0.07 } : null;
+  }
+
+  free() {
+    this.enter('free', null);
+  }
+
+  attack(name: MoveName, aim: number) {
+    this.enter('attack', MOVES[name].clip, { fade: name.startsWith('thug') ? 0.14 : 0.07 });
+    this.moveName = name;
+    this.aim = aim;
+  }
+
+  /** A named moment of the current clip, or its end. */
+  moment(name: 'hit' | 'chain' | 'free') {
+    if (!this.action) return 0;
+    const clip = this.clips.get(this.action.clip);
+    return clip.events?.[name] ?? clip.duration;
+  }
+  get duration() {
+    return this.action ? this.clips.get(this.action.clip).duration : 0;
+  }
+
+  /** Direction and distance to someone else. */
+  toward(other: { x: number; z: number }) {
+    const dx = other.x - this.x, dz = other.z - this.z;
+    return { angle: Math.atan2(dx, dz), distance: Math.hypot(dx, dz) };
+  }
+
+  advance(dt: number) {
+    this.time += dt;
+    if (this.action) this.action.time = this.time;
+    this.parryLeft = Math.max(0, this.parryLeft - dt);
+    this.counter = Math.max(0, this.counter - dt);
+    const keep = Math.pow(2, -dt / 0.075);
+    this.slide.x *= keep;
+    this.slide.z *= keep;
+    if (this.postureWait > 0) this.postureWait -= dt;
+    else if (this.state !== 'stunned') this.posture = Math.max(0, this.posture - COMBAT.postureRegen * dt);
+    if (this.state === 'free') this.streak = Math.max(0, this.streak - dt * 2);
+  }
+
+  reset() {
+    this.health = this.maxHealth;
+    this.posture = this.parryLeft = this.counter = this.postureWait = this.streak = 0;
+    this.slide.x = this.slide.z = 0;
+    this.ragdoll = null;
+    this.free();
+    this.body.respawn();
+  }
+
+  /** Puts the body where the ragdoll came to rest and starts getting up from there. */
+  rise() {
+    const r = this.ragdoll;
+    if (!r) return this.free();
+    const up = r.faceUp;
+    const P = r.points;
+    const head = P.neck.p, hips = P.hips.p;
+    const facing = up ? Math.atan2(hips.x - head.x, hips.z - head.z) : Math.atan2(head.x - hips.x, head.z - hips.z);
+    // The clips lie with the hips a little behind the centre.
+    const x = hips.x + Math.sin(facing) * 0.1, z = hips.z + Math.cos(facing) * 0.1;
+    this.body.place(x, this.body.current.y, z, facing);
+    this.body.previous = this.body.current;
+    const { root } = this.animator.rig;
+    root.position.set(x, this.body.current.y, z);
+    root.rotation.set(0, facing, 0);
+    r.apply(1);
+    const rest = new Vector3().copy(this.animator.rig.joints.hips.bone.position);
+    this.animator.snap({ x, y: this.y, z, facing, speed: 0, verticalSpeed: 0, turnSpeed: 0, grounded: true, state: 'idle', lookYaw: facing, lookPitch: 0 });
+    this.animator.carry(rest, 0.38);
+    this.ragdoll = null;
+    this.slide.x = this.slide.z = 0;
+    this.enter('rise', up ? 'riseBack' : 'riseFront', { fade: 0 });
+  }
+}

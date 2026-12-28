@@ -18,6 +18,8 @@ export const GROUPS = {
   /** The camera passes through loose props, so a tumbling box never yanks the view. */
   cameraQuery: groups(0xffff, STATIC),
   groundQuery: groups(PLAYER, STATIC | PROP),
+  /** Limp bodies only meet the set itself, so loose boxes never launch them. */
+  ragdollQuery: groups(PLAYER, STATIC),
 };
 
 let ready: Promise<void> | null = null;

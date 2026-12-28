@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
-import { clamp, DEG, lerp, saturate } from '../core/math';
+import { clamp, DEG, lerp, lerpAngle, saturate } from '../core/math';
 import { LENGTH, updateJoint, type BoneName, type Rig } from './skeleton';
 import { ANGLES, type Pose } from './pose';
 
@@ -70,7 +70,7 @@ function solveLeg(rig: Rig, side: 'L' | 'R', foot: number[], ground: Quaternion)
   // The knee points between where the hips and the toes point, a little outward.
   az.copy(Z).applyQuaternion(rig.joints.hips.q);
   const hipYaw = Math.atan2(az.x, az.z);
-  const kneeYaw = lerp(hipYaw, yaw * DEG, 0.6) + s * 0.07;
+  const kneeYaw = lerpAngle(hipYaw, yaw * DEG, 0.6) + s * 0.07;
   pole.set(Math.sin(kneeYaw), 0.15, Math.cos(kneeYaw));
   bend(hip.p, end, LENGTH.thigh, LENGTH.shin, pole);
   c.copy(pole);

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BONE_NAMES, createRig, updateJoint, type BoneName, type Rig } from '../anim/skeleton';
+import { lerp } from '../core/math';
 import { paint } from '../render/stageMesh';
 
 /**
@@ -34,16 +35,56 @@ export interface Palette {
   lips: number;
 }
 
-export const MARA: Palette = {
+/** What makes one body read differently from another in silhouette. All bodies share the skeleton. */
+export interface Build {
+  /** Extra shoulder width in metres per side. */
+  shoulders: number;
+  /** Thickness, where 1 is Mara. */
+  torso: number;
+  arms: number;
+  legs: number;
+  neck: number;
+  head: number;
+  hair: 'ponytail' | 'beanie';
+  /** Colour of the beanie. */
+  hat?: number;
+}
+export interface Look { palette: Palette; build: Build }
+
+const MARA_PALETTE: Palette = {
   skin: 0xc18a68, hair: 0x201b1d, jacket: 0xb8492a, jacketDark: 0x8c351f, shirt: 0x272b31,
   trousers: 0x39424e, belt: 0x23211f, shoe: 0xe8e1d3, sole: 0x2c2e32, lips: 0x9a5b4a,
+};
+
+export const MARA: Look = { palette: MARA_PALETTE, build: { shoulders: 0, torso: 1, arms: 1, legs: 1, neck: 1, head: 1, hair: 'ponytail' } };
+
+export const THUG: Look = {
+  palette: {
+    skin: 0xa8755a, hair: 0x2a211d, jacket: 0xa9ab9c, jacketDark: 0x767a6f, shirt: 0x33383a,
+    trousers: 0x2b2d30, belt: 0x1c1b1a, shoe: 0x5b4634, sole: 0x1d1c1b, lips: 0x7f5244,
+  },
+  build: { shoulders: 0.034, torso: 1.2, arms: 1.34, legs: 1.17, neck: 1.42, head: 1.05, hair: 'beanie', hat: 0x2f6f73 },
 };
 
 const v = new THREE.Vector3();
 
 class BodyBuilder {
   private readonly parts: THREE.BufferGeometry[] = [];
-  constructor(private readonly rig: Rig) {}
+  constructor(
+    private readonly rig: Rig,
+    private readonly build: Build,
+  ) {}
+
+  private thickness(bone: BoneName) {
+    const b = this.build;
+    if (/^(arm|elbow|clavi)/.test(bone)) return b.arms;
+    if (/^(hand|fingers|tips)/.test(bone)) return lerp(1, b.arms, 0.55);
+    if (/^(thigh|shin)/.test(bone)) return b.legs;
+    if (/^(foot|toe)/.test(bone)) return lerp(1, b.legs, 0.6);
+    if (bone === 'neck') return b.neck;
+    if (bone === 'head' || bone.startsWith('tail')) return b.head;
+    return bone === 'hips' ? lerp(1, b.torso, 0.75) : b.torso;
+  }
 
   /** Skins a stack of rings, listed from top to bottom (or toe to heel). */
   loft(rings: Ring[], sides: number, color: number, o: { axis?: Axis; variation?: number; turn?: number } = {}) {
@@ -53,8 +94,9 @@ class BodyBuilder {
       const a = i === null ? 0 : ((i + turn) / sides) * Math.PI * 2;
       const s = i === null ? 0 : Math.sin(a), c = i === null ? 0 : Math.cos(a);
       const depth = c * (c > 0 ? r.rf : (r.rb ?? r.rf));
-      if (axis === 'y') v.set((r.x ?? 0) + s * r.rx, r.y, (r.z ?? 0) + depth);
-      else v.set((r.x ?? 0) + s * r.rx, (r.z ?? 0) + depth, r.y);
+      const k = this.thickness(r.bone);
+      if (axis === 'y') v.set(((r.x ?? 0) + s * r.rx) * k, r.y, ((r.z ?? 0) + depth) * k);
+      else v.set(((r.x ?? 0) + s * r.rx) * k, (r.z ?? 0) + depth, r.y);
       const j = this.rig.joints[r.bone];
       v.applyQuaternion(j.q).add(j.p);
       pos.push(v.x, v.y, v.z);
@@ -97,12 +139,13 @@ class BodyBuilder {
     this.parts.push(paint(g, color, variation, false));
   }
 
-  build() {
+  merge() {
     return mergeGeometries(this.parts);
   }
 }
 
-function buildHead(b: BodyBuilder, p: Palette) {
+function buildHead(b: BodyBuilder, p: Palette, build: Build) {
+  const beanie = build.hair === 'beanie';
   const bone = 'head' as const;
   b.loft([
     { bone, y: 0.226, rx: 0.036, rf: 0.032, rb: 0.052, z: -0.008 },
@@ -154,12 +197,32 @@ function buildHead(b: BodyBuilder, p: Palette) {
       { bone, y: 0.082, rx: 0.006, rf: 0.008, x: s * 0.067, z: -0.006 },
     ], 6, p.skin, { variation: 0.03 });
     // Loose strand framing the face.
-    b.loft([
+    if (!beanie) b.loft([
       { bone, y: 0.196, rx: 0.014, rf: 0.02, x: s * 0.05, z: 0.054 },
       { bone, y: 0.16, rx: 0.009, rf: 0.02, x: s * 0.067, z: 0.047 },
       { bone, y: 0.11, rx: 0.006, rf: 0.013, x: s * 0.072, z: 0.036 },
       { bone, y: 0.052, rx: 0.003, rf: 0.005, x: s * 0.064, z: 0.034 },
     ], 5, p.hair, { variation: 0.03 });
+  }
+  if (beanie) {
+    b.loft([
+      { bone, y: 0.262, rx: 0.02, rf: 0.02, rb: 0.026, z: -0.014 },
+      { bone, y: 0.248, rx: 0.055, rf: 0.054, rb: 0.068, z: -0.01 },
+      { bone, y: 0.212, rx: 0.079, rf: 0.08, rb: 0.1, z: -0.004 },
+      { bone, y: 0.168, rx: 0.081, rf: 0.086, rb: 0.106, z: -0.002 },
+    ], 11, build.hat ?? p.jacketDark, { variation: 0.04, turn: 0 });
+    b.loft([
+      { bone, y: 0.186, rx: 0.086, rf: 0.092, rb: 0.112, z: -0.002 },
+      { bone, y: 0.15, rx: 0.085, rf: 0.09, rb: 0.111, z: -0.004 },
+    ], 11, build.hat ?? p.jacketDark, { variation: 0.05, turn: 0 });
+    // Beard, wrapping the jaw.
+    b.loft([
+      { bone, y: 0.078, rx: 0.069, rf: 0.046, rb: 0.04, z: 0.012 },
+      { bone, y: 0.044, rx: 0.062, rf: 0.076, rb: 0.03, z: 0.014 },
+      { bone, y: 0.012, rx: 0.05, rf: 0.074, rb: 0.03, z: 0.016 },
+      { bone, y: -0.014, rx: 0.03, rf: 0.045, rb: 0.02, z: 0.03 },
+    ], 9, p.hair, { variation: 0.04, turn: 0 });
+    return;
   }
   // Hair: a cap swept back, and the back of the head.
   b.loft([
@@ -364,21 +427,21 @@ function buildArms(b: BodyBuilder, p: Palette) {
 }
 
 /** Builds a fighter's rig and its single skinned mesh. */
-export function createFighter(palette: Palette): { rig: Rig; mesh: THREE.SkinnedMesh } {
-  const rig = createRig();
+export function createFighter({ palette, build }: Look): { rig: Rig; mesh: THREE.SkinnedMesh } {
+  const rig = createRig(build.shoulders);
   // Shape the body with the arms part-way up. It then bends equally well down and forward.
   for (const [name, z] of [['armL', 0.7], ['armR', -0.7]] as const) rig.joints[name].bone.rotation.z = z;
   for (const name of BONE_NAMES) updateJoint(rig.joints[name]);
   rig.root.updateMatrixWorld(true);
 
-  const b = new BodyBuilder(rig);
+  const b = new BodyBuilder(rig, build);
   buildTorso(b, palette);
   buildLegs(b, palette);
   buildArms(b, palette);
-  buildHead(b, palette);
+  buildHead(b, palette, build);
 
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, flatShading: true });
-  const mesh = new THREE.SkinnedMesh(b.build(), material);
+  const mesh = new THREE.SkinnedMesh(b.merge(), material);
   mesh.castShadow = mesh.receiveShadow = true;
   // The mesh follows the bones, so its own bounds say nothing about where it is.
   mesh.frustumCulled = false;

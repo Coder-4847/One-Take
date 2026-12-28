@@ -42,6 +42,11 @@ await Promise.all([['desktop', { viewport: { width: 1280, height: 720 } }], ['ph
   });
 
   await start();
+  const rows = await page.evaluate(() => {
+    const bar = document.querySelector('.editor footer .bar');
+    return [bar.clientHeight, bar.firstElementChild.offsetHeight];
+  });
+  expect(rows[0] >= rows[1], `${size}: the play buttons are not cut off (${rows.join(' of ')} px)`);
   await button('Jab').click();
   expect((await doc()).playing, `${size}: choosing a move plays it`);
   await button('Pause').click();

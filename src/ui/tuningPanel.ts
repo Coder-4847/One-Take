@@ -1,5 +1,6 @@
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { MOVEMENT } from '../player/movementConfig';
+import { COMBAT } from '../combat/moves';
 import { CAMERA } from '../camera/cameraConfig';
 
 export interface Stats {
@@ -53,8 +54,9 @@ export class TuningPanel {
       return folder;
     };
     fill('Movement', MOVEMENT);
+    fill('Fight', COMBAT);
     fill('Camera', CAMERA).close();
-    gui.add({ copy: () => navigator.clipboard?.writeText(JSON.stringify({ movement: MOVEMENT, camera: CAMERA }, null, 2)) }, 'copy').name('Copy all values');
+    gui.add({ copy: () => navigator.clipboard?.writeText(JSON.stringify({ movement: MOVEMENT, fight: COMBAT, camera: CAMERA }, null, 2)) }, 'copy').name('Copy all values');
     gui.add({ reset: () => gui.reset() }, 'reset').name('Reset');
     return gui;
   }

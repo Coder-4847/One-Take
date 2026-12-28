@@ -21,10 +21,29 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Sprint | Hold Shift | Hold or tap B, or L3 |
 | Jump | Space (hold for higher) | A |
 | Walk | C to switch | Tilt the stick less |
-| Punch | Left click (again for the second punch) | X |
+| Light attack | Left click | X |
+| Heavy attack | Right click | Y |
+| Parry | Q, just before the hit | LB |
+| Block | Hold Q | Hold LB |
+| Dodge | Tap Shift in a fight, with a direction | B |
 | Recentre camera | R | R3 |
 | Pause | Esc | Start |
 | Tuning panel | ` | |
+
+## Fighting
+
+| Press | Move |
+|---|---|
+| Light, light, light, light | Jab, cross, hook, spin kick |
+| Light, heavy | Jab, sweep |
+| Light, light, heavy | Jab, cross, uppercut |
+| Light, light, light, heavy | Jab, cross, hook, roundhouse |
+| Heavy, heavy | Roundhouse, spin kick |
+
+- **Gold star:** a punch. Parry it, and your next hit does more.
+- **Red ring:** a kick that breaks through a block. Dodge it, or stop it with a heavy attack.
+- Repeat one string and he learns to block it, knock it aside and hit back.
+- The thin gold bar is balance. When it fills, that fighter is stunned.
 
 ## Pose editor
 
@@ -43,11 +62,11 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 
 | Command | What it does |
 |---|---|
-| `npm test` | Movement, camera, animation and editor tests against the real physics |
+| `npm test` | Movement, camera, animation, fight and editor tests against the real physics |
 | `npm run build` | Type check and production build |
 | `npm run check:browser` | Plays the build in a browser on both graphics backends (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
-| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `fight`, `look` (needs Playwright) |
+| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls` (needs Playwright) |
 
 ## Where things are
 
@@ -59,6 +78,10 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/world/soundstage.ts` | The test stage, as plain data |
 | `src/anim/clips` | Every move, as plain data |
 | `src/anim/` | Skeleton, blending, foot and hand placement |
-| `src/player/characterMesh.ts` | Mara's body, face and clothes |
+| `src/combat/moves.ts` | Every attack, combo and fight rule, as plain data |
+| `src/combat/` | Fight rules, the thug's decisions, falling bodies |
+| `src/render/fightEffects.ts` | Sparks, warnings and dust |
+| `src/audio/fightSounds.ts` | Temporary fight sounds, made in code |
+| `src/player/characterMesh.ts` | Bodies, faces and clothes of Mara and the thug |
 | `src/editor/` | Pose editor |
 | `src/game.ts` | Connects the systems and runs each frame |

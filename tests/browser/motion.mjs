@@ -1,6 +1,6 @@
 /**
  * Draws motion strips to .shots/motion-<set>.png, for judging animation by eye.
- * Sets: `move` (default), `fight`, `look`. They can run at the same time.
+ * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`. They can run at the same time.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,11 +15,11 @@ try {
   playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
 }
 const set = process.argv[2] ?? 'move';
-const port = 4190 + ['move', 'fight', 'look'].indexOf(set);
+const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls'].indexOf(set);
 mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: { width: 220, height: 280 } });
+const page = await browser.newPage({ viewport: ['move', 'look'].includes(set) ? { width: 220, height: 280 } : { width: 300, height: 260 } });
 await page.goto(`http://localhost:${port}/?renderer=webgl`);
 await page.waitForFunction(() => window.oneTake);
 const { image, slide } = await page.evaluate(async (want) => {
@@ -28,11 +28,38 @@ const { image, slide } = await page.evaluate(async (want) => {
   const draw = g.view.render.bind(g.view);
   g.view.render = () => {};
   document.querySelector('.menu button').click();
-  const W = 220, H = 280, N = 9;
+  const wide = !['move', 'look'].includes(want);
+  const W = wide ? 300 : 220, H = wide ? 260 : 280, N = wide ? 7 : 9;
   const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code }));
   const run = (s) => { for (let i = 0; i < Math.round(s * 240); i++) g.frame(1 / 240); };
   const side = Math.PI / 2, front = 0.35;
-  const punch = () => g.animator.punch();
+  const { fight } = g, { mara, thug } = fight;
+  const fighting = !['move', 'look'].includes(want);
+  fight.active = fighting;
+  // Both stand on open floor, close enough to touch, and the thug waits for orders.
+  const meet = (distance = 1.6) => {
+    fight.alert = true;
+    fight.brain.shaken(999);
+    mara.body.place(0, 0, 6, Math.PI);
+    thug.body.place(0, 0, 6 - distance, 0);
+    mara.body.place(0, 0, 6, Math.PI);
+    thug.body.place(0, 0, 6 - distance, 0);
+    run(0.8);
+  };
+  const press = (...names) => { for (const n of names) { fight.tick(1 / 120, { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false, [n]: true, guard: n === 'parry' }); } };
+  /** Plays a string of buttons, each pressed during the move before it, and stops just before the last. */
+  const combo = (...names) => {
+    meet();
+    fight.brain.familiarity = () => 0;
+    fight.brain.random = () => 0.99;
+    names.forEach((n, i) => {
+      const before = mara.action?.id;
+      press(n);
+      for (let k = 0; k < 90 && mara.action?.id === before; k++) run(1 / 120);
+      if (i < names.length - 1) run(Math.max(0, mara.moment('chain') - mara.time - 0.03));
+    });
+  };
+  const sent = (move) => () => { meet(1.8); thug.attack(move, thug.toward(mara).angle); };
   // name, camera angle from the front, seconds before the first picture, seconds between pictures, start
   const sets = {
     move: [
@@ -43,13 +70,38 @@ const { image, slide } = await page.evaluate(async (want) => {
       ['sprint', side, 0.8, 0.053, () => { key('keydown', 'KeyW'); key('keydown', 'ShiftLeft'); }],
       ['start and stop', side, 0.02, 0.09, () => { key('keydown', 'KeyW'); }],
     ],
-    fight: [
-      ['jab', side, 0.03, 0.045, punch],
-      ['jab, front', front, 0.03, 0.045, punch],
-      ['cross', side, 0.3, 0.05, () => { punch(); run(0.05); punch(); }],
-      ['cross, front', front, 0.3, 0.05, () => { punch(); run(0.05); punch(); }],
-      ['guard and back to idle', front, 0.45, 0.28, punch],
-      ['punch while walking', side, 0.05, 0.06, () => { key('keydown', 'KeyW'); run(0.4); punch(); }],
+    light: [
+      ['jab', side, 0.02, 0.045, () => combo('light')],
+      ['cross', side, 0.02, 0.05, () => combo('light', 'light')],
+      ['hook', side, 0.02, 0.05, () => combo('light', 'light', 'light')],
+      ['hook, front', front + 2.6, 0.02, 0.05, () => combo('light', 'light', 'light')],
+      ['circling', front + 2.4, 0.3, 0.09, () => { meet(2); key('keydown', 'KeyD'); }],
+      ['backing off', side, 0.2, 0.08, () => { meet(1.4); key('keydown', 'KeyS'); }],
+    ],
+    heavy: [
+      ['roundhouse', side, 0.03, 0.065, () => combo('heavy')],
+      ['roundhouse, front', front + 2.6, 0.03, 0.065, () => combo('heavy')],
+      ['spin kick', side, 0.03, 0.075, () => combo('heavy', 'heavy')],
+      ['uppercut', side, 0.03, 0.055, () => combo('light', 'light', 'heavy')],
+      ['sweep', side, 0.03, 0.06, () => combo('light', 'heavy')],
+      ['sweep, behind', front + 2.6, 0.03, 0.06, () => combo('light', 'heavy')],
+    ],
+    thug: [
+      ['straight', side, 0.05, 0.09, sent('thugStraight')],
+      ['swing', side, 0.05, 0.1, sent('thugSwing')],
+      ['kick', side, 0.05, 0.11, sent('thugKick')],
+      ['parried', side, 0.01, 0.07, () => { sent('thugStraight')(); run(0.4); key('keydown', 'KeyQ'); }],
+      ['blocked', side, 0.01, 0.07, () => { sent('thugSwing')(); run(0.2); key('keydown', 'KeyQ'); run(0.28); }],
+      ['dodged', front + 2.6, 0.01, 0.07, () => { sent('thugKick')(); run(0.62); fight.tick(1 / 120, { x: 1, z: 0, sprint: false, walk: false, jumpHeld: false, dodge: true }); }],
+      ['stunned', front, 0.05, 0.2, () => { meet(); fight.strain(thug, 100); }],
+    ],
+    falls: [
+      ['spin kick fall', side, 0.38, 0.1, () => combo('heavy', 'heavy')],
+      ['uppercut fall', side, 0.28, 0.1, () => combo('light', 'light', 'heavy')],
+      ['sweep fall', side, 0.32, 0.1, () => combo('light', 'heavy')],
+      ['getting up', side, 1.6, 0.14, () => combo('heavy', 'heavy')],
+      ['getting up from sweep', side, 1.6, 0.14, () => combo('light', 'heavy')],
+      ['Mara falls', side, 0.78, 0.16, sent('thugKick')],
     ],
     look: [
       ['idle, turning view', 'spin', 0.5, 0.05, () => {}],
@@ -76,7 +128,7 @@ const { image, slide } = await page.evaluate(async (want) => {
   run(1.5);
   let walking = false;
   for (const [row, [name, angle, warm, gap, start]] of rows.entries()) {
-    for (const c of ['KeyW', 'KeyS', 'ShiftLeft', 'Space']) key('keyup', c);
+    for (const c of ['KeyW', 'KeyS', 'KeyD', 'KeyQ', 'ShiftLeft', 'Space']) key('keyup', c);
     if (walking) { key('keydown', 'KeyC'); run(0.05); key('keyup', 'KeyC'); }
     walking = name.startsWith('walk');
     g.restart();
@@ -105,13 +157,14 @@ const { image, slide } = await page.evaluate(async (want) => {
       if (name === 'start and stop' && i === 4) key('keyup', 'KeyW');
       const c = g.view.camera, p = g.pose, y = g.animator.rig.root.position.y;
       const face = angle === 'face';
-      const a = (name.startsWith('turn') ? Math.PI : p.facing) + (angle === 'spin' ? (i / N) * Math.PI * 2 : face ? -1.4 + (i / (N - 1)) * 2.8 : angle);
-      const d = face ? 1.1 : 4;
+      const centre = fighting ? { x: (mara.x + thug.x) / 2, z: (mara.z + thug.z) / 2 } : p;
+      const a = (fighting || name.startsWith('turn') ? Math.PI : p.facing) + (angle === 'spin' ? (i / N) * Math.PI * 2 : face ? -1.4 + (i / (N - 1)) * 2.8 : angle);
+      const d = face ? 1.1 : fighting ? 4.6 : 4;
       c.fov = face ? 22 : 31;
       c.aspect = W / H;
       c.updateProjectionMatrix();
-      c.position.set(p.x + Math.sin(a) * d, y + (face ? 1.62 : 1.1), p.z + Math.cos(a) * d);
-      c.lookAt(p.x, y + (face ? 1.6 : 0.95), p.z);
+      c.position.set(centre.x + Math.sin(a) * d, y + (face ? 1.62 : 1.1), centre.z + Math.cos(a) * d);
+      c.lookAt(centre.x, y + (face ? 1.6 : 0.95), centre.z);
       // The renderer refreshes positions once per browser frame.
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       draw();

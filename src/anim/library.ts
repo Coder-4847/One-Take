@@ -1,7 +1,5 @@
 import { ClipSampler, parseClip, type Clip } from './clip';
 
-export type ClipName = 'idle' | 'guard' | 'walk' | 'run' | 'sprint' | 'plant' | 'rise' | 'fall' | 'jab' | 'cross';
-
 const files = import.meta.glob<{ default: unknown }>('./clips/*.json', { eager: true });
 const STORAGE = 'one-take/clips';
 
@@ -41,10 +39,17 @@ export class ClipLibrary {
     return clip;
   }
 
-  sampler(name: string): ClipSampler {
-    let s = this.samplers.get(name);
-    if (!s) this.samplers.set(name, (s = new ClipSampler(this.get(name))));
+  /** `mirror` swaps left and right, so one hit reaction covers both sides. */
+  sampler(name: string, mirror = false): ClipSampler {
+    const key = mirror ? `${name}|mirror` : name;
+    let s = this.samplers.get(key);
+    if (!s) this.samplers.set(key, (s = new ClipSampler(this.get(name), mirror)));
     return s;
+  }
+
+  private forget(name: string) {
+    this.samplers.delete(name);
+    this.samplers.delete(`${name}|mirror`);
   }
 
   isEdited(name: string) {
@@ -54,13 +59,13 @@ export class ClipLibrary {
   /** Saves an edited clip. Returns false if the browser refused to store it. */
   save(clip: Clip): boolean {
     this.edited.set(clip.name, parseClip(structuredClone(clip)));
-    this.samplers.delete(clip.name);
+    this.forget(clip.name);
     return this.persist();
   }
 
   reset(name: string) {
     this.edited.delete(name);
-    this.samplers.delete(name);
+    this.forget(name);
     this.persist();
   }
 

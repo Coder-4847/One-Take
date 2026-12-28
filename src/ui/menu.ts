@@ -2,7 +2,7 @@ import type { MenuCommand } from '../input/input';
 import type { Settings } from '../core/settings';
 
 type Row =
-  | { kind: 'range'; key: 'mouseSensitivity' | 'stickSensitivity' | 'fieldOfView' | 'cameraMotion'; label: string; min: number; max: number; step: number; show: (v: number) => string }
+  | { kind: 'range'; key: 'mouseSensitivity' | 'stickSensitivity' | 'fieldOfView' | 'cameraMotion' | 'volume'; label: string; min: number; max: number; step: number; show: (v: number) => string }
   | { kind: 'toggle'; key: 'invertY' | 'rumble'; label: string }
   | { kind: 'choice'; key: 'quality'; label: string; options: [Settings['quality'], string][] };
 
@@ -14,6 +14,7 @@ const ROWS: Row[] = [
   { kind: 'toggle', key: 'invertY', label: 'Invert vertical look' },
   { kind: 'range', key: 'fieldOfView', label: 'Field of view', min: 45, max: 75, step: 1, show: (v) => `${Math.round(v)}°` },
   { kind: 'range', key: 'cameraMotion', label: 'Camera motion', min: 0, max: 1, step: 0.1, show: percent },
+  { kind: 'range', key: 'volume', label: 'Sound', min: 0, max: 1, step: 0.1, show: percent },
   { kind: 'toggle', key: 'rumble', label: 'Controller rumble' },
   { kind: 'choice', key: 'quality', label: 'Graphics quality', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
 ];

@@ -1,10 +1,10 @@
 import type { Device } from '../input/input';
 
 const HINTS: Record<Device, [string, string][]> = {
-  keyboard: [['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['Click', 'Punch'], ['C', 'Walk'], ['R', 'Recentre'], ['Esc', 'Pause']],
-  gamepad: [['Left stick', 'Move'], ['Right stick', 'Look'], ['B', 'Sprint'], ['A', 'Jump'], ['X', 'Punch'], ['R3', 'Recentre'], ['Start', 'Pause']],
+  keyboard: [['W A S D', 'Move'], ['Left click', 'Light'], ['Right click', 'Heavy'], ['Q', 'Parry, hold to block'], ['Shift', 'Dodge, hold to sprint'], ['Space', 'Jump'], ['Esc', 'Pause']],
+  gamepad: [['Left stick', 'Move'], ['X', 'Light'], ['Y', 'Heavy'], ['LB', 'Parry, hold to block'], ['B', 'Dodge, sprint'], ['A', 'Jump'], ['Start', 'Pause']],
 };
-const VISIBLE_SECONDS = 9;
+const VISIBLE_SECONDS = 14;
 
 /** Control hints that fade once the player is moving, and a notice for the free mouse. */
 export class Hud {

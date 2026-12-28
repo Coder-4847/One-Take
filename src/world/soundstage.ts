@@ -80,6 +80,7 @@ const jumpBlocks: Piece[] = [12.9, 8.3, 2.7, -3.9].map((z, i) => ({
 export const SOUNDSTAGE: StageData = {
   name: 'Stage 01',
   spawn: { at: [0, 0, 9], facing: 180 },
+  opponent: { at: [0, 0, 0], facing: 0 },
   bounds: { halfX: 22, halfZ: 16, height: 9 },
   pieces: [
     // Upper route: stairs, deck, catwalk with a gap, deck, ramp.
@@ -148,6 +149,9 @@ export const SOUNDSTAGE: StageData = {
     // Start mark: the T an actor stands on.
     { from: [-0.5, 8.6], to: [0.5, 8.6], color: 0xf2c14e, width: 0.09 },
     { from: [0, 8.6], to: [0, 9.5], color: 0xf2c14e, width: 0.09 },
+    // The opponent's mark.
+    { from: [-0.4, -0.25], to: [0.4, 0.25], color: 0xf2c14e, width: 0.09 },
+    { from: [-0.4, 0.25], to: [0.4, -0.25], color: 0xf2c14e, width: 0.09 },
     // Sprint lane.
     { from: [-2.4, 7.4], to: [-2.4, -9.5], color: 0xd9d2c4 },
     { from: [2.2, 7.4], to: [2.2, -9.5], color: 0xd9d2c4 },

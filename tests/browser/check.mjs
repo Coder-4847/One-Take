@@ -174,7 +174,11 @@ for (const backend of backends) {
   const place = (...a) => page.evaluate((v) => window.place(...v), a);
   const state = () => page.evaluate(() => ({ ...window.oneTake.player.current, state: window.oneTake.player.state, speed: window.oneTake.player.speed, mode: window.oneTake.getMode() }));
 
-  await page.evaluate(() => window.oneTake.view.setQuality('medium'));
+  // Movement first, with nobody else on the stage.
+  await page.evaluate(() => {
+    window.oneTake.view.setQuality('medium');
+    window.oneTake.fight.active = false;
+  });
   await step(1.5);
   await place(0, 0, 9, Math.PI);
   await shot('idle');
@@ -224,10 +228,17 @@ for (const backend of backends) {
   await page.mouse.down();
   await step(0.05);
   await page.mouse.up();
-  await step(0.09);
-  const jab = await reach();
+  let jab = 0;
+  for (let i = 0; i < 5; i++) {
+    await step(0.017);
+    jab = Math.max(jab, (await reach())[0]);
+  }
   await shot('jab');
-  expect(jab[0] > 0.75, `${backend}: a click throws a jab (${jab[0].toFixed(2)} m)`);
+  for (let i = 0; i < 4; i++) {
+    await step(0.017);
+    jab = Math.max(jab, (await reach())[0]);
+  }
+  expect(jab > 0.75, `${backend}: a click throws a jab (${jab.toFixed(2)} m)`);
   await page.mouse.down();
   await step(0.05);
   await page.mouse.up();
@@ -238,6 +249,99 @@ for (const backend of backends) {
   }
   expect(cross > 0.75, `${backend}: a second click follows with a cross (${cross.toFixed(2)} m)`);
   await step(1);
+
+  // One fight, seen through the real camera and played with real clicks and keys.
+  await page.evaluate(() => {
+    const g = window.oneTake;
+    window.meet = (gap) => {
+      g.fight.active = true;
+      g.restart();
+      for (let i = 0; i < 2; i++) {
+        g.fight.mara.body.place(0, 0, 6, Math.PI);
+        g.fight.thug.body.place(0, 0, 6 - gap, 0);
+      }
+      g.fight.alert = true;
+      g.fight.brain.shaken(999);
+      g.fight.brain.random = () => 0.99;
+      g.rig.yaw = Math.PI;
+      window.step(1.4);
+    };
+  });
+  const fightState = () => page.evaluate(() => {
+    const { mara, thug, knockouts } = window.oneTake.fight;
+    return { mara: mara.state, thug: thug.state, health: mara.health, foe: thug.health, max: thug.maxHealth, knockouts };
+  });
+  const untilStrike = (move, lead) => page.evaluate(([m, l]) => {
+    const { fight } = window.oneTake, { thug } = fight;
+    if (thug.state !== 'attack') fight.sendThug(m);
+    for (let i = 0; i < 200 && thug.moment('hit') - thug.time > l; i++) window.step(1 / 60);
+  }, [move, lead]);
+  const meet = (gap) => page.evaluate((g) => window.meet(g), gap);
+  const click = async (button) => {
+    await page.mouse.down({ button });
+    await step(0.034);
+    await page.mouse.up({ button });
+  };
+
+  await meet(2.6);
+  await shot('fight-stance');
+  await click('right');
+  await step(0.3);
+  await shot('fight-roundhouse');
+  await step(0.4);
+  let f = await fightState();
+  expect(f.foe < f.max, `${backend}: right click lands a kick (${f.max} to ${f.foe})`);
+
+  await meet(1.7);
+  await untilStrike('thugStraight', 0.28);
+  await shot('fight-warning');
+  await untilStrike('thugStraight', 0.09);
+  await page.keyboard.down('KeyQ');
+  await step(0.14);
+  await shot('fight-parry');
+  await step(0.15);
+  await page.keyboard.up('KeyQ');
+  f = await fightState();
+  expect(f.thug === 'recoil' && f.health === 100, `${backend}: Q parries a punch (he is in ${f.thug}, her health ${f.health})`);
+
+  await meet(1.7);
+  await untilStrike('thugKick', 0.3);
+  await shot('fight-danger');
+  await page.keyboard.down('KeyD');
+  await untilStrike('thugKick', 0.12);
+  await page.keyboard.press('ShiftLeft', { delay: 0 });
+  await step(0.1);
+  expect((await fightState()).mara === 'dodge', `${backend}: Shift starts a dodge in a fight`);
+  await shot('fight-dodge');
+  await step(0.4);
+  await page.keyboard.up('KeyD');
+  f = await fightState();
+  expect(f.health === 100, `${backend}: Shift dodges a kick (her health ${f.health})`);
+
+  await meet(1.7);
+  await page.evaluate(() => (window.oneTake.fight.thug.health = 1));
+  await click('left');
+  await step(0.5);
+  await shot('fight-knockout');
+  await step(1.5);
+  await shot('fight-floor');
+  expect((await fightState()).knockouts === 1, `${backend}: a knockout is counted`);
+  await step(6);
+  f = await fightState();
+  expect(f.foe === f.max, `${backend}: he gets up for another round`);
+
+  await meet(1.7);
+  await page.evaluate(() => (window.oneTake.fight.mara.health = 1));
+  await untilStrike('thugSwing', 0.02);
+  await step(5);
+  await page.waitForTimeout(700);
+  await shot('fight-cut');
+  expect(await page.evaluate(() => !document.querySelector('.cut').hidden), `${backend}: losing shows the Cut screen`);
+  await click('left');
+  await step(0.2);
+  f = await fightState();
+  expect(f.mara === 'free' && f.health === 100, `${backend}: a click starts again`);
+  await page.evaluate(() => (window.oneTake.fight.active = false));
 
   // Controller only: walk, sprint with a tap, pause, change a setting, resume.
   await place(0, 0, 9, Math.PI);

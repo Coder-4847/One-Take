@@ -49,6 +49,8 @@ export function mirrorPose(data: PoseData): PoseData {
   return out;
 }
 
+const blendTurn = (from: number, to: number, t: number) => from + ((((to - from + 180) % 360) + 360) % 360 - 180) * t;
+
 /** A pose ready for blending: angles as quaternions, everything else as plain numbers. */
 export class Pose {
   readonly q = {} as Record<AngleName, Quaternion>;
@@ -90,12 +92,17 @@ export class Pose {
       const t = clamp(amount(n), 0, 1);
       if (t <= 0) continue;
       const x = this.v[n], y = to.v[n];
+      const before = x[4];
       if (n.startsWith('reach')) {
         // A hand target only counts as much as its weight, so unused targets never drag the hand.
         const wx = x[3] * (1 - t), wy = y[3] * t, sum = wx + wy;
         if (sum > 1e-5) for (const i of [0, 1, 2, 4]) x[i] = (x[i] * wx + y[i] * wy) / sum;
         x[3] = sum;
-      } else for (let i = 0; i < x.length; i++) x[i] = lerp(x[i], y[i], t);
+      } else {
+        for (let i = 0; i < x.length; i++) x[i] = lerp(x[i], y[i], t);
+        // Feet turn the short way round, which matters after a full spin.
+        if (n.startsWith('foot')) x[4] = blendTurn(before, y[4], t);
+      }
     }
     return this;
   }

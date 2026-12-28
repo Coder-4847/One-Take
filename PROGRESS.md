@@ -2,13 +2,54 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 2 is ready to test. Phase 3 waits for approval.
+**Now:** Phase 3 is ready to test. Phase 4 waits for approval.
 
 | Phase | Status |
 |---|---|
 | 1. Engine, camera, input, movement | Done |
-| 2. Skeleton, animation system, pose editor | Ready to test |
-| 3 to 15 | Not started |
+| 2. Skeleton, animation system, pose editor | Done |
+| 3. Melee, parry, hit reactions | Ready to test |
+| 4 to 15 | Not started |
+
+## Phase 3: melee, parry, hit reactions
+
+Done when: one enemy is fun to fight.
+
+### Built
+- Seven attacks for Mara with branching combos, ending in a spin kick, uppercut or sweep.
+- Parry, block and dodge. A parry or a clean dodge makes the next hit stronger.
+- One thug with a broader body, beanie and beard. Three attacks, each with a clear wind-up and its own warning.
+- He learns. Repeat one string and he blocks it, knocks it aside and hits back.
+- Balance: worn down by blocks, hits and parries. When it breaks, that fighter is stunned.
+- Reactions to the head and body, staggers, and real falls. Both fighters get up from their back or front.
+- Hit-stop, camera jolts, slow motion on a knockout, sparks, dust, controller rumble.
+- A fight camera that keeps him just off her right shoulder.
+- Thin health and balance bars that fade away after a fight, and a "Cut" screen after a defeat.
+- 20 new moves in the pose editor, and fight numbers in the tuning panel.
+
+### Measured
+- Every attack of his shows for at least 0.45 seconds before it lands.
+- A simulated player who parries, dodges and answers wins in 19 to 30 seconds.
+- A simulated player who mashes light loses 87 of 100 health on average in one knockout. Mashing heavy costs 55.
+
+### Decisions
+- A knocked-out thug gets up for another round, so the fight can be practised without a restart. A knockout gives back 35 health.
+- Falling bodies use a small system of points and links made for this game, because it blends in and out of animation cleanly.
+- A small set of fight sounds, made in code, came forward from Phase 11. Hits cannot be judged in silence. They are placeholders.
+- Mashing can still win one round against this first thug. Later enemies should be stricter.
+
+### Still weak
+- Spin kick: the kicking knee is still slightly bent on contact.
+- Falling bodies do not collide with each other or with loose boxes.
+- Hits land by distance and angle, so a fist can stop a little short of the face or pass slightly into it.
+- The thug's face does not react to pain, and neither does hers.
+- Sounds are simple and synthetic.
+- He does not walk around obstacles. Pillars and boxes can hold him up.
+
+### Not verified
+- Whether it is fun. That needs a person. The numbers above only show it is fair.
+- How the sounds sound. They were made without being heard.
+- Everything listed as not verified in Phase 1.
 
 ## Phase 2: skeleton, animation system, pose editor
 
@@ -24,7 +65,6 @@ Done when: walk, run and punch look natural.
 - Pose editor with timeline, drag handles, sliders, undo, mirroring, and saving. It works on a phone.
 
 ### Decisions
-- Punches are here to judge the motion. They hit nothing until Phase 3, which also adds hit-stop.
 - Walk, run and sprint store the left step only. The right step is its mirror, so edits stay symmetrical.
 - Feet in those three moves come from step settings, not poses. That is what stops them sliding.
 - Editor changes are saved per browser. Clip files in the repository stay the originals.
@@ -35,7 +75,6 @@ Done when: walk, run and punch look natural.
 - Her face does not move: no blinking or expressions.
 - Jacket and trousers bend with the body but have no cloth motion.
 - The ends of the jaw, hair and shoulders still look blocky up close.
-- No sound, so punches and steps feel lighter than they should. Phase 11.
 
 ### Not verified
 - The editor on a real phone. It was tested in a simulated phone browser.
@@ -58,7 +97,6 @@ Done when: running feels good on PC and controller.
 ### Decisions
 - The physics body floats above the floor and a separate probe places the feet. The physics engine's own stair and slope handling lost speed and caught on steps.
 - Changing shadow quality creates a new light, because resizing a live shadow map breaks in Three.js r188.
-- Shift only sprints for now. Dodge on Shift and B comes with combat in Phase 3.
 
 ### Still weak
 - The ledge at the edge of a platform has no grab or climb. Phase 6.

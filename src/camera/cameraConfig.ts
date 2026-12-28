@@ -19,6 +19,18 @@ export const CAMERA = {
   pullInHalfLife: 0.018,
   pushOutHalfLife: 0.22,
 
+  /**
+   * In a fight the camera leans toward the opponent and keeps them just off her right shoulder,
+   * where she does not hide them. Sides are in degrees to the right of centre.
+   */
+  fightDistance: 3.35,
+  fightShoulder: 0.56,
+  fightSide: 24,
+  fightSideSlack: 9,
+  fightLean: 0.24,
+  fightDelay: 0.3,
+  fightTurnRate: 4.5,
+
   /** Degrees of extra field of view at full sprint. */
   sprintFov: 7,
 

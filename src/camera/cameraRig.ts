@@ -47,6 +47,13 @@ export class CameraRig {
   private idleLook = 0;
   private recentering = false;
   private fovKick = 0;
+  /** Opponent to keep in frame, or null. */
+  focus: P | null = null;
+  private fight = 0;
+  private readonly mid: P = { x: 0, y: 0, z: 0 };
+  private readonly kickX = new Spring(9, 0.34);
+  private readonly kickY = new Spring(10, 0.32);
+  private readonly kickZ = new Spring(6, 0.6);
 
   constructor(
     private readonly world: World,
@@ -67,7 +74,9 @@ export class CameraRig {
     this.pivot.x = t.x;
     this.pivot.y = t.y + this.config.height;
     this.pivot.z = t.z;
-    this.dip.value = this.dip.velocity = 0;
+    this.focus = null;
+    this.fight = this.mid.x = this.mid.z = 0;
+    for (const s of [this.dip, this.kickX, this.kickY, this.kickZ]) s.value = s.velocity = 0;
     this.zoom = this.armLength = this.config.distance;
   }
 
@@ -94,6 +103,13 @@ export class CameraRig {
     if (speed > 5) this.dip.velocity -= clamp((speed - 4) * 0.13, 0, 1.4);
   }
 
+  /** Jolts the view. x is to the right, y up and z toward the scene. */
+  kick(x: number, y: number, z = 0) {
+    this.kickX.velocity += x;
+    this.kickY.velocity += y;
+    this.kickZ.velocity += z;
+  }
+
   update(t: CameraTarget, baseFov: number, motion: number, dt: number) {
     const c = this.config;
     if (this.recentering) {
@@ -107,15 +123,27 @@ export class CameraRig {
       this.yaw = wrapAngle(this.yaw + Math.sin(off) * c.autoFollowRate * ease * remap(t.speed, 2, 5) * dt);
     }
 
+    this.fight = damp(this.fight, this.focus ? 1 : 0, 0.22, dt);
+    if (this.focus) {
+      this.mid.x = damp(this.mid.x, this.focus.x - t.x, 0.08, dt);
+      this.mid.z = damp(this.mid.z, this.focus.z - t.z, 0.08, dt);
+      // Left alone, the view swings round until the opponent is comfortably in frame.
+      if (this.idleLook > c.fightDelay && !this.recentering) {
+        const off = angleDelta(this.yaw, Math.atan2(this.focus.x - t.x, this.focus.z - t.z)) + c.fightSide * DEG;
+        const outside = Math.sign(off) * Math.max(0, Math.abs(off) - c.fightSideSlack * DEG);
+        this.yaw = wrapAngle(this.yaw + clamp(outside * c.fightTurnRate, -2.8, 2.8) * dt);
+      }
+    }
+    const lean = c.fightLean * this.fight;
     const { pivot } = this;
-    pivot.x = damp(pivot.x, t.x, c.followHalfLife, dt);
-    pivot.z = damp(pivot.z, t.z, c.followHalfLife, dt);
+    pivot.x = damp(pivot.x, t.x + this.mid.x * lean, c.followHalfLife, dt);
+    pivot.z = damp(pivot.z, t.z + this.mid.z * lean, c.followHalfLife, dt);
     // Follow slowly for small hops, tightly when far off, so long falls stay in frame.
     const gap = Math.abs(t.y + c.height - pivot.y);
     pivot.y = damp(pivot.y, t.y + c.height, lerp(c.heightHalfLife, 0.03, remap(gap, 0.6, 1.8)), dt);
 
     const rush = smooth(remap(t.speed, 5.8, 7.6));
-    this.zoom = damp(this.zoom, lerp(c.distance, c.sprintDistance, rush), c.zoomHalfLife, dt);
+    this.zoom = damp(this.zoom, lerp(lerp(c.distance, c.fightDistance, this.fight), c.sprintDistance, rush), c.zoomHalfLife, dt);
     this.fovKick = damp(this.fovKick, rush * c.sprintFov * motion, 0.13, dt);
     this.fov = baseFov + this.fovKick;
 
@@ -127,7 +155,7 @@ export class CameraRig {
 
     // First slide out to the shoulder, then back along the arm. Each leg stops at walls.
     const head = { x: pivot.x, y: pivot.y, z: pivot.z };
-    const side = this.sweep(head, right, c.shoulder);
+    const side = this.sweep(head, right, lerp(c.shoulder, c.fightShoulder, this.fight));
     const shoulder = { x: head.x + right.x * side, y: head.y, z: head.z + right.z * side };
     const back = { x: -forward.x, y: -forward.y, z: -forward.z };
     const free = this.sweep(shoulder, back, this.zoom);
@@ -141,6 +169,14 @@ export class CameraRig {
     this.lookAt.x = shoulder.x + forward.x * 4;
     this.lookAt.y = shoulder.y + forward.y * 4 + dip;
     this.lookAt.z = shoulder.z + forward.z * 4;
+    const kx = this.kickX.update(0, dt) * motion, ky = this.kickY.update(0, dt) * motion, kz = this.kickZ.update(0, dt) * motion;
+    this.lookAt.x += right.x * kx * 2.2;
+    this.lookAt.y += ky * 2.2;
+    this.lookAt.z += right.z * kx * 2.2;
+    this.position.x += right.x * kx * 0.4;
+    this.position.y += ky * 0.4;
+    this.position.z += right.z * kx * 0.4;
+    this.fov -= clamp(kz, 0, 1) * 9;
   }
 
   private sweep(from: P, dir: P, distance: number) {

@@ -9,6 +9,12 @@ export interface MoveIntent {
   sprint: boolean;
   walk: boolean;
   jumpHeld: boolean;
+  /** Face this way and step in any direction instead of turning to run. */
+  face?: number;
+  /** Half-life of turning toward `face`. */
+  faceHalfLife?: number;
+  /** An exact ground speed, for lunges, dodges and knockback. Overrides x and z. */
+  drive?: { x: number; z: number };
 }
 
 export type Locomotion = 'idle' | 'walk' | 'run' | 'sprint' | 'pivot' | 'jump' | 'fall';
@@ -102,6 +108,26 @@ export class PlayerController {
     this.body.setTranslation({ x: spawn.x, y: spawn.y + CENTER_Y, z: spawn.z }, true);
   }
 
+  /** Pushes the body sideways, stopped by walls. Used to keep fighters from standing inside each other. */
+  nudge(x: number, z: number) {
+    this.mover.computeColliderMovement(this.collider, { x, y: 0, z }, undefined, GROUPS.player);
+    const m = this.mover.computedMovement(), p = this.body.translation();
+    this.body.setTranslation({ x: p.x + m.x, y: p.y, z: p.z + m.z }, true);
+    this.current = { ...this.current, x: p.x + m.x, z: p.z + m.z };
+  }
+
+  /** Moves without any collision, for following a ragdoll. */
+  place(x: number, y: number, z: number, facing = this.facing) {
+    this.previous = this.current;
+    this.facing = facing;
+    this.current = { x, y, z, facing };
+    this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.grounded = true;
+    this.jumping = this.pivoting = false;
+    this.state = 'idle';
+    this.body.setTranslation({ x, y: y + CENTER_Y, z }, true);
+  }
+
   tick(dt: number, intent: MoveIntent) {
     this.previous = this.current;
     this.steer(dt, intent);
@@ -140,6 +166,24 @@ export class PlayerController {
       else if (intent.walk) target = c.walkSpeed * amount;
       else target = Math.max(c.runSpeed * amount, 0.7);
       if (this.landingLock > 0) target *= c.hardLandingFactor;
+    }
+
+    if (intent.drive || intent.face !== undefined) {
+      this.pivoting = false;
+      this.turnSpeed = 0;
+      if (intent.face !== undefined) this.facing = dampAngle(this.facing, intent.face, intent.faceHalfLife ?? 0.06, dt);
+      if (intent.drive) {
+        v.x = intent.drive.x;
+        v.z = intent.drive.z;
+      } else {
+        const tx = intent.x * c.strafeSpeed - v.x, tz = intent.z * c.strafeSpeed - v.z;
+        const gap = Math.hypot(tx, tz), step = Math.min(gap, (amount > 0.01 ? c.acceleration : c.deceleration) * dt);
+        if (gap > 1e-6) {
+          v.x += (tx / gap) * step;
+          v.z += (tz / gap) * step;
+        }
+      }
+      return;
     }
 
     const wish = Math.atan2(intent.x, intent.z);

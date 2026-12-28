@@ -3,6 +3,8 @@ export const MOVEMENT = {
   walkSpeed: 1.9,
   runSpeed: 5.4,
   sprintSpeed: 7.8,
+  /** Stepping around an opponent while facing them. */
+  strafeSpeed: 3.1,
 
   /** m/s² toward a higher speed. */
   acceleration: 34,

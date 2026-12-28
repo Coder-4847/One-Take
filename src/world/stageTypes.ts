@@ -29,6 +29,8 @@ export interface Tape {
 export interface StageData {
   name: string;
   spawn: { at: Vec3; facing: number };
+  /** Where the opponent waits. */
+  opponent: { at: Vec3; facing: number };
   bounds: { halfX: number; halfZ: number; height: number };
   pieces: Piece[];
   /** Cardboard boxes the player can knock around. */

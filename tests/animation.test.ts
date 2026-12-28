@@ -20,7 +20,10 @@ const ball = (a: Animator, side: 'L' | 'R') => {
 
 describe('clips', () => {
   it('ships every clip the game uses, all valid', () => {
-    expect(clips.names.sort()).toEqual(['cross', 'fall', 'guard', 'idle', 'jab', 'plant', 'rise', 'run', 'sprint', 'walk']);
+    expect(clips.names.sort()).toEqual([
+      'block', 'blockHit', 'brawl', 'cross', 'dodge', 'fall', 'guard', 'hitBody', 'hitHead', 'hook', 'idle', 'jab', 'parry', 'plant', 'recoil', 'rise', 'riseBack',
+      'riseFront', 'roundhouse', 'run', 'spinkick', 'sprint', 'stagger', 'stunned', 'sweep', 'thugKick', 'thugStraight', 'thugSwing', 'uppercut', 'walk',
+    ]);
   });
 
   it('loops without a jump and never makes a broken pose', () => {
@@ -33,10 +36,10 @@ describe('clips', () => {
       const n = 600;
       for (let i = 0; i <= n; i++) {
         s.sample((i / n) * span, pose);
-        if (i > 0) for (const a of ANGLES) expect(pose.q[a].angleTo(last.q[a]), `${name} ${a} at ${i / n}`).toBeLessThan(0.2);
+        for (const a of ANGLES) if (i > 0 && pose.q[a].angleTo(last.q[a]) > 0.2) throw new Error(`${name} jumps at ${a}, ${i / n}`);
         last.copy(pose);
         applyPose(rig, pose);
-        for (const j of Object.values(rig.joints)) expect(Number.isFinite(j.p.x + j.p.y + j.p.z + j.q.w), name).toBe(true);
+        for (const j of Object.values(rig.joints)) if (!Number.isFinite(j.p.x + j.p.y + j.p.z + j.q.w)) throw new Error(`${name} breaks at ${i / n}`);
       }
     }
   });
@@ -168,7 +171,9 @@ describe('animator', () => {
       i.grounded = !(t > 3 && t < 3.5);
       i.verticalSpeed = i.grounded ? 0 : 7 - (t - 3) * 28;
       i.z += i.speed / 120;
-      if (k % 37 === 0 && (t < 2 || t > 6)) a.punch();
+      if (k % 37 === 0 && (t < 2 || t > 6)) i.action = { id: k, clip: k % 2 ? 'jab' : 'cross', mirror: false, time: 0, fade: 0.07 };
+      if (i.action) i.action.time += 1 / 120;
+      if (i.action && i.action.time > 0.44) i.action = null;
       a.update(1 / 120, i);
       const now = names.map((n) => a.rig.joints[n].p.clone());
       now.forEach((p, n) => expect(p.distanceTo(last[n]) * 120, `${names[n]} at ${t.toFixed(2)} s`).toBeLessThan(22));
@@ -176,18 +181,19 @@ describe('animator', () => {
     }
   });
 
-  it('chains jab, cross, jab and reports each hit once', () => {
+  it('follows an action from start to end and returns to the stance', () => {
     const a = new Animator(createRig(), clips, flat);
-    const hits: string[] = [];
-    a.onHit = (n) => hits.push(n);
-    const i = input();
+    const i = input({ guard: true });
     a.snap(i);
-    a.punch();
-    for (let k = 0; k < 300; k++) {
-      if (k === 10 || k === 45) a.punch();
+    for (let k = 0; k < 120; k++) a.update(1 / 120, i);
+    const rest = a.rig.joints.handL.p.clone();
+    let far = 0;
+    for (let k = 0; k < 160; k++) {
+      i.action = k < 52 ? { id: 1, clip: 'jab', mirror: false, time: k / 120, fade: 0.07 } : null;
       a.update(1 / 120, i);
+      far = Math.max(far, a.rig.joints.handL.p.z);
     }
-    expect(hits).toEqual(['jab', 'cross', 'jab']);
-    expect(a.attack).toBeNull();
+    expect(far).toBeGreaterThan(0.75);
+    expect(a.rig.joints.handL.p.distanceTo(rest)).toBeLessThan(0.05);
   });
 });

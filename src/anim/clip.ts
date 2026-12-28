@@ -59,7 +59,10 @@ export class ClipSampler {
   private readonly values: Record<ChannelName, readonly number[]>[] = [];
   private readonly span: number;
 
-  constructor(readonly clip: Clip) {
+  constructor(
+    readonly clip: Clip,
+    mirror = false,
+  ) {
     const steps = clip.kind === 'steps';
     const keys = [...clip.keys].sort((a, b) => a.t - b.t);
     const all = steps ? [...keys, ...keys.map((k) => ({ ...k, t: k.t + 0.5, pose: mirrorPose(k.pose) }))] : keys;
@@ -68,7 +71,8 @@ export class ClipSampler {
       this.times.push(k.t);
       this.eases.push(k.ease ?? 'smooth');
       const row = {} as Record<ChannelName, readonly number[]>;
-      for (const c of CHANNELS) row[c] = k.pose[c] ?? channelDefault(c);
+      const pose = mirror ? mirrorPose(k.pose) : k.pose;
+      for (const c of CHANNELS) row[c] = pose[c] ?? channelDefault(c);
       this.values.push(row);
     }
   }

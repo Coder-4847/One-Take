@@ -64,6 +64,9 @@ export const GAIT_SLIDERS: Record<string, Slider> = {
 };
 
 export const CLIP_LABELS: Record<string, string> = {
-  idle: 'Idle', guard: 'Guard', walk: 'Walk', run: 'Run', sprint: 'Sprint', plant: 'Plant and turn', rise: 'Jump up', fall: 'Falling', jab: 'Jab', cross: 'Cross',
+  idle: 'Idle', walk: 'Walk', run: 'Run', sprint: 'Sprint', plant: 'Plant and turn', rise: 'Jump up', fall: 'Falling',
+  guard: 'Guard', jab: 'Jab', cross: 'Cross', hook: 'Hook', uppercut: 'Uppercut', roundhouse: 'Roundhouse', spinkick: 'Spin kick', sweep: 'Sweep',
+  parry: 'Parry', block: 'Block', blockHit: 'Block hit', dodge: 'Dodge', hitHead: 'Hit: head', hitBody: 'Hit: body', stagger: 'Stagger', recoil: 'Parried',
+  stunned: 'Stunned', riseBack: 'Get up: back', riseFront: 'Get up: front', brawl: 'Thug stance', thugStraight: 'Thug punch', thugSwing: 'Thug swing', thugKick: 'Thug kick',
 };
-export const CLIP_ORDER = ['idle', 'walk', 'run', 'sprint', 'plant', 'rise', 'fall', 'guard', 'jab', 'cross'];
+export const CLIP_ORDER = Object.keys(CLIP_LABELS);

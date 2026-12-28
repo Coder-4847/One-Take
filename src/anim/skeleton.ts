@@ -53,12 +53,14 @@ export interface Joint {
 
 export type Rig = { root: Group; joints: Record<BoneName, Joint> };
 
-export function createRig(): Rig {
+/** `shoulders` widens the frame in metres per side. Everything else is shared, so clips fit everyone. */
+export function createRig(shoulders = 0): Rig {
   const root = new Group();
   root.rotation.order = 'YXZ';
   const joints = {} as Record<BoneName, Joint>;
   for (const name of BONE_NAMES) {
-    const [parentName, x, y, z] = BONES[name];
+    const [parentName, baseX, y, z] = BONES[name];
+    const x = baseX + (name === 'armL' ? shoulders : name === 'armR' ? -shoulders : 0);
     const parent = parentName ? joints[parentName] : null;
     const bone = new Bone();
     bone.name = name;

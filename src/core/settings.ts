@@ -9,6 +9,7 @@ export interface Settings {
   fieldOfView: number;
   cameraMotion: number;
   rumble: boolean;
+  volume: number;
   quality: Quality;
 }
 
@@ -19,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fieldOfView: 55,
   cameraMotion: 1,
   rumble: true,
+  volume: 0.7,
   quality: 'high',
 };
 
@@ -37,6 +39,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     fieldOfView: num(r.fieldOfView, d.fieldOfView, 45, 75),
     cameraMotion: num(r.cameraMotion, d.cameraMotion, 0, 1),
     rumble: typeof r.rumble === 'boolean' ? r.rumble : d.rumble,
+    volume: num(r.volume, d.volume, 0, 1),
     quality: r.quality === 'low' || r.quality === 'medium' || r.quality === 'high' ? r.quality : d.quality,
   };
 }

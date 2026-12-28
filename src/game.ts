@@ -1,17 +1,24 @@
 import { FixedStep } from './core/fixedStep';
-import { clamp, damp, lerp, lerpAngle, smooth } from './core/math';
+import { angleDelta, clamp, damp, lerp, lerpAngle, smooth } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
 import { Input } from './input/input';
 import { createFloorProbe, createWorld, TICK } from './physics/physics';
 import { SOUNDSTAGE } from './world/soundstage';
 import { buildColliders, buildProps } from './world/stageGeometry';
 import { MOVEMENT } from './player/movementConfig';
-import { PlayerController, type MoveIntent } from './player/playerController';
-import { createFighter, MARA } from './player/characterMesh';
+import { PlayerController } from './player/playerController';
+import { createFighter, MARA, THUG } from './player/characterMesh';
+import { Fight, type Command, type FightEvent } from './combat/fight';
+import { Fighter } from './combat/fighter';
+import { COMBAT } from './combat/moves';
+import { FightEffects } from './render/fightEffects';
+import { FightSounds } from './audio/fightSounds';
+import { FightHud } from './ui/fightHud';
 import { Animator, type AnimatorInput } from './anim/animator';
 import { ClipLibrary } from './anim/library';
 import { CAMERA } from './camera/cameraConfig';
 import { blendShots, CameraRig, titleShot, type Shot } from './camera/cameraRig';
+import { Vector3 } from 'three/webgpu';
 import { Stage3D } from './render/renderer';
 import { buildPropMeshes, buildStageMesh } from './render/stageMesh';
 import type { PoseEditor } from './editor/poseEditor';
@@ -57,10 +64,23 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const clips = new ClipLibrary(safeStorage());
   const { rig: body } = createFighter(MARA);
   const animator = new Animator(body, clips, createFloorProbe(world, player.collider));
-  view.scene.add(buildStageMesh(stage), body.root, ...propMeshes);
+  const mara = new Fighter('mara', player, animator, clips, COMBAT.playerHealth);
+
+  const [tx, ty, tz] = stage.opponent.at;
+  const thugSpawn = { x: tx, y: ty, z: tz, facing: (stage.opponent.facing * Math.PI) / 180 };
+  const thugBody = new PlayerController(world, { ...MOVEMENT, runSpeed: 4.4, strafeSpeed: 1.9, acceleration: 20, turnRateRun: 420 }, thugSpawn);
+  const thugLook = createFighter(THUG);
+  const thug = new Fighter('thug', thugBody, new Animator(thugLook.rig, clips, createFloorProbe(world, thugBody.collider)), clips, COMBAT.thugHealth);
+  world.step();
+  const fight = new Fight(world, mara, thug);
+  const effects = new FightEffects();
+  const sounds = new FightSounds();
+  sounds.volume = settings.volume;
+  view.scene.add(buildStageMesh(stage), body.root, thugLook.rig.root, effects.group, ...propMeshes);
 
   const input = new Input(canvas);
   const hud = new Hud(ui);
+  const fightHud = new FightHud(ui);
   const tuning = new TuningPanel(ui);
   const clock = new FixedStep(TICK);
 
@@ -74,19 +94,98 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   let fps = 60;
   let frames: number[] = [];
 
-  const intent: MoveIntent = { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false };
+  /** Real seconds of frozen time after a hit, then of slow motion after a knockout. */
+  let freeze = 0;
+  let slow = 0;
+  let shaken: Fighter | null = null;
+  let quiet = 9;
+  const command: Command = { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false };
   const pose: AnimatorInput = { ...spawn, speed: 0, verticalSpeed: 0, turnSpeed: 0, grounded: true, state: 'idle', lookYaw: spawn.facing, lookPitch: 0 };
   const rig = new CameraRig(world, CAMERA, pose);
   animator.snap(pose);
+  const thugPose: AnimatorInput = { ...pose, ...thugSpawn, stance: 'brawl' };
+  thug.animator.snap(thugPose);
+
+  const buzz = (strong: number, weak: number, ms: number) => settings.rumble && input.rumble(strong, weak, ms);
+  const limb = (f: Fighter, name: 'handL' | 'handR' | 'footR') => () => f.animator.rig.joints[name].bone.getWorldPosition(new Vector3());
+  /** Everything you see, hear and feel when something happens in the fight. */
+  fight.onEvent = (e: FightEvent) => {
+    const side = 'angle' in e ? -Math.cos(rig.yaw) * Math.sin(e.angle) + Math.sin(rig.yaw) * Math.cos(e.angle) : 0;
+    quiet = 0;
+    switch (e.type) {
+      case 'warn': {
+        const at = limb(e.who, e.move.clip === 'thugSwing' ? 'handL' : e.move.clip === 'thugKick' ? 'footR' : 'handR');
+        effects.warn(at, !!e.move.unblockable, e.who.moment('hit'));
+        sounds.warn(!!e.move.unblockable);
+        break;
+      }
+      case 'swing':
+        sounds.swing(!!e.move.heavy);
+        break;
+      case 'hit': {
+        const power = clamp(e.move.damage / 18 + (e.counter ? 0.25 : 0), 0.2, 1);
+        freeze = e.move.stop * (e.counter ? 1.35 : 1) + (e.ko ? 0.06 : 0);
+        shaken = e.who;
+        effects.hit(e, e.angle, power);
+        sounds.hit(power);
+        const mine = e.who === mara ? 1.4 : 1;
+        rig.kick(side * power * 1.7 * mine, (e.move.lift > 4 ? 1.8 : -0.7) * power * mine, power * 1.2);
+        if (e.who === mara) buzz(0.9 * power, 0.5, 160);
+        else buzz(0.45 * power, 0.35, 80);
+        break;
+      }
+      case 'block':
+        freeze = 0.045;
+        shaken = e.who;
+        effects.block(e, e.angle);
+        sounds.block();
+        rig.kick(side * 0.5, -0.3);
+        buzz(0.3, 0.2, 70);
+        break;
+      case 'parry':
+        freeze = 0.11;
+        shaken = e.by;
+        effects.parry(e, e.angle);
+        sounds.parry();
+        rig.kick(side * 0.9, 0.5, 1.6);
+        buzz(0.2, 0.9, 110);
+        break;
+      case 'evade':
+        slow = Math.max(slow, 0.16);
+        break;
+      case 'break':
+        sounds.break();
+        effects.parry(e, 0);
+        rig.kick(0, 0.7, 1.4);
+        break;
+      case 'slam':
+        effects.dust(e, clamp(e.strength / 8, 0.2, 1));
+        sounds.slam(e.strength);
+        rig.kick(0, -clamp(e.strength * 0.13, 0.2, 1.1));
+        buzz(clamp(e.strength / 12, 0.2, 0.7), 0.2, 120);
+        break;
+      case 'ko':
+        slow = 0.75;
+        rig.kick(0, 0, 3);
+        break;
+    }
+  };
+  for (const f of [mara, thug]) f.animator.onStep = (_, speed) => sounds.step(f === mara ? speed : speed * 0.4);
 
   player.onLand = (speed) => {
     animator.land(speed);
     rig.land(speed);
-    if (settings.rumble && speed > 5) input.rumble(clamp((speed - 4) / 12, 0, 0.8), 0.25, 90);
+    sounds.step(speed);
+    if (speed > 5) buzz(clamp((speed - 4) / 12, 0, 0.8), 0.25, 90);
   };
 
   const restart = () => {
-    player.respawn();
+    fight.reset();
+    effects.clear();
+    freeze = slow = 0;
+    quiet = 9;
+    Object.assign(command, { x: 0, z: 0, light: false, heavy: false, dodge: false, parry: false, guard: false });
+    fightHud.reset();
     props.forEach((b, i) => {
       b.setTranslation(propHome[i].p, false);
       b.setRotation(propHome[i].r, false);
@@ -96,12 +195,18 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       propPrevious[i] = propHome[i];
     });
     Object.assign(pose, spawn, { speed: 0, verticalSpeed: 0, turnSpeed: 0, lookYaw: spawn.facing, lookPitch: 0 });
+    pose.action = null;
+    pose.guard = false;
     rig.reset(pose);
     animator.snap(pose);
+    Object.assign(thugPose, thugSpawn, { speed: 0, verticalSpeed: 0, turnSpeed: 0, action: null, guard: false, lookYaw: thugSpawn.facing });
+    thug.animator.snap(thugPose);
+    thug.animator.update(0, thugPose);
   };
 
   const play = () => {
     if (mode === 'playing') return;
+    sounds.start();
     if (mode === 'title') {
       introFrom = titleShot(pose, time);
       intro = 0;
@@ -133,6 +238,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     restart();
     body.root.visible = true;
     body.root.rotation.z = 0;
+    thugLook.rig.root.visible = false;
     try {
       const { PoseEditor } = await import('./editor/poseEditor');
       editor = new PoseEditor({
@@ -166,6 +272,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     settingsChanged: () => {
       saveSettings(settings);
       view.setQuality(settings.quality);
+      sounds.volume = settings.volume;
     },
   });
   input.onDeviceChange = (d) => hud.setDevice(d);
@@ -186,37 +293,71 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     else if (mode === 'playing') void input.lock();
   });
 
-  const readIntent = () => {
+  const readCommand = () => {
     if (input.wasPressed('walk')) walkToggle = !walkToggle;
     const { x, y } = input.move;
     const amount = Math.hypot(x, y);
+    const dodge = input.wasPressed('sprint') && fight.engaged;
     // On a controller a tap of sprint keeps going until the stick is released.
-    if (input.device === 'gamepad' && input.wasPressed('sprint') && amount > 0.5) sprintLatch = true;
+    if (input.device === 'gamepad' && input.wasPressed('sprint') && amount > 0.5 && !dodge) sprintLatch = true;
     if (amount < 0.4 || input.device !== 'gamepad') sprintLatch = false;
     const sin = Math.sin(rig.yaw), cos = Math.cos(rig.yaw);
-    intent.x = sin * y - cos * x;
-    intent.z = cos * y + sin * x;
-    intent.sprint = input.isHeld('sprint') || sprintLatch;
-    intent.walk = walkToggle && !intent.sprint;
+    command.x = sin * y - cos * x;
+    command.z = cos * y + sin * x;
+    command.sprint = input.isHeld('sprint') || sprintLatch;
+    command.walk = walkToggle && !command.sprint;
     // The A press that chose "Start" must not also make her jump.
     if (!input.isHeld('jump')) jumpArmed = true;
-    intent.jumpHeld = input.isHeld('jump') && jumpArmed;
-    if (input.wasPressed('jump') && jumpArmed) player.queueJump();
+    command.jumpHeld = input.isHeld('jump') && jumpArmed;
+    command.guard = input.isHeld('parry');
+    // A press waits here until a simulation tick has seen it, even during hit-stop.
+    if (dodge) command.dodge = true;
+    if (input.wasPressed('light')) command.light = true;
+    if (input.wasPressed('heavy')) command.heavy = true;
+    if (input.wasPressed('parry')) command.parry = true;
+    if (input.wasPressed('jump') && jumpArmed && mara.state === 'free') player.queueJump();
     if (input.wasPressed('recenter')) rig.recenter();
-    if (input.wasPressed('light') && player.grounded && player.state !== 'pivot') animator.punch();
-    // A preview of punches for judging the animation. Real combat rules come in Phase 3.
-    if (animator.attack) {
-      intent.x *= 0.3;
-      intent.z *= 0.3;
-      intent.sprint = false;
-    }
   };
 
   const tick = (dt: number) => {
     props.forEach((b, i) => (propPrevious[i] = { p: b.translation(), r: b.rotation() }));
-    player.tick(dt, intent);
+    fight.tick(dt, command);
+    command.light = command.heavy = command.dodge = command.parry = false;
     world.step();
     if (player.current.y < -5) restart();
+  };
+
+  /** Turns the simulated state of a fighter into what its animator needs. */
+  const fill = (f: Fighter, foe: Fighter, out: AnimatorInput, alpha: number, dt: number) => {
+    const a = f.body.previous, b = f.body.current;
+    out.x = lerp(a.x, b.x, alpha);
+    out.y = lerp(a.y, b.y, alpha);
+    out.z = lerp(a.z, b.z, alpha);
+    out.facing = lerpAngle(a.facing, b.facing, alpha);
+    out.speed = f.body.speed;
+    out.verticalSpeed = f.body.velocity.y;
+    out.turnSpeed = damp(out.turnSpeed, f.body.turnSpeed, 0.04, dt);
+    out.grounded = f.body.grounded;
+    out.state = f.body.state;
+    out.moveAngle = angleDelta(b.facing, Math.atan2(f.body.velocity.x, f.body.velocity.z));
+    out.action = f.action ? { ...f.action, time: f.action.time + (alpha - 1) * TICK } : null;
+    out.tilt = f.tilt;
+    out.guard = f.intent.face !== undefined || f.acting;
+    // In a fight both keep their eyes on each other.
+    const to = f.toward(foe);
+    out.lookYaw = f.intent.face !== undefined ? to.angle : f === mara ? rig.yaw : b.facing;
+    out.lookPitch = f.intent.face !== undefined ? -0.12 : f === mara ? rig.pitch : 0;
+  };
+
+  const draw = (f: Fighter, input: AnimatorInput, alpha: number, dt: number) => {
+    if (f.ragdoll) f.ragdoll.apply(alpha);
+    else f.animator.update(dt, input);
+    if (freeze > 0 && f === shaken) {
+      // The body that was hit trembles while time stands still.
+      const k = Math.min(freeze, 0.1) * 0.28;
+      f.animator.rig.root.position.x += Math.sin(time * 190) * k;
+      f.animator.rig.root.position.z += Math.cos(time * 170) * k;
+    }
   };
 
   const frame = (dt: number) => {
@@ -238,27 +379,27 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     }
 
     let alpha = 1;
+    let gameDt = dt;
     if (mode === 'playing') {
       rig.look({
         mouseX: input.mouseLook.x, mouseY: input.mouseLook.y, stickX: input.stickLook.x, stickY: input.stickLook.y,
         mouseSensitivity: settings.mouseSensitivity, stickSensitivity: settings.stickSensitivity,
         invertY: settings.invertY, usingStick: input.device === 'gamepad',
       }, dt);
-      readIntent();
+      if (mara.state === 'dead') {
+        if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) restart();
+      } else readCommand();
+      // Hit-stop, then slow motion that eases back to full speed.
+      freeze = Math.max(0, freeze - dt);
+      slow = Math.max(0, slow - dt);
+      clock.timeScale = freeze > 0 ? 0.02 : slow > 0 ? lerp(1, 0.22, smooth(slow / 0.3)) : 1;
       alpha = clock.advance(dt, tick);
+      gameDt = Math.min(dt, 0.1) * clock.timeScale;
+      quiet = fight.engaged ? 0 : quiet + dt;
+      rig.focus = fight.engaged || thug.limp && mara.toward(thug).distance < 4 ? thug.body.current : null;
 
-      const a = player.previous, b = player.current;
-      pose.x = lerp(a.x, b.x, alpha);
-      pose.y = lerp(a.y, b.y, alpha);
-      pose.z = lerp(a.z, b.z, alpha);
-      pose.facing = lerpAngle(a.facing, b.facing, alpha);
-      pose.speed = player.speed;
-      pose.verticalSpeed = player.velocity.y;
-      pose.turnSpeed = damp(pose.turnSpeed, player.turnSpeed, 0.04, dt);
-      pose.grounded = player.grounded;
-      pose.state = player.state;
-      pose.lookYaw = rig.yaw;
-      pose.lookPitch = rig.pitch;
+      fill(mara, thug, pose, alpha, gameDt);
+      fill(thug, mara, thugPose, alpha, gameDt);
       propMeshes.forEach((m, i) => {
         const p = props[i].translation(), r = props[i].rotation(), q = propPrevious[i];
         m.position.set(lerp(q.p.x, p.x, alpha), lerp(q.p.y, p.y, alpha), lerp(q.p.z, p.z, alpha));
@@ -267,7 +408,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     }
     // Time stands still on pause, but the title keeps breathing.
     if (mode !== 'paused') {
-      animator.update(dt, pose);
+      draw(mara, pose, alpha, gameDt);
+      if (fight.active) draw(thug, thugPose, alpha, gameDt);
       rig.update(pose, settings.fieldOfView, settings.cameraMotion, dt);
     }
 
@@ -279,6 +421,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       if (intro >= 1) introFrom = null;
     }
     const cam = view.camera;
+    thugLook.rig.root.visible = fight.active;
     cam.position.set(shot.position.x, shot.position.y, shot.position.z);
     cam.lookAt(shot.lookAt.x, shot.lookAt.y, shot.lookAt.z);
     if (Math.abs(cam.fov - shot.fov) > 0.01) {
@@ -288,11 +431,14 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     // Squeezed against a wall the camera would sit inside her head, so hide the body.
     body.root.visible = mode === 'title' || !!introFrom || rig.armLength > 0.62;
 
+    // Sparks fly a little even while the bodies are frozen.
+    effects.update(mode === 'playing' ? Math.max(gameDt, dt * 0.35) : 0, cam);
+    fightHud.update(dt, mode === 'playing', mara, thug, fight.knockouts, fight.active && quiet < 4, input.device);
     hud.update(dt, mode === 'playing', input.device === 'keyboard' && !input.locked && !tuning.open);
     frames.push(dt * 1000);
     if (frames.length >= 30) {
       fps = 1000 / (frames.reduce((s, f) => s + f, 0) / frames.length);
-      tuning.update({ fps, worstFrame: Math.max(...frames), state: player.state, speed: player.speed, height: player.current.y, backend: view.backend, animation: animator.describe() });
+      tuning.update({ fps, worstFrame: Math.max(...frames), state: `${player.state} / ${mara.state}`, speed: player.speed, height: player.current.y, backend: view.backend, animation: animator.describe() });
       frames = [];
     }
     view.render();
@@ -304,7 +450,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     m.quaternion.copy(props[i].rotation());
   });
 
-  return { view, player, animator, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
+  return { view, player, animator, fight, effects, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;
