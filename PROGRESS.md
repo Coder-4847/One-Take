@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 7 is ready to test. Phase 8 waits for approval.
+**Now:** Phase 8 is ready to test. Phase 9 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -16,9 +16,43 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 4. Guns, pickups, throws, disarms | Done |
 | 5. Combat flow: fluid motion, combos, takedowns, finishers | Done |
 | 6. Quality gate: one finished room, with the big graphics upgrade | Done |
-| 7. Parkour, on detailed market rooftops | Ready to test |
-| 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Not started |
+| 7. Parkour, on detailed market rooftops | Done |
+| 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Ready to test |
 | 9 to 17 | Not started |
+
+## Phase 8: arsenal
+
+Added on request: more guns, knives, katanas, lasers, shurikens and other fun weapons, all well animated.
+
+### Built
+- **Nine new weapons**, thirteen in all: katana, knife, shock baton, wok, shuriken, revolver, rifle, laser pistol and laser rifle. The older guns have new, more detailed models.
+- **35 new animations.** The katana, the knife and the clubs each have their own stance and strings. The katana and the clubs have their own block and parry too. The katana also has a carry for walking and running.
+- **Steel against bullets.** A katana parry sends the bullet back. A wok stops it.
+- **Stars** stick in walls and in him, and can be parried back at whoever threw them.
+- **Lasers.** The pistol recharges. The rifle charges while F is held.
+- **Two new finishers:** one cut in passing, and a three-blow beating with a baton or wok.
+- **Armed opponents.** They bring blades, batons, woks, stars and lasers, with five new attacks. The first man always comes with empty hands.
+- Swept blade trails, beams, electricity, and new sounds for every weapon.
+- She now holds long guns properly, with the left palm under the barrel.
+
+### Measured
+- Pressing one button against a fighting opponent, averaged over six fights: 21 seconds to beat him with fists, 9 to 19 with a weapon. The katana's damage went up by a quarter after that.
+
+### Decisions
+- Hand weapons wear out and break, so no fight is spent with one weapon.
+- E never throws a hand weapon away by accident. F throws it.
+- A blocked blade still does a little damage, unless you block with a hand weapon.
+
+### Still weak
+- One weapon at a time. There is no holster, so taking a new one drops the old one.
+- He reacts to a blade with the same movements as to a fist, and there are no cuts or marks on bodies.
+- The baton and the wok share their moves.
+- The knife uses the bare-handed block and parry.
+- The laser rifle leaves only a short glow on walls.
+
+### Not verified
+- Frame rate on a real graphics card, how the sounds sound, and controller play.
+- Whether the weapons feel balanced to a person.
 
 ## Phase 7: parkour
 

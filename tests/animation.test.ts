@@ -21,13 +21,17 @@ const ball = (a: Animator, side: 'L' | 'R') => {
 describe('clips', () => {
   it('ships every clip the game uses, all valid', () => {
     expect(clips.names.sort()).toEqual([
-      'axekick', 'backfist', 'block', 'blockHit', 'bodyhook', 'brawl', 'catch', 'cross', 'disarm', 'divekick', 'dodge', 'elbow', 'fall', 'finaleMara',
-      'finaleThug', 'flyingkick', 'flyingknee', 'grab', 'grabledge', 'guard', 'gunMara', 'gunThug', 'hang', 'hipMara', 'hipThug', 'hitBody', 'hitHead', 'hitLeg',
-      'hitTurn', 'hook', 'hurdle', 'idle', 'jab', 'kickup', 'knee', 'kneesMara', 'kneesThug', 'legkick', 'lockMara', 'lockThug', 'mount', 'overMara',
-      'overThug', 'parry', 'plant', 'pullup', 'pullup2', 'pushkick', 'recoil', 'rise', 'riseBack', 'riseFront', 'roll', 'roundhouse', 'run', 'runup',
-      'runup2', 'slide', 'spinkick', 'sprint', 'stagger', 'stunned', 'superman', 'sweep', 'thugAim', 'thugBack', 'thugBody', 'thugElbow', 'thugHook', 'thugKick',
-      'thugKnee', 'thugLeap', 'thugLow', 'thugPush', 'thugRound', 'thugStraight', 'thugSweep', 'thugSwing', 'thugUpper', 'toss', 'uppercut', 'vault', 'walk', 'walljump',
-      'wallrun', 'zip',
+      'axekick', 'backfist', 'block', 'blockHit', 'bodyhook', 'brawl', 'catch', 'clubBack', 'clubBlock', 'clubGuard', 'clubLow', 'clubMara',
+      'clubOver', 'clubParry', 'clubSwing', 'clubThug', 'clubUp', 'cross', 'cutMara', 'cutThug', 'disarm', 'divekick', 'dodge', 'elbow', 'fall',
+      'finaleMara', 'finaleThug', 'flick', 'flickBack', 'flyingkick', 'flyingknee', 'grab', 'grabledge', 'guard', 'gunMara', 'gunThug', 'hang',
+      'hipMara', 'hipThug', 'hitBody', 'hitHead', 'hitLeg', 'hitTurn', 'hook', 'hurdle', 'idle', 'jab', 'katanaBack', 'katanaBlock', 'katanaCut',
+      'katanaDash', 'katanaGuard', 'katanaOver', 'katanaParry', 'katanaRise', 'katanaSpin', 'katanaThrust', 'kickup', 'knee', 'kneesMara',
+      'kneesThug', 'knifeBack', 'knifeGuard', 'knifeLunge', 'knifeSlash', 'knifeSpin', 'knifeStab', 'legkick', 'lockMara', 'lockThug', 'mount',
+      'overMara', 'overThug', 'parry', 'plant', 'pullup', 'pullup2', 'pushkick', 'recoil', 'rise', 'riseBack', 'riseFront', 'roll', 'roundhouse',
+      'run', 'runup', 'runup2', 'slide', 'spinkick', 'sprint', 'stagger', 'stunned', 'superman', 'sweep', 'thugAim', 'thugBack', 'thugBackSlash',
+      'thugBody', 'thugChop', 'thugElbow', 'thugFlick', 'thugHook', 'thugKick', 'thugKnee', 'thugLeap', 'thugLow', 'thugPush', 'thugRound',
+      'thugSlash', 'thugStab', 'thugStraight', 'thugSweep', 'thugSwing', 'thugUpper', 'toss', 'uppercut', 'vault', 'walk', 'walljump', 'wallrun',
+      'zip',
     ]);
   });
 

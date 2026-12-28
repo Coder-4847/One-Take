@@ -16,17 +16,17 @@ export interface Temper {
 export type LookName = 'cook' | 'runner' | 'shooter' | 'bruiser' | 'boss';
 /** A place on the way where one of them waits. `area` is the roof he stays on: x and z from, x and z to. */
 export interface Post { at: [number, number, number]; facing: number; area: [number, number, number, number] }
-export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post }
+export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post; /** One of these is picked for every take. */ brings?: (WeaponKind | null)[] }
 
 export interface Door { at: [number, number, number]; facing: number }
 
 const CREW: Role[] = [
-  { look: 'cook', health: 72, hold: null, temper: { calm: 0.9, nimble: 0.75, force: 1.15 } },
-  { look: 'runner', health: 64, hold: null, temper: { calm: 0.55, nimble: 1.35, force: 1.1 } },
-  { look: 'shooter', health: 70, hold: 'pistol', temper: { calm: 0.8, nimble: 0.9, force: 1.15 } },
-  { look: 'bruiser', health: 122, hold: null, temper: { calm: 0.95, nimble: 0.6, tough: true, force: 1.45 } },
+  { look: 'cook', health: 72, hold: null, brings: ['wok', 'knife', null], temper: { calm: 0.9, nimble: 0.75, force: 1.15 } },
+  { look: 'runner', health: 64, hold: null, brings: ['shuriken', 'knife', null], temper: { calm: 0.55, nimble: 1.35, force: 1.1 } },
+  { look: 'shooter', health: 70, hold: 'pistol', brings: ['pistol', 'revolver', 'laserpistol'], temper: { calm: 0.8, nimble: 0.9, force: 1.15 } },
+  { look: 'bruiser', health: 122, hold: null, brings: ['baton', null], temper: { calm: 0.95, nimble: 0.6, tough: true, force: 1.45 } },
 ];
-const BOSS: Role = { look: 'boss', health: 140, hold: 'smg', temper: { calm: 0.6, nimble: 1.25, tough: true, force: 1.35 } };
+const BOSS: Role = { look: 'boss', health: 140, hold: 'smg', brings: ['katana', 'smg', 'laserrifle', 'shotgun', 'rifle'], temper: { calm: 0.6, nimble: 1.25, tough: true, force: 1.35 } };
 
 export type Grade = 'D' | 'C' | 'B' | 'A' | 'S';
 export interface Result { won: boolean; down: number; of: number; seconds: number; hits: number; moves: number; points: number; grade: Grade; flow?: number }
@@ -52,7 +52,6 @@ export class Take {
   falls = 0;
   /** Seconds since it was won or lost. */
   since = 0;
-  private weaponCount = 0;
 
   constructor(
     readonly doors: readonly Door[],
@@ -69,10 +68,9 @@ export class Take {
       const j = Math.floor(this.random() * (i + 1));
       [crew[i], crew[j]] = [crew[j], crew[i]];
     }
-    // The first man never has a gun, so the take opens with fists.
+    // The first man comes with empty hands, so the take opens with fists.
     if (crew[0].hold) [crew[0], crew[1]] = [crew[1], crew[0]];
-    this.weaponCount = Math.floor(this.random() * 2);
-    this.cast = [...crew.map((r) => ({ ...r })), { ...BOSS, hold: this.weaponCount ? 'shotgun' : 'smg' }];
+    this.cast = [...crew, BOSS].map((r, i) => ({ ...r, hold: i && r.brings ? r.brings[Math.floor(this.random() * r.brings.length)] : null }));
     if (this.posts.length) {
       const line = [...this.cast.slice(0, this.posts.length - 1), this.cast[this.cast.length - 1]];
       this.cast = line.map((r, i) => ({ ...r, post: this.posts[i] }));

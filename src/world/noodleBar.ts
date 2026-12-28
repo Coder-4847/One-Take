@@ -122,6 +122,8 @@ export const NOODLE_BAR: StageData = {
   items: [
     { kind: 'bottle', at: [-5.2, 1.06, -3.55], turn: 20 },
     { kind: 'bottle', at: [-0.4, 1.06, -3.5], turn: 100 },
+    { kind: 'knife', at: [-3.55, 1.06, -3.5], turn: 75 },
+    { kind: 'wok', at: [0.75, 1.06, -3.55], turn: 80 },
     { kind: 'bottle', at: [6.45, 0.74, 1.0], turn: 60 },
     { kind: 'bottle', at: [-6.4, 0.74, 3.6], turn: 10 },
   ],

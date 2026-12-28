@@ -32,7 +32,7 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Parry | Q, just before the hit | LB |
 | Block | Hold Q | Hold LB |
 | Dodge | Tap Shift in a fight, with a direction | B |
-| Shoot, or throw an empty gun or bottle | F (hold for the SMG) | RT |
+| Shoot, or throw what cannot fire | F (hold for the SMG and rifle, hold and let go for the laser rifle) | RT |
 | Catch, disarm, take him down, pick up | E | RB |
 | Finish him, when he is nearly beaten | Q + E together | LB + RB |
 | Leaping punch | Light while sprinting | X while sprinting |
@@ -84,10 +84,29 @@ Five men, one after another, in a new order each time. The grade at the end coun
 
 ## Weapons
 
+All of them lie on the two tables of the training stage.
+
+| Weapon | What is special |
+|---|---|
+| Katana | Long reach. Four-cut strings, a running cut, and a parry that sends bullets back |
+| Knife | The fastest blows |
+| Shock baton | Heavy swings that break his balance |
+| Wok | Same swings. Hold block and it stops bullets |
+| Shuriken | F throws one of eight. They stick, and can be parried back, by both of you |
+| Pistol, revolver | Quick shots, or five that knock him over |
+| SMG, rifle, shotgun | Hold, hold, or get close |
+| Laser pistol | Recharges by itself |
+| Laser rifle | Hold F to charge, let go to fire. Recharges slowly |
+| Bottle | Breaks on him |
+
+- Light and heavy attacks use the hand weapon you hold. F throws it.
+- Hand weapons wear out. The marks under the name show how many blows are left.
+- Q + E with a hand weapon has its own finishers.
+
 - Shoot any time: running, dodging, or between punches. The punch string continues after the shot.
 - Press E close to an armed thug to take his gun. If his hands are empty, E takes him down, even through a block. There are three takedowns, and they take turns.
 - Parry a close shot and his gun flies up. Press E to catch it.
-- There is no reload. Throw the empty gun, then take another.
+- Only the lasers refill. Throw the empty gun, then take another.
 - He learns to sidestep if you only shoot.
 
 ## Pose editor
@@ -111,7 +130,7 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `npm run build` | Type check and production build |
 | `npm run check:browser` | Plays the build in a browser on both graphics backends. Add `-- roofs` for the rooftops or `-- bar` for the noodle bar (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
-| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy` (needs Playwright) |
+| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last` (needs Playwright) |
 
 ## Where things are
 

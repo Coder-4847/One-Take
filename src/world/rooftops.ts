@@ -130,6 +130,7 @@ export const ROOFTOPS: StageData = {
   ],
   items: [
     { kind: 'bottle', at: [-7.2, B + 0.9, 18.6], turn: 30 }, { kind: 'bottle', at: [-10.4, D, -28.6], turn: 80 },
+    { kind: 'shuriken', at: [-11, A, 34.6], turn: 15 }, { kind: 'katana', at: [-9.6, D, -18.6], turn: 70 }, { kind: 'laserpistol', at: [15.7, F + 0.95, 11.7], turn: 200 },
     { kind: 'pistol', at: [7.3, E + 1.05, 8.9], turn: 40 }, { kind: 'bottle', at: [15.9, F + 0.95, 11.4], turn: 10 }, { kind: 'bottle', at: [13.4, G, 41.8], turn: 100 },
   ],
   labels: [],

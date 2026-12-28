@@ -1,4 +1,4 @@
-import { Euler, Quaternion, Vector3 } from 'three/webgpu';
+import { Euler, Quaternion, Vector3, type Matrix4, type Object3D } from 'three/webgpu';
 import { clamp } from '../core/math';
 import { GROUPS, RAPIER, type World } from '../physics/physics';
 import type { Fighter } from './fighter';
@@ -7,6 +7,8 @@ import { WEAPONS, type WeaponKind } from './weapons';
 export interface ItemSpawn { kind: WeaponKind; at: [number, number, number]; turn: number }
 
 const GRAVITY = 12;
+/** Height of the grip above what it lies on. */
+const LIE: Partial<Record<WeaponKind, number>> = { bottle: 0.036, wok: 0.055, shuriken: 0.006 };
 const euler = new Euler();
 const step = new Vector3();
 const spinQ = new Quaternion();
@@ -33,6 +35,12 @@ export class Item {
   /** Seconds in the current state. */
   time = 0;
   gone = false;
+  /** Its point is in a wall or a floor. */
+  stuck = false;
+  /** The body it is stuck in, and where. The picture follows that bone. */
+  pin: { bone: Object3D; offset: Matrix4 | null } | null = null;
+  /** Seconds until a spent cell is full again. */
+  refill = 0;
   private check = 0;
 
   constructor(readonly kind: WeaponKind, readonly home: ItemSpawn | null, ammo?: number) {
@@ -48,7 +56,9 @@ export class Item {
     const h = this.home!;
     this.state = 'rest';
     this.owner = this.thrower = null;
-    this.gone = false;
+    this.gone = this.stuck = false;
+    this.pin = null;
+    this.refill = 0;
     this.ammo = this.weapon.ammo;
     this.time = 0;
     this.p.set(...h.at);
@@ -60,10 +70,29 @@ export class Item {
 
   /** Flat on its side. Bottles roll onto theirs too. */
   lie(turn: number) {
-    this.q.setFromEuler(euler.set(0, turn, Math.PI / 2, 'YXZ'));
+    // A star and a pan lie flat as they are.
+    this.q.setFromEuler(euler.set(0, turn, this.flat ? 0 : Math.PI / 2, 'YXZ'));
+  }
+  private get flat() {
+    return this.kind === 'shuriken' || this.kind === 'wok';
   }
   settleHeight(floor: number) {
-    this.p.y = floor + (this.kind === 'bottle' ? 0.036 : 0.022);
+    this.p.y = floor + (LIE[this.kind] ?? 0.022);
+  }
+
+  /** Turns the point toward where it flies. */
+  point(v: Vector3) {
+    this.q.setFromEuler(euler.set(-Math.atan2(v.y, Math.hypot(v.x, v.z)), Math.atan2(v.x, v.z), 0, 'YXZ'));
+  }
+  /** Stays in a body, wherever that goes. */
+  pinTo(bone: Object3D, v: Vector3) {
+    this.point(v);
+    this.lastQ.copy(this.q);
+    this.last.copy(this.p);
+    this.pin = { bone, offset: null };
+    this.state = 'rest';
+    this.thrower = null;
+    this.time = 0;
   }
 
   /** Someone takes it. `at` is where the hand should pull it from. */
@@ -71,6 +100,7 @@ export class Item {
     this.fromP.copy(this.p);
     this.fromQ.copy(this.q);
     this.state = 'held';
+    this.stuck = false;
     this.owner = owner;
     this.thrower = null;
     this.join = 0;
@@ -90,7 +120,9 @@ export class Item {
     this.v.set(v.x, v.y, v.z);
     this.q.setFromEuler(euler.set(0, Math.atan2(v.x, v.z), 0, 'YXZ'));
     this.lastQ.copy(this.q);
-    this.spin.set(spin, 0, 0);
+    // A star spins flat, everything else end over end.
+    this.spin.set(this.kind === 'shuriken' ? 0 : spin, this.kind === 'shuriken' ? 42 : 0, 0);
+    this.stuck = false;
   }
 
   tick(dt: number, world: World, onKnock: (item: Item, speed: number) => void) {
@@ -103,8 +135,18 @@ export class Item {
     }
     if (this.state === 'rest') {
       // Whatever it lies on may be pushed away.
+      if (this.pin) {
+        if (this.time > 7) this.gone = true;
+        return;
+      }
       if ((this.check += dt) < 0.2) return;
       this.check = 0;
+      if (this.stuck) {
+        // What it was stuck in may be gone.
+        step.set(0, 0, 1).applyQuaternion(this.q);
+        if (world.castRay(new RAPIER.Ray(this.p, step), this.weapon.muzzle + 0.12, true, undefined, GROUPS.groundQuery)) return;
+        this.stuck = false;
+      }
       const down = world.castRay(new RAPIER.Ray({ x: this.p.x, y: this.p.y + 0.05, z: this.p.z }, { x: 0, y: -1, z: 0 }), 0.14, true, undefined, GROUPS.groundQuery);
       if (!down) {
         this.state = 'air';
@@ -113,7 +155,7 @@ export class Item {
       }
       return;
     }
-    this.v.y -= (this.thrower ? GRAVITY * 0.3 : GRAVITY) * dt;
+    this.v.y -= (this.thrower ? GRAVITY * (this.weapon.thrown.light ? 0.1 : 0.3) : GRAVITY) * dt;
     step.copy(this.v).multiplyScalar(dt);
     const length = step.length();
     if (length > 1e-6) {
@@ -124,6 +166,18 @@ export class Item {
         const into = this.v.x * n.x + this.v.y * n.y + this.v.z * n.z;
         const speed = -into;
         this.p.addScaledVector(step, Math.max(0, (hit.timeOfImpact - 0.04) / length));
+        if (this.thrower && this.weapon.thrown.sticks && speed > 5) {
+          this.point(this.v);
+          this.p.addScaledVector(step.normalize(), 0.09 - this.weapon.muzzle);
+          this.stuck = true;
+          this.state = 'rest';
+          this.thrower = null;
+          this.time = this.check = 0;
+          this.spin.set(0, 0, 0);
+          onKnock(this, speed);
+          this.v.set(0, 0, 0);
+          return;
+        }
         if (speed > 0.6) onKnock(this, speed);
         this.thrower = null;
         if (this.gone) return;

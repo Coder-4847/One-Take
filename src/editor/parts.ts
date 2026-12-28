@@ -50,6 +50,11 @@ export const PARTS: Part[] = [
   { channel: 'head', label: 'Head', group: 'Body', joint: 'head', drag: 'turn', sliders: turn },
   ...side('L'),
   ...side('R'),
+  {
+    channel: 'blade', label: 'Weapon', group: 'Right', joint: 'tipsR', drag: 'none',
+    sliders: [metres('Side', -1, 1), metres('Height', -1, 1), metres('Forward', -1, 1), { label: 'Strength', min: 0, max: 1, step: 0.05 }, deg('Roll', 180)],
+  },
+  { channel: 'both', label: 'Left hand on handle', group: 'Left', joint: 'tipsL', drag: 'none', sliders: [{ label: 'Hold', min: 0, max: 1, step: 0.05 }] },
 ];
 
 export const GAIT_SLIDERS: Record<string, Slider> = {
@@ -76,5 +81,10 @@ export const CLIP_LABELS: Record<string, string> = {
   stunned: 'Stunned', riseBack: 'Get up: back', riseFront: 'Get up: front', brawl: 'Thug stance', thugStraight: 'Thug punch', thugSwing: 'Thug swing', thugKick: 'Thug kick', thugAim: 'Thug aim',
   thugHook: 'Thug hook', thugElbow: 'Thug elbow', thugBody: 'Thug body hook', thugKnee: 'Thug knee', thugUpper: 'Thug uppercut', thugBack: 'Thug backfist',
   thugLow: 'Thug leg kick', thugPush: 'Thug push kick', thugRound: 'Thug roundhouse', thugLeap: 'Thug leap', thugSweep: 'Thug sweep',
+  katanaGuard: 'Katana: guard', katanaCut: 'Katana: cut', katanaBack: 'Katana: return cut', katanaRise: 'Katana: rising cut', katanaSpin: 'Katana: spinning cut', katanaOver: 'Katana: overhead', katanaThrust: 'Katana: thrust', katanaDash: 'Katana: running cut', katanaBlock: 'Katana: block', katanaParry: 'Katana: parry',
+  knifeGuard: 'Knife: guard', knifeSlash: 'Knife: slash', knifeBack: 'Knife: return slash', knifeStab: 'Knife: stab', knifeSpin: 'Knife: spin', knifeLunge: 'Knife: lunge',
+  clubGuard: 'Club: guard', clubSwing: 'Club: swing', clubBack: 'Club: backhand', clubLow: 'Club: low', clubUp: 'Club: upswing', clubOver: 'Club: overhead', clubBlock: 'Club: block', clubParry: 'Club: parry',
+  flick: 'Throw star', flickBack: 'Throw star: back', thugSlash: 'Thug slash', thugBackSlash: 'Thug backhand slash', thugChop: 'Thug chop', thugStab: 'Thug stab', thugFlick: 'Thug throws a star',
+  cutMara: 'One cut: Mara', cutThug: 'One cut: thug', clubMara: 'Home run: Mara', clubThug: 'Home run: thug',
 };
 export const CLIP_ORDER = Object.keys(CLIP_LABELS);

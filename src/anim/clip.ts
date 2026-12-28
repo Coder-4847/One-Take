@@ -53,7 +53,7 @@ const through = (a: number, b: number, impact: boolean) => {
  * so the body never turns round all at once.
  */
 const LEAD: Partial<Record<ChannelName, number>> = {
-  move: 0.02, hips: 0.034, spine: 0.026, chest: 0.018, neck: 0.03, head: 0.04, claviL: 0.01, claviR: 0.01, handL: -0.014, handR: -0.014, gripL: -0.01, gripR: -0.01,
+  move: 0.02, hips: 0.034, spine: 0.026, chest: 0.018, neck: 0.03, head: 0.04, claviL: 0.01, claviR: 0.01, handL: -0.014, handR: -0.014, gripL: -0.01, gripR: -0.01, blade: -0.008,
 };
 const scratch = [0, 0, 0, 0, 0];
 
@@ -87,11 +87,11 @@ export class ClipSampler {
       for (const c of CHANNELS) row[c] = pose[c] ?? channelDefault(c);
       this.values.push(row);
     }
-    if (overlap) for (const c of ['reachL', 'reachR'] as const) this.holdReach(c);
+    if (overlap) for (const c of ['reachL', 'reachR', 'blade'] as const) this.holdReach(c);
   }
 
   /** A hand target that is switched off waits where it is used next, or was used last, so the hand never darts off to nowhere. */
-  private holdReach(c: 'reachL' | 'reachR') {
+  private holdReach(c: 'reachL' | 'reachR' | 'blade') {
     const used = this.values.map((v) => v[c][3] > 0);
     this.values.forEach((row, i) => {
       if (used[i]) return;

@@ -45,9 +45,11 @@ export interface Duet {
   finisher: boolean;
   /** Only with rounds left. */
   gun?: boolean;
+  /** Made with what is in her right hand, so it is never mirrored. */
+  armed?: boolean;
 }
 
-export type DuetName = 'over' | 'hip' | 'knees' | 'finale' | 'lock' | 'gun' | 'exit';
+export type DuetName = 'over' | 'hip' | 'knees' | 'finale' | 'lock' | 'gun' | 'exit' | 'cut' | 'club';
 
 const OVER: Omit<Duet, 'finisher' | 'label'> = {
   mara: {
@@ -121,6 +123,27 @@ export const DUETS: Record<DuetName, Duet> = {
       { hand: 'handL', on: 'handR', from: 0.09, to: 0.92 },
       { hand: 'handR', on: 'elbowR', from: 0.12, to: 0.44, offset: [0, -0.05, 0] },
     ],
+  },
+  cut: {
+    label: 'One cut', finisher: true, armed: true,
+    mara: { clip: 'cutMara', track: [[0, 0, -1.15, 0], [0.14, 0.02, -1.24, 0], [0.32, 0.1, -1.2, 0], [0.42, 0.34, -0.42, 0], [0.5, 0.42, 0.42, 0], [0.62, 0.4, 0.98, 0], [0.9, 0.36, 1.2, 0], [1.5, 0.34, 1.28, 0], [2.0, 0.34, 1.3, -40], [2.5, 0.32, 1.3, -120]] },
+    thug: { clip: 'cutThug', track: [[0, 0, 0, 180], [0.42, 0, 0, 180], [0.52, -0.04, -0.03, 186], [1.2, -0.05, -0.03, 188], [1.6, -0.05, -0.05, 188], [2.0, -0.05, -0.08, 188]] },
+    beats: [
+      { t: 0.43, kind: 'hit', at: 'spine', damage: 40, stop: 0.2, slow: 0.45 },
+      { t: 1.62, kind: 'release', at: 'chest', damage: 99, stop: 0.02, fling: [-0.3, 0.1, -0.9], spin: 1.2 },
+    ],
+    grips: [],
+  },
+  club: {
+    label: 'Home run', finisher: true, armed: true,
+    mara: { clip: 'clubMara', track: [[0, 0, -1.1, 0], [0.12, 0, -1.08, 0], [0.22, 0, -0.92, 0], [0.42, 0.04, -0.94, 0], [0.54, 0.08, -0.9, 0], [0.86, 0.02, -1.12, 0], [1.04, 0, -1.16, 0], [1.17, 0, -0.94, 0], [1.5, 0, -0.92, 0], [2.1, 0, -0.98, 0]] },
+    thug: { clip: 'clubThug', track: [[0, 0, 0, 180], [0.22, 0, 0, 180], [0.32, 0, 0.1, 180], [0.54, 0, 0.08, 180], [0.62, 0.04, 0.06, 174], [1.17, 0.02, 0.06, 180], [1.6, 0, 0.08, 180]] },
+    beats: [
+      { t: 0.22, kind: 'hit', at: 'spine', damage: 12, stop: 0.1 },
+      { t: 0.54, kind: 'hit', at: 'shinL', damage: 10, stop: 0.1 },
+      { t: 1.17, kind: 'release', at: 'head', damage: 99, stop: 0.22, slow: 0.95, fling: [3.6, 3.4, 5.4], spin: -8 },
+    ],
+    grips: [],
   },
   gun: {
     label: 'Close-up', finisher: true, gun: true,

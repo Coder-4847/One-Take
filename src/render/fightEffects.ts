@@ -15,19 +15,33 @@ interface Bit {
 }
 interface Flash { mesh: THREE.Mesh; age: number; life: number; from: number; to: number; material: THREE.MeshBasicMaterial; follow?: () => THREE.Vector3; spin: number }
 
-/** A bright line that shoots along its path and is gone. */
-interface Beam { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; from: THREE.Vector3; to: THREE.Vector3; age: number; life: number; width: number }
+/** A bright line that shoots along its path and is gone. `stay` makes it a ray of light that thins out where it is. */
+interface Beam { stay: boolean; color: THREE.Color; mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; from: THREE.Vector3; to: THREE.Vector3; age: number; life: number; width: number }
 
 const BITS = 420;
 const HIT = new THREE.Color(0xfff0d2), PARRY = new THREE.Color(0xffc65a), DUST = new THREE.Color(0x8d8478), DANGER = new THREE.Color(0xff3b1f);
 const MUZZLE = new THREE.Color(0xffd08a), BRASS = new THREE.Color(0xd9a441), GLASS = new THREE.Color(0x6fae7a), SIGHT = new THREE.Color(0x7fe3ff), LOCKED = new THREE.Color(0xffffff);
+const VOLT = new THREE.Color(0x6fd0ff);
 const TIMBER = new THREE.Color(0x8a5632), tint = new THREE.Color();
 const SHOCK = new THREE.Color(0x6d6252);
 const tmp = new THREE.Vector3(), across = new THREE.Vector3(), along = new THREE.Vector3(), eye = new THREE.Vector3();
 
 /** A fading ribbon behind a fist or foot. */
 const TRAIL = 22;
-interface Trail { mesh: THREE.Mesh; points: { p: THREE.Vector3; age: number; power: number }[]; next: number; position: THREE.BufferAttribute; color: THREE.BufferAttribute }
+interface Trail { thin: boolean; mesh: THREE.Mesh; points: { p: THREE.Vector3; age: number; power: number }[]; next: number; position: THREE.BufferAttribute; color: THREE.BufferAttribute }
+
+/** The air a blade has gone through: a sheet between its foot and its point, smoothed between frames. */
+const SLASH = 12, FINE = 5, SLASH_TIME = 0.17;
+interface Slash { mesh: THREE.Mesh; points: { a: THREE.Vector3; b: THREE.Vector3; age: number; power: number }[]; color: THREE.Color; position: THREE.BufferAttribute; tint: THREE.BufferAttribute }
+const spline = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+
+/** A thin diamond: the line a cut leaves for an instant. */
+function sliver() {
+  const g = new THREE.BufferGeometry();
+  const w = 0.028;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 0, -w, 0, 0, w, 0, 1, 0, 0, 0, w, 0, 0, -w, 0], 3));
+  return g;
+}
 
 /** A flat star with alternating long and short points. */
 function star(points: number, inner: number) {
@@ -50,7 +64,8 @@ export class FightEffects {
   private readonly shards: THREE.InstancedMesh;
   private readonly bits: Bit[] = [];
   private readonly flashes: Flash[] = [];
-  private readonly shapes = { hit: star(5, 0.2), parry: star(4, 0.1), ring: new THREE.RingGeometry(0.82, 1, 20, 1), wave: new THREE.RingGeometry(0.965, 1, 40, 1) };
+  private readonly shapes = { hit: star(5, 0.2), parry: star(4, 0.1), ring: new THREE.RingGeometry(0.82, 1, 20, 1), wave: new THREE.RingGeometry(0.965, 1, 40, 1), cut: sliver() };
+  private readonly slashes: Slash[] = [];
   private readonly dummy = new THREE.Object3D();
   private readonly random = seededRandom(41);
   private readonly beams: Beam[] = [];
@@ -83,11 +98,11 @@ export class FightEffects {
     // Thin boxes along +z, one metre long, stretched to fit.
     const line = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
     const lineMaterial = () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 20; i++) {
       const material = lineMaterial();
       const mesh = new THREE.Mesh(line, material);
       mesh.visible = false;
-      this.beams.push({ mesh, material, from: new THREE.Vector3(), to: new THREE.Vector3(), age: 1, life: 0, width: 0 });
+      this.beams.push({ stay: false, color: new THREE.Color(), mesh, material, from: new THREE.Vector3(), to: new THREE.Vector3(), age: 1, life: 0, width: 0 });
       this.group.add(mesh);
     }
     for (let t = 0; t < 3; t++) {
@@ -100,7 +115,21 @@ export class FightEffects {
       g.setAttribute('position', position).setAttribute('color', color).setIndex(index);
       const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
       mesh.frustumCulled = false;
-      this.trails.push({ mesh, points: Array.from({ length: TRAIL }, () => ({ p: new THREE.Vector3(), age: 9, power: 0 })), next: 0, position, color });
+      this.trails.push({ thin: false, mesh, points: Array.from({ length: TRAIL }, () => ({ p: new THREE.Vector3(), age: 9, power: 0 })), next: 0, position, color });
+      this.group.add(mesh);
+    }
+    for (let k = 0; k < 2; k++) {
+      const n = (SLASH - 1) * FINE + 1, g = new THREE.BufferGeometry();
+      const position = new THREE.BufferAttribute(new Float32Array(n * 9), 3), tint = new THREE.BufferAttribute(new Float32Array(n * 9), 3);
+      position.setUsage(THREE.DynamicDrawUsage);
+      tint.setUsage(THREE.DynamicDrawUsage);
+      const index: number[] = [];
+      for (let i = 0; i < n - 1; i++) for (const e of [0, 1]) index.push(i * 3 + e, i * 3 + e + 1, i * 3 + e + 3, i * 3 + e + 1, i * 3 + e + 4, i * 3 + e + 3);
+      g.setAttribute('position', position).setAttribute('color', tint).setIndex(index);
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.slashes.push({ mesh, points: [], color: new THREE.Color(), position, tint });
       this.group.add(mesh);
     }
     this.sightMaterial = lineMaterial();
@@ -130,9 +159,9 @@ export class FightEffects {
     }
   }
 
-  private flash(shape: keyof FightEffects['shapes'], at: { x: number; y: number; z: number }, color: THREE.Color, from: number, to: number, life: number, follow?: () => THREE.Vector3) {
+  private flash(shape: keyof FightEffects['shapes'], at: { x: number; y: number; z: number }, color: THREE.Color, from: number, to: number, life: number, follow?: () => THREE.Vector3, turn?: number) {
     const f = this.flashes.reduce((a, b) => (a.age / (a.life || 1e-6) > b.age / (b.life || 1e-6) ? a : b));
-    Object.assign(f, { age: 0, life, from, to, follow, spin: (this.random() - 0.5) * 1.4 });
+    Object.assign(f, { age: 0, life, from, to, follow, spin: turn ?? (this.random() - 0.5) * 1.4 });
     f.mesh.geometry = this.shapes[shape];
     f.mesh.position.set(at.x, at.y, at.z);
     f.material.color.copy(color).multiplyScalar(1.6);
@@ -143,6 +172,34 @@ export class FightEffects {
     this.flash('hit', at, HIT, 0.08 + power * 0.06, 0.16 + power * 0.2, 0.09 + power * 0.04);
     this.burst(6 + Math.round(power * 12), at, angle, { speed: 3 + power * 4, spread: 0.7, up: 0.25, size: 0.014 + power * 0.008, life: 0.32, color: HIT, gravity: 9, drag: 3 });
   }
+  /** A cut: a line of light across him, and sparks along the way the blade went. */
+  cut(at: { x: number; y: number; z: number }, angle: number, power: number, tilt: number) {
+    this.flash('cut', at, HIT, 0.25 + power * 0.2, 0.45 + power * 0.35, 0.1 + power * 0.04, undefined, tilt);
+    this.flash('hit', at, HIT, 0.05, 0.1 + power * 0.1, 0.07);
+    this.burst(8 + Math.round(power * 12), at, angle + Math.cos(tilt) * 0.9, { speed: 5 + power * 4, spread: 0.35, up: Math.sin(tilt) * 0.6 + 0.2, size: 0.011 + power * 0.005, life: 0.34, color: HIT, gravity: 10, drag: 2.4 });
+  }
+  /** Electricity jumping over the body. */
+  volt(at: { x: number; y: number; z: number }, power: number) {
+    const from = new THREE.Vector3(at.x, at.y, at.z), to = new THREE.Vector3();
+    const r = () => this.random() * 2 - 1;
+    for (let k = 0; k < 3; k++) {
+      from.set(at.x, at.y, at.z);
+      for (let i = 0; i < 2; i++) {
+        to.copy(from).add(tmp.set(r() * 0.24, r() * 0.24, r() * 0.24));
+        this.ray(from, to, VOLT, 0.007 + power * 0.004, 0.1 + this.random() * 0.12);
+        from.copy(to);
+      }
+    }
+    this.flash('ring', at, VOLT, 0.08, 0.34, 0.12);
+    this.burst(10, at, 0, { speed: 4, spread: 2, up: 0.5, size: 0.008, life: 0.3, color: VOLT, gravity: 6, drag: 3 });
+  }
+  /** A bullet meets steel. */
+  deflect(at: { x: number; y: number; z: number }, angle: number, back: boolean) {
+    this.flash('parry', at, PARRY, 0.16, back ? 0.62 : 0.34, 0.14);
+    if (back) this.flash('wave', at, PARRY, 0.08, 0.42, 0.16);
+    this.burst(back ? 20 : 9, at, angle, { speed: 7, spread: 0.8, up: 0.5, size: 0.011, life: 0.36, color: PARRY, gravity: 13, drag: 1.6 });
+  }
+
   block(at: { x: number; y: number; z: number }, angle: number) {
     this.flash('ring', at, HIT, 0.06, 0.24, 0.12);
     this.burst(5, at, angle + Math.PI, { speed: 2.4, spread: 1, up: 0.2, size: 0.01, life: 0.22, color: DUST, gravity: 6, drag: 4 });
@@ -163,6 +220,7 @@ export class FightEffects {
   shot(muzzle: THREE.Vector3, ends: { x: number; y: number; z: number; wall: boolean }[], yaw: number, kick: number, body: boolean) {
     this.flash('hit', muzzle, MUZZLE, 0.1 + kick * 0.05, 0.2 + kick * 0.13, 0.05);
     this.flash('parry', muzzle, HIT, 0.05, 0.16 + kick * 0.16, 0.035);
+    this.light.color.set(0xffb765);
     this.light.position.copy(muzzle);
     this.light.intensity = 10 + kick * 9;
     this.burst(2 + Math.round(kick * 3), muzzle, yaw, { speed: 5, spread: 0.35, up: 0.1, size: 0.009, life: 0.12, color: MUZZLE, gravity: 0, drag: 6 });
@@ -174,6 +232,41 @@ export class FightEffects {
       }
     });
   }
+  /** A shot of light: a white core in a coloured sleeve, and a glowing spot where it ends. */
+  laser(muzzle: THREE.Vector3, end: { x: number; y: number; z: number; wall: boolean }, yaw: number, hex: number, power: number, body: boolean) {
+    tint.set(hex);
+    const to = tmp.set(end.x, end.y, end.z).clone(), long = 0.09 + power * 0.2;
+    this.ray(muzzle, to, HIT, 0.008 + power * 0.022, long * 0.7);
+    this.ray(muzzle, to, tint, 0.022 + power * 0.07, long);
+    this.flash('ring', muzzle, tint, 0.03, 0.1 + power * 0.26, 0.12);
+    this.flash('parry', muzzle, tint, 0.08, 0.18 + power * 0.34, 0.08);
+    this.light.color.copy(tint);
+    this.light.position.copy(muzzle);
+    this.light.intensity = 9 + power * 26;
+    if (end.wall && !body) {
+      this.flash('hit', end, tint, 0.05, 0.12 + power * 0.22, 0.2 + power * 0.3);
+      this.burst(5 + Math.round(power * 16), end, yaw + Math.PI, { speed: 2.5 + power * 3, spread: 0.9, up: 0.6, size: 0.01, life: 0.6, color: tint, gravity: 7, drag: 1.4 });
+    } else if (body) this.burst(5 + Math.round(power * 14), end, yaw, { speed: 4 + power * 4, spread: 0.7, up: 0.3, size: 0.011, life: 0.4, color: tint, gravity: 5, drag: 2 });
+  }
+  private ray(from: THREE.Vector3, to: THREE.Vector3, color: THREE.Color, width: number, life: number) {
+    const b = this.beam(from, to, width);
+    b.stay = true;
+    b.color.copy(color);
+    b.life = life;
+  }
+  /** Light gathering at the muzzle while a cell fills. */
+  gather(at: THREE.Vector3, hex: number, amount: number, dt: number) {
+    tint.set(hex);
+    this.light.color.copy(tint);
+    this.light.position.copy(at);
+    this.light.intensity = Math.max(this.light.intensity, 1 + amount * 7);
+    if (this.random() < dt * (14 + amount * 26)) this.flash('parry', at, tint, 0.02, 0.05 + amount * 0.16, 0.09);
+    if (this.random() < dt * 40) {
+      const r = () => (this.random() * 2 - 1) * 0.2;
+      this.ray(across.set(at.x + r(), at.y + r(), at.z + r()), at, tint, 0.004, 0.08);
+    }
+  }
+
   private beam(from: THREE.Vector3, to: { x: number; y: number; z: number }, width: number) {
     const b = this.beams.reduce((a, c) => (a.age / (a.life || 1e-6) > c.age / (c.life || 1e-6) ? a : c));
     b.from.copy(from);
@@ -181,18 +274,20 @@ export class FightEffects {
     b.width = width;
     b.age = 0;
     b.life = 0.075;
+    b.stay = false;
     b.mesh.visible = true;
+    return b;
   }
 
   /** The thug's aim: a thin blue line that turns white and thick just before he fires. Null hides it. */
-  aimLine(from: THREE.Vector3 | null, to?: { x: number; y: number; z: number }, progress = 0, locked = false) {
+  aimLine(from: THREE.Vector3 | null, to?: { x: number; y: number; z: number }, progress = 0, locked = false, color: number | null = null) {
     this.sight.visible = !!from && !!to;
     if (!from || !to) return;
     this.sight.position.copy(from);
     this.sight.lookAt(to.x, to.y, to.z);
     const w = locked ? 0.032 : 0.006 + progress * 0.007;
     this.sight.scale.set(w, w, from.distanceTo(tmp.set(to.x, to.y, to.z)));
-    this.sightMaterial.color.copy(locked ? LOCKED : SIGHT).multiplyScalar(locked ? 2 : 1.2);
+    this.sightMaterial.color.copy(locked ? LOCKED : color === null ? SIGHT : tint.set(color)).multiplyScalar(locked ? 2 : 1.2);
     this.sightMaterial.opacity = locked ? 1 : 0.25 + progress * 0.5;
   }
   warnShot(at: () => THREE.Vector3) {
@@ -220,7 +315,7 @@ export class FightEffects {
   }
 
   /** Adds a point to a ribbon. Power 0 ends it. */
-  trail(slot: number, at: THREE.Vector3 | null, power: number) {
+  trail(slot: number, at: THREE.Vector3 | null, power: number, thin = false) {
     const t = this.trails[slot];
     if (!at || power <= 0) return;
     const last = t.points[(t.next + TRAIL - 1) % TRAIL];
@@ -231,6 +326,7 @@ export class FightEffects {
     p.p.copy(at);
     p.age = 0;
     p.power = power;
+    t.thin = thin;
   }
   private drawTrails(dt: number, camera: THREE.Camera) {
     camera.getWorldPosition(eye);
@@ -246,7 +342,7 @@ export class FightEffects {
         const k = Math.max(0, 1 - q.age / 0.15) * q.power;
         if (k > 0) any = true;
         along.subVectors(n.age < 1 ? n.p : q.p, b.age < 1 ? b.p : q.p);
-        across.crossVectors(along, tmp.subVectors(eye, q.p)).normalize().multiplyScalar(0.012 + 0.05 * k);
+        across.crossVectors(along, tmp.subVectors(eye, q.p)).normalize().multiplyScalar(t.thin ? 0.004 + 0.012 * k : 0.012 + 0.05 * k);
         for (const [s, sign] of [[0, 1], [1, -1]] as const) {
           t.position.setXYZ(i * 2 + s, q.p.x + across.x * sign, q.p.y + across.y * sign, q.p.z + across.z * sign);
           // One edge is brighter, which reads as a blade of air.
@@ -256,6 +352,45 @@ export class FightEffects {
       }
       t.mesh.visible = any;
       if (any) t.position.needsUpdate = t.color.needsUpdate = true;
+    }
+  }
+
+  /** Adds where a blade is right now: its foot and its point. Power 0 lets the sheet fade. */
+  slash(slot: number, foot: THREE.Vector3, point: THREE.Vector3, power: number, hex: number) {
+    const { points, color } = this.slashes[slot];
+    if (power <= 0) return;
+    color.set(hex);
+    const last = points[points.length - 1];
+    if (last && last.b.distanceTo(point) > 1.7) points.length = 0;
+    if (points.length >= SLASH) points.shift();
+    points.push({ a: foot.clone(), b: point.clone(), age: 0, power });
+  }
+  private drawSlashes(dt: number) {
+    for (const s of this.slashes) {
+      for (const p of s.points) p.age += dt;
+      while (s.points.length && s.points[0].age > SLASH_TIME) s.points.shift();
+      const n = s.points.length;
+      s.mesh.visible = n > 1;
+      if (n < 2) continue;
+      const at = (i: number) => s.points[Math.min(Math.max(i, 0), n - 1)];
+      const count = (SLASH - 1) * FINE + 1;
+      for (let i = 0; i < count; i++) {
+        const x = Math.min(i / FINE, n - 1), k = Math.min(Math.floor(x), n - 2), t = x - k;
+        const [p0, p1, p2, p3] = [at(k - 1), at(k), at(k + 1), at(k + 2)];
+        const age = p1.age + (p2.age - p1.age) * t, power = p1.power + (p2.power - p1.power) * t;
+        const left = Math.max(0, 1 - age / SLASH_TIME), glow = left * left * power;
+        for (const [e, share] of [0.45, 0.86, 1].entries()) {
+          const v = (axis: 'x' | 'y' | 'z') => {
+            const f = (q: typeof p0) => q.a[axis] + (q.b[axis] - q.a[axis]) * share;
+            return spline(f(p0), f(p1), f(p2), f(p3), t);
+          };
+          s.position.setXYZ(i * 3 + e, v('x'), v('y'), v('z'));
+          // Nothing near the hand, brightest just inside the point.
+          const c = glow * [0, 0.34, 0.95][e];
+          s.tint.setXYZ(i * 3 + e, s.color.r * c, s.color.g * c, s.color.b * c);
+        }
+      }
+      s.position.needsUpdate = s.tint.needsUpdate = true;
     }
   }
 
@@ -290,6 +425,7 @@ export class FightEffects {
     }
     this.write();
     this.drawTrails(dt, camera);
+    this.drawSlashes(dt);
     this.light.intensity = this.light.intensity < 0.05 ? 0 : this.light.intensity * Math.pow(0.5, dt / 0.022);
     for (const b of this.beams) {
       if (!b.mesh.visible) continue;
@@ -297,6 +433,15 @@ export class FightEffects {
       const t = b.age / b.life;
       if (t >= 1) {
         b.mesh.visible = false;
+        continue;
+      }
+      if (b.stay) {
+        b.mesh.position.copy(b.from);
+        b.mesh.lookAt(b.to);
+        const w = b.width * (1 - t) ** 1.5;
+        b.mesh.scale.set(w, w, Math.max(b.from.distanceTo(b.to), 0.01));
+        b.material.color.copy(b.color).multiplyScalar(2.6);
+        b.material.opacity = 1 - t * 0.7;
         continue;
       }
       // The tail catches up with the head.
@@ -317,7 +462,7 @@ export class FightEffects {
       }
       if (f.follow) f.mesh.position.copy(f.follow());
       f.mesh.quaternion.copy(camera.quaternion);
-      f.mesh.rotateZ(f.spin + t * 0.5);
+      f.mesh.rotateZ(f.spin + (f.mesh.geometry === this.shapes.cut ? 0 : t * 0.5));
       f.mesh.scale.setScalar(f.from + (f.to - f.from) * (1 - (1 - t) ** 3));
       f.material.opacity = 1 - t * t;
     }
@@ -328,6 +473,7 @@ export class FightEffects {
     for (const f of this.flashes) f.mesh.visible = false;
     for (const b of this.beams) b.mesh.visible = false;
     this.sight.visible = false;
+    for (const s of this.slashes) (s.points.length = 0), (s.mesh.visible = false);
     for (const t of this.trails) for (const q of t.points) q.age = 9;
     this.light.intensity = 0;
     this.write();

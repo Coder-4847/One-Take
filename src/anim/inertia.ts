@@ -114,7 +114,7 @@ export class Inertia {
 
   /** A hand target that ends leaves its arm where it was, and the arm swings on from there. */
   private letsGo(side: string, goalWeight: number) {
-    return this.last.v[`reach${side as 'L' | 'R'}`][3] >= 0.05 && goalWeight < 0.15;
+    return (side === 'L' || side === 'R') && this.last.v[`reach${side}`][3] >= 0.05 && goalWeight < 0.15;
   }
 
   private begin(pose: Pose, seconds: number) {
@@ -137,7 +137,7 @@ export class Inertia {
     for (const n of SHIFTED) {
       const now = this.last.v[n], then = this.before.v[n], goal = pose.v[n];
       // A hand target nobody was using has no place to come from.
-      const hand = n.startsWith('reach'), unused = hand && now[3] < 0.05;
+      const hand = n.startsWith('reach') || n === 'blade', unused = hand && now[3] < 0.05;
       const ends = hand && this.letsGo(n.slice(-1), goal[3]);
       this.slides[n].forEach((d, i) => {
         if (ends || (unused && i !== 3)) d.stop();

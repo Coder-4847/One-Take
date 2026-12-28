@@ -40,7 +40,7 @@ export class Stunt {
   /** The one from this list seen least recently that fits here. */
   pick(names: DuetName[]) {
     const fresh = [...names].sort((a, b) => this.used.lastIndexOf(a) - this.used.lastIndexOf(b));
-    for (const n of fresh) for (const mirror of DUETS[n].gun ? [false] : [false, true]) if (this.fits(n, mirror)) return { name: n, mirror };
+    for (const n of fresh) for (const mirror of DUETS[n].gun || DUETS[n].armed ? [false] : [false, true]) if (this.fits(n, mirror)) return { name: n, mirror };
     return { name: fresh[fresh.length - 1], mirror: false };
   }
 
@@ -140,9 +140,9 @@ export class Stunt {
     if (damage > 0) thug.health = Math.max(0, thug.health - damage);
     const ko = last && (d.finisher || thug.health <= 0);
     if (ko) thug.health = 0;
-    const move: Move = { ...MOVES.grab, damage: Math.min(b.damage, 24), stop: b.stop, heavy: true, height: b.at === 'head' ? 'high' : 'mid', lift: b.fling?.[1] ?? 0 };
+    const move: Move = { ...MOVES.grab, damage: Math.min(b.damage, 24), stop: b.stop, heavy: true, height: b.at === 'head' ? 'high' : 'mid', lift: b.fling?.[1] ?? 0, armed: d.armed };
     // Letting go without a blow makes no sound of its own. The floor does that.
-    if (b.kind !== 'shot' && (b.limb || (!last && b.damage > 4))) this.fight.emit({ type: 'hit', who: thug, by: mara, move: { ...move, effect: undefined }, angle, counter: false, ko, ...at });
+    if (b.kind !== 'shot' && (b.limb || (!last && b.damage > 4) || (last && d.armed && b.stop > 0.1))) this.fight.emit({ type: 'hit', who: thug, by: mara, move: { ...move, effect: undefined }, angle, counter: false, ko, ...at });
     this.fight.emit({ type: 'beat', who: thug, beat: b, ko, finisher: d.finisher, ...at });
     if (!last) {
       if (damage > 0) thug.animator.flinch(b.at.endsWith('L') ? 0.4 : -0.4, b.at === 'head' ? -0.9 : 0.6, 0.55);

@@ -60,6 +60,8 @@ export class WeaponHud {
   private readonly root: HTMLElement;
   private readonly label: HTMLElement;
   private readonly rounds: HTMLElement;
+  /** Fills while a beam weapon charges. */
+  private readonly cell: HTMLElement;
   private readonly prompt: HTMLElement;
   private readonly key: HTMLElement;
   private readonly action: HTMLElement;
@@ -71,6 +73,7 @@ export class WeaponHud {
     this.root = div('weapon', parent);
     this.label = this.root.appendChild(document.createElement('span'));
     this.rounds = div('rounds', this.root);
+    this.cell = div('cell', this.root);
     this.prompt = div('prompt', parent);
     this.key = this.prompt.appendChild(document.createElement('kbd'));
     this.second = this.prompt.appendChild(document.createElement('kbd'));
@@ -83,19 +86,23 @@ export class WeaponHud {
     this.root.classList.toggle('on', !!item);
     if (item) {
       const { name, ammo, shot } = item.weapon;
+      const { melee, stack } = item.weapon;
       const now = `${name} ${item.ammo} ${device}`;
       if (now !== this.shown) {
         this.shown = now;
         const throwKey = device === 'gamepad' ? 'RT' : 'F';
-        this.label.textContent = shot && item.ammo > 0 ? name : `${name}: ${throwKey} to throw`;
-        const total = shot ? Math.max(ammo, item.ammo) : 0;
+        this.label.textContent = shot && item.ammo > 0 ? name : shot?.recharge ? `${name}: recharging` : `${name}: ${throwKey} to throw`;
+        this.root.classList.toggle('worn', !!melee && item.ammo <= 4);
+        const total = shot || melee || stack ? Math.max(stack ? 0 : ammo, item.ammo) : 0;
         this.rounds.replaceChildren(...Array.from({ length: total }, (_, i) => {
           const pip = document.createElement('i');
           if (i >= item.ammo) pip.className = 'spent';
           return pip;
         }));
-        this.root.setAttribute('aria-label', shot ? `${name}, ${item.ammo} rounds` : name);
+        this.root.setAttribute('aria-label', shot ? `${name}, ${item.ammo} rounds` : melee ? `${name}, ${item.ammo} blows left` : stack ? `${name}, ${item.ammo} left` : name);
       }
+      this.cell.classList.toggle('on', mara.cell !== null);
+      if (mara.cell !== null) this.cell.style.setProperty('--full', mara.cell.toFixed(2));
     }
     // Throwing what she holds is on the weapon line already.
     const show = playing && choice && choice.kind !== 'toss' && mara.state !== 'dead';
@@ -109,7 +116,7 @@ export class WeaponHud {
       this.action.textContent = choice.item && choice.kind === 'pick' ? `Pick up ${WEAPONS[choice.item.kind].name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : GRABS[choice.kind];
       this.prompt.classList.toggle('now', choice.kind === 'catch' || choice.kind === 'disarm');
     }
-    this.mark.classList.toggle('on', !!item?.weapon.shot && !!target);
+    this.mark.classList.toggle('on', (!!item?.weapon.shot || !!item?.weapon.stack) && !!target);
     this.mark.classList.toggle('locked', !!target?.locked);
     if (target) this.mark.style.transform = `translate(${target.x.toFixed(1)}px, ${target.y.toFixed(1)}px)`;
   }

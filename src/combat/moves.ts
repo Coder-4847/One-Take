@@ -1,4 +1,5 @@
 import type { StrikeLimb } from './duets';
+import type { Style } from './weapons';
 
 /** Every number behind the fight. Timing lives in the clips as `hit`, `chain` and `free`, so the pose editor changes it too. */
 /** `flinch` shakes the body without interrupting it. */
@@ -31,6 +32,8 @@ export interface Move {
   /** Cannot be parried or blocked. Dodge it. Light hits do not interrupt it either. */
   unblockable?: boolean;
   effect?: Effect;
+  /** Struck with the weapon in the hand, whose length, force and weight are added to the numbers here. */
+  armed?: boolean;
   /** What it hits with, so the blow can be guided onto his body. */
   limb?: StrikeLimb;
   /** Seconds before the hit in which she covers the ground. Leaps use most of the wind-up. */
@@ -42,20 +45,43 @@ export type MoveName =
   | 'jab' | 'cross' | 'hook' | 'roundhouse' | 'spinkick' | 'uppercut' | 'sweep'
   | 'elbow' | 'bodyhook' | 'knee' | 'backfist' | 'pushkick' | 'legkick' | 'axekick'
   | 'superman' | 'flyingknee' | 'flyingkick' | 'slidekick' | 'divekick'
-  | 'toss' | 'disarm' | 'grab'
+  | 'toss' | 'flick' | 'flickBack' | 'disarm' | 'grab'
+  | 'katanaCut' | 'katanaBack' | 'katanaRise' | 'katanaSpin' | 'katanaOver' | 'katanaThrust' | 'katanaDash'
+  | 'knifeSlash' | 'knifeBack' | 'knifeStab' | 'knifeSpin' | 'knifeLunge'
+  | 'clubSwing' | 'clubBack' | 'clubLow' | 'clubUp' | 'clubOver'
   | ThugMove;
 export type ThugMove =
   | 'thugStraight' | 'thugSwing' | 'thugKick' | 'thugShoot' | 'thugHook' | 'thugElbow' | 'thugBody' | 'thugKnee' | 'thugUpper'
-  | 'thugBack' | 'thugLow' | 'thugPush' | 'thugRound' | 'thugLeap' | 'thugSweep';
+  | 'thugBack' | 'thugLow' | 'thugPush' | 'thugRound' | 'thugLeap' | 'thugSweep'
+  | 'thugSlash' | 'thugBackSlash' | 'thugChop' | 'thugStab' | 'thugFlick';
 
 /**
  * How a string can begin, by where the stick points compared with the opponent. The first one that
  * was not used a moment ago is played, so the same button does not give the same move every time.
  */
-export const OPENERS: Record<'light' | 'heavy', Record<'none' | 'toward' | 'side' | 'away', MoveName[]>> = {
+export type Openers = Record<'light' | 'heavy', Record<'none' | 'toward' | 'side' | 'away', MoveName[]>>;
+export const OPENERS: Openers = {
   light: { none: ['jab', 'elbow'], toward: ['jab', 'elbow'], side: ['bodyhook', 'jab'], away: ['backfist', 'jab'] },
   heavy: { none: ['roundhouse', 'legkick'], toward: ['roundhouse', 'axekick'], side: ['legkick', 'roundhouse'], away: ['pushkick', 'legkick'] },
 };
+
+/** The same with a hand weapon. Kicks stay in the mix, so nobody forgets she has feet. */
+export const ARMED_OPENERS: Record<Style, Openers> = {
+  katana: {
+    light: { none: ['katanaCut', 'katanaRise'], toward: ['katanaCut', 'katanaRise'], side: ['katanaBack', 'katanaCut'], away: ['katanaRise', 'katanaBack'] },
+    heavy: { none: ['katanaOver', 'katanaThrust'], toward: ['katanaThrust', 'katanaOver'], side: ['katanaSpin', 'katanaOver'], away: ['pushkick', 'katanaThrust'] },
+  },
+  knife: {
+    light: { none: ['knifeSlash', 'knifeStab'], toward: ['knifeSlash', 'knifeStab'], side: ['knifeBack', 'knifeSlash'], away: ['knifeStab', 'knifeBack'] },
+    heavy: { none: ['knifeLunge', 'legkick'], toward: ['knifeLunge', 'knifeSpin'], side: ['knifeSpin', 'legkick'], away: ['pushkick', 'knifeLunge'] },
+  },
+  club: {
+    light: { none: ['clubSwing', 'clubLow'], toward: ['clubSwing', 'clubBack'], side: ['clubBack', 'clubLow'], away: ['clubLow', 'clubSwing'] },
+    heavy: { none: ['clubOver', 'clubUp'], toward: ['clubOver', 'clubUp'], side: ['clubUp', 'roundhouse'], away: ['pushkick', 'clubOver'] },
+  },
+};
+/** Out of a sprint. Without an entry she leaps as she does with empty hands. */
+export const ARMED_RUN: Partial<Record<Style, MoveName>> = { katana: 'katanaDash' };
 
 /**
  * What the thug strings together. `far` ones start outside arm's length and close the distance.
@@ -93,6 +119,21 @@ export const GUNMAN_STRINGS: ThugString[] = [
   { moves: ['thugPush'], far: true },
 ];
 
+/** With something in his hand. Kicks and shoves keep her guessing. */
+export const ARMED_STRINGS: ThugString[] = [
+  { moves: ['thugSlash', 'thugBackSlash'], weight: 1.5 },
+  { moves: ['thugSlash'] },
+  { moves: ['thugBackSlash', 'thugKick'] },
+  { moves: ['thugStab'], weight: 1.2 },
+  { moves: ['thugSlash', 'thugBackSlash', 'thugChop'] },
+  { moves: ['thugChop'] },
+  { moves: ['thugLow', 'thugSlash'] },
+  { moves: ['thugBackSlash', 'thugPush'], weight: 0.8 },
+  { moves: ['thugStab'], far: true, weight: 1.4 },
+  { moves: ['thugChop'], far: true },
+  { moves: ['thugPush', 'thugSlash'], far: true },
+];
+
 export const MOVES: Record<MoveName, Move> = {
   // Mara, first string: straight lines, ending in the spin kick. Heavy branches off at every step.
   jab: { clip: 'jab', damage: 5, posture: 7, range: 1.0, reach: 1.5, arc: 80, lunge: 1.7, reaction: 'head', push: 2.2, lift: 0, side: 1, height: 'high', stop: 0.055, limb: 'handL', next: { light: 'cross', heavy: 'sweep' } },
@@ -124,6 +165,33 @@ export const MOVES: Record<MoveName, Move> = {
   disarm: { clip: 'disarm', damage: 4, posture: 26, range: 0.86, reach: 2.2, arc: 200, lunge: 1.5, reaction: 'stagger', push: 2.2, lift: 0, side: 1, height: 'high', stop: 0.07, effect: 'disarm', next: {} },
   grab: { clip: 'grab', damage: 15, posture: 20, range: 0.78, reach: 1.25, arc: 120, lunge: 0.9, reaction: 'down', push: 5.6, lift: 4, side: 1, height: 'mid', stop: 0.05, heavy: true, effect: 'grab', next: {} },
 
+  // Stars. Quick enough to throw one between two punches.
+  flick: { clip: 'flick', damage: 0, posture: 0, range: 0, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 1.4, lift: 0, side: -1, height: 'high', stop: 0.03, effect: 'toss', next: {} },
+  flickBack: { clip: 'flickBack', damage: 0, posture: 0, range: 0, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 1.4, lift: 0, side: 1, height: 'high', stop: 0.03, effect: 'toss', next: {} },
+
+  // Katana: two hands, long lines. Down, back, up, round.
+  katanaCut: { clip: 'katanaCut', armed: true, damage: 11, posture: 13, range: 0.96, reach: 1.5, arc: 110, lunge: 1.9, reaction: 'turn', push: 2.4, lift: 0, side: 1, height: 'high', stop: 0.085, next: { light: 'katanaBack', heavy: 'katanaThrust' } },
+  katanaBack: { clip: 'katanaBack', armed: true, damage: 12, posture: 14, range: 0.96, reach: 1.52, arc: 140, lunge: 1.6, reaction: 'body', push: 2.6, lift: 0, side: -1, height: 'mid', stop: 0.085, next: { light: 'katanaRise', heavy: 'katanaOver' } },
+  katanaRise: { clip: 'katanaRise', armed: true, damage: 13, posture: 17, range: 0.94, reach: 1.5, arc: 100, lunge: 1.6, reaction: 'stagger', push: 3.4, lift: 0, side: 1, height: 'high', stop: 0.1, heavy: true, next: { light: 'katanaSpin', heavy: 'katanaSpin' } },
+  katanaSpin: { clip: 'katanaSpin', armed: true, damage: 21, posture: 28, range: 0.94, reach: 1.6, arc: 200, lunge: 1.8, reaction: 'down', push: 6, lift: 2.4, side: 1, height: 'mid', stop: 0.16, heavy: true, next: {} },
+  katanaOver: { clip: 'katanaOver', armed: true, damage: 19, posture: 34, range: 0.98, reach: 1.54, arc: 60, lunge: 1.9, reaction: 'stagger', push: 3, lift: 0, side: 1, height: 'high', stop: 0.15, heavy: true, next: { light: 'katanaRise', heavy: 'katanaThrust' } },
+  katanaThrust: { clip: 'katanaThrust', armed: true, damage: 18, posture: 24, range: 1.04, reach: 1.7, arc: 46, lunge: 2.4, reaction: 'stagger', push: 5.4, lift: 0, side: 1, height: 'mid', stop: 0.13, heavy: true, next: { light: 'katanaBack', heavy: 'katanaSpin' } },
+  katanaDash: { clip: 'katanaDash', armed: true, damage: 20, posture: 30, range: 0.86, reach: 1.6, arc: 130, lunge: 3.8, reaction: 'down', push: 4, lift: 2, side: -1, height: 'mid', stop: 0.17, heavy: true, leap: true, next: { light: 'katanaRise', heavy: 'katanaSpin' } },
+
+  // Knife: short, fast and close.
+  knifeSlash: { clip: 'knifeSlash', armed: true, damage: 7, posture: 7, range: 0.84, reach: 1.42, arc: 110, lunge: 1.8, reaction: 'head', push: 1.7, lift: 0, side: 1, height: 'high', stop: 0.055, next: { light: 'knifeBack', heavy: 'knifeLunge' } },
+  knifeBack: { clip: 'knifeBack', armed: true, damage: 8, posture: 8, range: 0.84, reach: 1.42, arc: 130, lunge: 1.5, reaction: 'turn', push: 1.8, lift: 0, side: -1, height: 'high', stop: 0.06, next: { light: 'knifeStab', heavy: 'legkick' } },
+  knifeStab: { clip: 'knifeStab', armed: true, damage: 10, posture: 11, range: 0.9, reach: 1.46, arc: 60, lunge: 1.6, reaction: 'body', push: 2, lift: 0, side: 1, height: 'mid', stop: 0.08, next: { light: 'knifeSpin', heavy: 'pushkick' } },
+  knifeSpin: { clip: 'knifeSpin', armed: true, damage: 15, posture: 20, range: 0.9, reach: 1.5, arc: 170, lunge: 1.6, reaction: 'stagger', push: 4.4, lift: 0, side: 1, height: 'high', stop: 0.12, heavy: true, next: { light: 'knifeStab', heavy: 'knifeLunge' } },
+  knifeLunge: { clip: 'knifeLunge', armed: true, damage: 18, posture: 24, range: 0.98, reach: 1.6, arc: 60, lunge: 2.8, reaction: 'down', push: 3.6, lift: 1.4, side: -1, height: 'high', stop: 0.14, heavy: true, next: {} },
+
+  // Club: baton and wok. Each swing comes out of the hips.
+  clubSwing: { clip: 'clubSwing', armed: true, damage: 10, posture: 15, range: 0.88, reach: 1.42, arc: 120, lunge: 1.8, reaction: 'turn', push: 3, lift: 0, side: 1, height: 'high', stop: 0.09, next: { light: 'clubBack', heavy: 'clubLow' } },
+  clubBack: { clip: 'clubBack', armed: true, damage: 11, posture: 16, range: 0.88, reach: 1.44, arc: 130, lunge: 1.5, reaction: 'turn', push: 3, lift: 0, side: -1, height: 'high', stop: 0.095, next: { light: 'clubLow', heavy: 'clubUp' } },
+  clubLow: { clip: 'clubLow', armed: true, damage: 9, posture: 18, range: 0.9, reach: 1.46, arc: 130, lunge: 1.5, reaction: 'leg', push: 1.8, lift: 0, side: 1, height: 'mid', stop: 0.09, next: { light: 'clubOver', heavy: 'clubUp' } },
+  clubUp: { clip: 'clubUp', armed: true, damage: 15, posture: 24, range: 0.84, reach: 1.4, arc: 80, lunge: 1.6, reaction: 'down', push: 2.6, lift: 5, side: 1, height: 'high', stop: 0.15, heavy: true, next: {} },
+  clubOver: { clip: 'clubOver', armed: true, damage: 18, posture: 32, range: 0.92, reach: 1.5, arc: 70, lunge: 2, reaction: 'down', push: 1.8, lift: 0.8, side: 1, height: 'high', stop: 0.16, heavy: true, next: {} },
+
   // The thug. Slow wind-ups that can be read, then a fast strike.
   thugStraight: { clip: 'thugStraight', damage: 9, posture: 24, range: 1.08, reach: 1.5, arc: 60, lunge: 1.5, reaction: 'head', push: 2.8, lift: 0, side: -1, height: 'high', stop: 0.07, limb: 'handR', next: {} },
   thugSwing: { clip: 'thugSwing', damage: 14, posture: 36, range: 0.9, reach: 1.45, arc: 120, lunge: 1.5, reaction: 'stagger', push: 3.8, lift: 0, side: -1, height: 'high', stop: 0.09, limb: 'handL', heavy: true, next: {} },
@@ -139,6 +207,12 @@ export const MOVES: Record<MoveName, Move> = {
   thugRound: { clip: 'thugRound', damage: 15, posture: 38, range: 1.18, reach: 1.68, arc: 110, lunge: 1.9, reaction: 'stagger', push: 4.6, lift: 0, side: 1, height: 'high', stop: 0.11, limb: 'footR', heavy: true, next: {} },
   thugLeap: { clip: 'thugLeap', damage: 13, posture: 34, range: 1.02, reach: 1.62, arc: 70, lunge: 3.1, reaction: 'stagger', push: 5, lift: 0, side: -1, height: 'high', stop: 0.11, limb: 'handR', heavy: true, leap: true, next: {} },
   thugSweep: { clip: 'thugSweep', damage: 9, posture: 0, range: 1.04, reach: 1.56, arc: 140, lunge: 1.5, reaction: 'down', push: 1.6, lift: 1.4, side: 1, height: 'low', stop: 0.1, limb: 'footR', heavy: true, unblockable: true, next: {} },
+  // With a hand weapon. Longer reach and more damage, so they start slower than his fists.
+  thugSlash: { clip: 'thugSlash', armed: true, damage: 11, posture: 26, range: 0.92, reach: 1.36, arc: 110, lunge: 1.7, reaction: 'turn', push: 2.8, lift: 0, side: 1, height: 'high', stop: 0.09, next: {} },
+  thugBackSlash: { clip: 'thugBackSlash', armed: true, damage: 11, posture: 26, range: 0.92, reach: 1.38, arc: 120, lunge: 1.6, reaction: 'body', push: 2.8, lift: 0, side: -1, height: 'mid', stop: 0.09, next: {} },
+  thugChop: { clip: 'thugChop', armed: true, damage: 17, posture: 42, range: 0.98, reach: 1.42, arc: 50, lunge: 1.9, reaction: 'stagger', push: 3.4, lift: 0, side: 1, height: 'high', stop: 0.12, heavy: true, next: {} },
+  thugStab: { clip: 'thugStab', armed: true, damage: 14, posture: 30, range: 1.02, reach: 1.5, arc: 44, lunge: 2.4, reaction: 'stagger', push: 3.6, lift: 0, side: 1, height: 'mid', stop: 0.1, heavy: true, next: {} },
+  thugFlick: { clip: 'thugFlick', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 1.6, lift: 0, side: 1, height: 'mid', stop: 0.05, effect: 'toss', next: {} },
   thugShoot: { clip: 'thugAim', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 2.4, lift: 0, side: 1, height: 'mid', stop: 0.06, effect: 'shoot', next: {} },
 };
 
@@ -193,6 +267,10 @@ export const COMBAT = {
   /** He misses by moving targets further than this from his line, in metres. */
   bodyRadius: 0.34,
   disarmReach: 1.95,
+  /** Share of an armed blow that goes through a guard of bare arms. */
+  edgeThrough: 0.22,
+  /** Share of its damage that a bullet keeps when a blade sends it back. */
+  returned: 0.7,
   grabReach: 1.5,
   pickupReach: 1.5,
   catchReach: 2.1,

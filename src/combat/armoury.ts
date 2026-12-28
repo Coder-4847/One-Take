@@ -41,14 +41,21 @@ export class Armoury {
     return item;
   }
 
+  /** One piece out of a hand that holds several. */
+  single(kind: WeaponKind) {
+    const item = new Item(kind, null, 1);
+    this.items.push(item);
+    return item;
+  }
+
   /** Closest free item, measured flat along the floor. */
   nearest(from: P, state: 'rest' | 'air', reach: number, minY: number, maxY: number) {
     let best: Item | null = null, distance = reach;
     for (const item of this.items) {
-      if (item.gone || item.state !== state || item.thrower) continue;
+      if (item.gone || item.pin || item.state !== state || item.thrower) continue;
       const height = item.p.y - from.y;
       const d = Math.hypot(item.p.x - from.x, item.p.z - from.z);
-      if (d >= distance || height < minY || height > maxY) continue;
+      if (d >= distance || height < minY || height > (item.stuck ? 2.2 : maxY)) continue;
       best = item;
       distance = d;
     }
@@ -75,21 +82,21 @@ export class Armoury {
 }
 
 /** Turns a shot into a blow the fight can judge like any other. */
-export function shotMove(kind: WeaponKind, distance: number, byThug: boolean): Move {
+export function shotMove(kind: WeaponKind, distance: number, byThug: boolean, power = 1): Move {
   const w = WEAPONS[kind], s = w.shot!;
   const base = MOVES.thugShoot;
-  const heavy = s.pellets > 1;
+  const heavy = s.pellets > 1 || s.posture >= 30;
   if (byThug) {
     const t = w.thug!;
-    return { ...base, damage: heavy ? t.damage * lerp(1, 0.35, remap(distance, 3, 9)) : t.damage, reaction: t.reaction, posture: 10, heavy, stop: 0.05 };
+    return { ...base, damage: s.pellets > 1 ? t.damage * lerp(1, 0.35, remap(distance, 3, 9)) : t.damage, reaction: t.reaction, posture: 10, heavy, stop: 0.05 };
   }
   const close = distance < COMBAT.pointBlank;
   const reach = clamp(remap(distance, s.near, s.far), 0, 1);
   return {
     ...base,
-    damage: lerp(s.damage, s.farDamage, reach) * (close ? 1.2 : 1),
-    posture: s.posture * lerp(1, 0.5, reach),
-    reaction: close ? s.closeReaction : heavy && reach > 0.8 ? 'body' : s.reaction,
+    damage: lerp(s.damage, s.farDamage, reach) * (close && !s.beam ? 1.2 : 1) * power,
+    posture: s.posture * (s.beam ? 1 : lerp(1, 0.5, reach)) * power,
+    reaction: power < 0.85 ? (power < 0.5 ? 'body' : 'stagger') : close ? s.closeReaction : s.pellets > 1 && reach > 0.8 ? 'body' : s.reaction,
     push: s.push * lerp(1, 0.4, reach), lift: s.lift, stop: s.stop * (close ? 1.7 : 1),
     height: close || !heavy ? 'mid' : 'high', heavy,
   };

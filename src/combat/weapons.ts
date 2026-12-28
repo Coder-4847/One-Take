@@ -1,7 +1,14 @@
 import type { Reaction } from './moves';
 
-/** Every weapon as plain data. Model space: the barrel points along +z, up is +y, the grip is at the origin. */
-export type WeaponKind = 'pistol' | 'smg' | 'shotgun' | 'bottle';
+/**
+ * Every weapon as plain data. Model space: the barrel or blade points along +z, up is +y, and the
+ * grip is at the origin. A cutting edge faces -y, toward the knuckles.
+ */
+export type WeaponKind =
+  | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun'
+  | 'laserpistol' | 'laserrifle'
+  | 'knife' | 'katana' | 'baton' | 'wok'
+  | 'shuriken' | 'bottle';
 
 export interface Shot {
   /** Per trigger pull, up close and beyond `far` metres. */
@@ -24,11 +31,38 @@ export interface Shot {
   spread: number;
   /** Strength of the kick in arms, camera and controller. */
   kick: number;
+  /** A beam of light instead of a bullet, in this colour. */
+  beam?: number;
+  /** Seconds of holding the trigger for a full charge. A quick press still fires a weak one. */
+  charge?: number;
+  /** Seconds until a spent cell has filled again. */
+  recharge?: number;
+}
+
+/** Which set of moves a hand weapon is used with. */
+export type Style = 'katana' | 'knife' | 'club';
+
+export interface Melee {
+  style: Style;
+  /** Metres it adds to the reach of a strike. */
+  length: number;
+  /** Multiplies damage, and balance taken. */
+  force: number;
+  heft: number;
+  /** Where the edge begins and ends along the weapon, for the trail behind it. */
+  edge: [number, number];
+  /** Colour of the trail. */
+  trail: number;
+  /** What it does to bullets on a well-timed parry, or all the time while blocking. */
+  bullets?: 'parry' | 'block';
+  sound: 'blade' | 'club' | 'pan' | 'shock';
 }
 
 export interface Weapon {
   name: string;
   shot?: Shot;
+  melee?: Melee;
+  /** Rounds, cells, pieces in the hand, or how many blows it lasts. */
   ammo: number;
   /** Held with two hands. `fore` is the distance from the grip to the other hand. */
   long?: boolean;
@@ -37,10 +71,14 @@ export interface Weapon {
   /** Height of the barrel above the grip. */
   bore: number;
   /** What it does when thrown at someone. */
-  thrown: { damage: number; posture: number; breaks?: boolean };
+  thrown: { damage: number; posture: number; breaks?: boolean; sticks?: boolean; light?: boolean; speed?: number };
+  /** Several in one hand, thrown one by one. */
+  stack?: boolean;
   /** Rounds in the thug's copy, shots per attack, and damage of each to Mara. */
   thug?: { ammo: number; burst: number; interval: number; damage: number; reaction: Reaction };
 }
+
+const RED = 0xff3448, CYAN = 0x4ff0ff;
 
 export const WEAPONS: Record<WeaponKind, Weapon> = {
   pistol: {
@@ -49,11 +87,23 @@ export const WEAPONS: Record<WeaponKind, Weapon> = {
     thrown: { damage: 9, posture: 22 },
     thug: { ammo: 6, burst: 1, interval: 0, damage: 13, reaction: 'body' },
   },
+  revolver: {
+    name: 'Revolver', ammo: 5, muzzle: 0.25, bore: 0.06,
+    shot: { damage: 28, farDamage: 19, near: 2.5, far: 8, posture: 30, reaction: 'stagger', closeReaction: 'down', push: 5, lift: 2, stop: 0.1, interval: 0.46, pellets: 1, spread: 0, kick: 1.9 },
+    thrown: { damage: 11, posture: 28 },
+    thug: { ammo: 4, burst: 1, interval: 0, damage: 17, reaction: 'stagger' },
+  },
   smg: {
     name: 'SMG', ammo: 24, muzzle: 0.26, bore: 0.05,
     shot: { damage: 5.5, farDamage: 3, near: 2, far: 6, posture: 5, reaction: 'flinch', closeReaction: 'body', push: 1.1, lift: 0, stop: 0.016, interval: 0.085, auto: true, pellets: 1, spread: 2.2, kick: 0.5 },
     thrown: { damage: 10, posture: 24 },
     thug: { ammo: 15, burst: 5, interval: 0.09, damage: 4, reaction: 'flinch' },
+  },
+  rifle: {
+    name: 'Rifle', ammo: 18, long: true, fore: 0.3, muzzle: 0.56, bore: 0.05,
+    shot: { damage: 9, farDamage: 7, near: 4, far: 11, posture: 9, reaction: 'body', closeReaction: 'stagger', push: 1.7, lift: 0, stop: 0.026, interval: 0.125, auto: true, pellets: 1, spread: 1.1, kick: 0.85 },
+    thrown: { damage: 13, posture: 32 },
+    thug: { ammo: 12, burst: 3, interval: 0.11, damage: 6.5, reaction: 'body' },
   },
   shotgun: {
     name: 'Shotgun', ammo: 4, long: true, fore: 0.27, muzzle: 0.52, bore: 0.05,
@@ -61,8 +111,47 @@ export const WEAPONS: Record<WeaponKind, Weapon> = {
     thrown: { damage: 13, posture: 34 },
     thug: { ammo: 3, burst: 1, interval: 0, damage: 24, reaction: 'stagger' },
   },
+  laserpistol: {
+    name: 'Laser pistol', ammo: 6, muzzle: 0.2, bore: 0.045,
+    shot: { damage: 12, farDamage: 12, near: 2, far: 20, posture: 10, reaction: 'flinch', closeReaction: 'body', push: 1.2, lift: 0, stop: 0.02, interval: 0.16, pellets: 1, spread: 0, kick: 0.35, beam: CYAN, recharge: 0.8 },
+    thrown: { damage: 9, posture: 22 },
+    thug: { ammo: 6, burst: 2, interval: 0.2, damage: 7, reaction: 'body' },
+  },
+  laserrifle: {
+    name: 'Laser rifle', ammo: 5, long: true, fore: 0.29, muzzle: 0.6, bore: 0.052,
+    shot: { damage: 44, farDamage: 44, near: 2, far: 30, posture: 48, reaction: 'down', closeReaction: 'down', push: 8, lift: 2.8, stop: 0.14, interval: 0.5, pellets: 1, spread: 0, kick: 1.7, beam: RED, charge: 0.75, recharge: 4 },
+    thrown: { damage: 14, posture: 36 },
+    thug: { ammo: 4, burst: 1, interval: 0, damage: 22, reaction: 'stagger' },
+  },
+  knife: {
+    name: 'Knife', ammo: 22, muzzle: 0.27, bore: 0,
+    melee: { style: 'knife', length: 0.12, force: 1, heft: 0.9, edge: [0.07, 0.27], trail: 0xdfeaf2, sound: 'blade' },
+    thrown: { damage: 24, posture: 26, sticks: true, speed: 20 },
+  },
+  katana: {
+    name: 'Katana', ammo: 24, muzzle: 0.8, bore: 0,
+    melee: { style: 'katana', length: 0.42, force: 1.25, heft: 1, edge: [0.16, 0.8], trail: 0xcfe6ff, bullets: 'parry', sound: 'blade' },
+    thrown: { damage: 26, posture: 34, sticks: true, speed: 18 },
+  },
+  baton: {
+    name: 'Shock baton', ammo: 20, muzzle: 0.52, bore: 0,
+    melee: { style: 'club', length: 0.26, force: 0.9, heft: 1.7, edge: [0.2, 0.52], trail: 0x63c8ff, sound: 'shock' },
+    thrown: { damage: 10, posture: 40 },
+  },
+  wok: {
+    name: 'Wok', ammo: 20, muzzle: 0.5, bore: 0,
+    melee: { style: 'club', length: 0.2, force: 1.1, heft: 1.25, edge: [0.2, 0.5], trail: 0xffd9a0, bullets: 'block', sound: 'pan' },
+    thrown: { damage: 14, posture: 45 },
+  },
+  shuriken: {
+    name: 'Shuriken', ammo: 8, muzzle: 0.05, bore: 0, stack: true,
+    thrown: { damage: 11, posture: 15, sticks: true, light: true, speed: 24 },
+    thug: { ammo: 9, burst: 1, interval: 0, damage: 9, reaction: 'body' },
+  },
   bottle: { name: 'Bottle', ammo: 0, muzzle: 0.2, bore: 0, thrown: { damage: 8, posture: 45, breaks: true } },
 };
 
 /** What the thug brings, round after round. */
-export const ROUNDS: (WeaponKind | null)[] = ['pistol', null, 'shotgun', 'smg'];
+export const ROUNDS: (WeaponKind | null)[] = [
+  'pistol', null, 'shotgun', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'revolver',
+];

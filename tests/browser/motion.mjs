@@ -1,6 +1,6 @@
 /**
  * Draws motion strips to .shots/motion-<set>.png, for judging animation by eye.
- * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`. They can run at the same time.
+ * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last`. They can run at the same time.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ try {
   playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
 }
 const set = process.argv[2] ?? 'move';
-const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends', 'turns', 'enemy'].indexOf(set);
+const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends', 'turns', 'enemy', 'katana', 'katana2', 'knife', 'club', 'stars', 'beams', 'armed', 'last'].indexOf(set);
 mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -79,6 +79,8 @@ const { image, slide } = await page.evaluate(async (want) => {
     });
   };
   const solo = (name) => { meet(1.25); thug.streak = -9; mara.attack(name, Math.PI); };
+  const withWeapon = (kind, move, distance = 1.7) => () => { armed(kind, distance)(); thug.streak = -9; mara.attack(move, Math.PI); };
+  const sentWith = (kind, move) => () => { meet(2.2); arm(thug, kind); run(0.3); thug.attack(move, thug.toward(mara).angle); };
   const duet = (name, mirror = false, gun = null) => { meet(1.2); if (gun) { arm(mara, gun); run(0.4); } thug.health = 60; fight.stunt.start(name, mirror); };
   /** Keeps pressing a button while the pictures are taken. */
 
@@ -210,6 +212,65 @@ const { image, slide } = await page.evaluate(async (want) => {
       ['leap', side, 0.05, 0.095, () => { meet(3.2); thug.attack('thugLeap', thug.toward(mara).angle); }],
       ['sweep', side, 0.05, 0.1, sent('thugSweep')],
     ],
+    katana: [
+      ['guard', side, 0.5, 0.2, armed('katana', 2.6)],
+      ['cut', side, 0.02, 0.05, withWeapon('katana', 'katanaCut')],
+      ['return cut', side, 0.02, 0.05, withWeapon('katana', 'katanaBack')],
+      ['rising cut', side, 0.02, 0.055, withWeapon('katana', 'katanaRise')],
+      ['spinning cut', side, 0.02, 0.075, withWeapon('katana', 'katanaSpin')],
+      ['spinning cut, front', front + 2.6, 0.02, 0.075, withWeapon('katana', 'katanaSpin')],
+    ],
+    katana2: [
+      ['overhead', side, 0.02, 0.07, withWeapon('katana', 'katanaOver')],
+      ['thrust', side, 0.02, 0.065, withWeapon('katana', 'katanaThrust')],
+      ['running cut', side, 0.02, 0.075, withWeapon('katana', 'katanaDash', 3.4)],
+      ['string', front + 2.4, 0.05, 0.13, () => { armed('katana', 1.6)(); string('light', 4, true); }],
+      ['run', side, 0.7, 0.057, () => { armed('katana', 9)(); key('keydown', 'KeyW'); }],
+      ['block and parry a bullet', side, 0.01, 0.07, () => { armed('katana', 3)(); arm(thug, 'pistol'); run(0.2); fight.sendThug('thugShoot'); run(0.6); key('keydown', 'KeyQ'); }],
+    ],
+    knife: [
+      ['guard', side, 0.5, 0.2, armed('knife', 2.6)],
+      ['slash', side, 0.02, 0.045, withWeapon('knife', 'knifeSlash')],
+      ['return slash', side, 0.02, 0.045, withWeapon('knife', 'knifeBack')],
+      ['stab', side, 0.02, 0.05, withWeapon('knife', 'knifeStab')],
+      ['spin', side, 0.02, 0.07, withWeapon('knife', 'knifeSpin')],
+      ['lunge', side, 0.02, 0.06, withWeapon('knife', 'knifeLunge')],
+    ],
+    club: [
+      ['guard', side, 0.5, 0.2, armed('wok', 2.6)],
+      ['swing', side, 0.02, 0.055, withWeapon('baton', 'clubSwing')],
+      ['backhand', side, 0.02, 0.055, withWeapon('wok', 'clubBack')],
+      ['low', side, 0.02, 0.055, withWeapon('baton', 'clubLow')],
+      ['upswing', side, 0.02, 0.06, withWeapon('wok', 'clubUp')],
+      ['overhead', side, 0.02, 0.07, withWeapon('baton', 'clubOver')],
+    ],
+    stars: [
+      ['two stars', side, 0.01, 0.045, armed('shuriken', 3, () => { act({ shoot: true }); })],
+      ['two stars, front', front + 2.6, 0.01, 0.045, armed('shuriken', 3, () => { act({ shoot: true }); auto = null; })],
+      ['he throws one', side, 0.05, 0.1, () => { meet(3.4); arm(thug, 'shuriken'); run(0.3); fight.sendThug('thugFlick'); }],
+      ['parried back', side, 0.01, 0.07, () => { meet(3.4); arm(thug, 'shuriken'); run(0.3); fight.sendThug('thugFlick'); run(0.56); key('keydown', 'KeyQ'); }],
+    ],
+    beams: [
+      ['laser pistol', side, 0.03, 0.03, armed('laserpistol', 3, () => { act({ shoot: true }); })],
+      ['laser rifle, charging', side, 0.05, 0.1, armed('laserrifle', 3.4, () => { key('keydown', 'KeyF'); })],
+      ['laser rifle, full', side, 0.0, 0.035, armed('laserrifle', 3.4, () => { key('keydown', 'KeyF'); run(1); key('keyup', 'KeyF'); })],
+      ['rifle', side, 0.01, 0.045, armed('rifle', 3.4, () => { key('keydown', 'KeyF'); })],
+      ['revolver', side, 0.01, 0.05, armed('revolver', 3, () => { act({ shoot: true }); })],
+    ],
+    armed: [
+      ['slash', side, 0.05, 0.09, sentWith('katana', 'thugSlash')],
+      ['backhand slash', side, 0.05, 0.085, sentWith('knife', 'thugBackSlash')],
+      ['chop', side, 0.05, 0.115, sentWith('katana', 'thugChop')],
+      ['stab', side, 0.05, 0.09, sentWith('katana', 'thugStab')],
+      ['baton', front + 2.6, 0.05, 0.09, sentWith('baton', 'thugSlash')],
+    ],
+    last: [
+      ['one cut', side, 0.08, 0.1, () => duet('cut', false, 'katana')],
+      ['one cut, late', side, 0.85, 0.13, () => duet('cut', false, 'katana')],
+      ['one cut, front', front, 0.2, 0.17, () => duet('cut', false, 'katana')],
+      ['home run', side, 0.08, 0.11, () => duet('club', false, 'baton')],
+      ['home run, late', side, 0.95, 0.1, () => duet('club', false, 'wok')],
+    ],
     ends: [
       ['over the top, the throw', side, 1.75, 0.09, () => duet('over')],
       ['over the top, the throw, front', front, 1.75, 0.09, () => duet('over')],
@@ -243,7 +304,7 @@ const { image, slide } = await page.evaluate(async (want) => {
   run(1.5);
   let walking = false;
   for (const [row, [name, angle, warm, gap, start]] of rows.entries()) {
-    for (const c of ['KeyW', 'KeyS', 'KeyD', 'KeyQ', 'ShiftLeft', 'Space']) key('keyup', c);
+    for (const c of ['KeyW', 'KeyS', 'KeyD', 'KeyQ', 'ShiftLeft', 'Space', 'KeyF']) key('keyup', c);
     if (walking) { key('keydown', 'KeyC'); run(0.05); key('keyup', 'KeyC'); }
     walking = name.startsWith('walk');
     auto = null;

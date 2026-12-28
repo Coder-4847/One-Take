@@ -46,6 +46,8 @@ export class Fighter {
   /** Where the gun points, as a world direction. */
   gunYaw = 0;
   gunPitch = 0;
+  /** 0 to 1 while a beam weapon fills up under a held trigger, or null. */
+  cell: number | null = null;
   /** 0 to 1 while winding up a running attack, or null. */
   charge: number | null = null;
   /** Makes the current move hit harder and carry further. */
@@ -131,6 +133,30 @@ export class Fighter {
     return !!this.held?.weapon.shot && this.held.ammo > 0;
   }
 
+  /** What the hand weapon he or she holds is like, if it is one. */
+  get melee() {
+    return this.held?.weapon.melee ?? null;
+  }
+  /** Can hurt from a distance: a loaded gun, or stars to throw. */
+  get ranged() {
+    return this.armed || (!!this.held?.weapon.stack && this.held.ammo > 0);
+  }
+  /** Metres the weapon adds to a strike made with it. */
+  reachWith(move: Move) {
+    return move.armed ? this.melee?.length ?? 0 : 0;
+  }
+  /** The fighting stance that goes with what is in the hand. */
+  get stance() {
+    const style = this.melee?.style;
+    return style ? `${style}Guard` : this.name === 'thug' ? 'brawl' : 'guard';
+  }
+  /** Blocks and parries are made with the weapon. Knives and clubs share theirs. */
+  defence(clip: 'block' | 'parry' | 'blockHit') {
+    const style = this.melee?.style;
+    if (!style) return clip;
+    return `${style === 'katana' ? 'katana' : 'club'}${clip === 'parry' ? 'Parry' : 'Block'}`;
+  }
+
   /** Still points the gun for a moment after the last round. */
   get armedOrSpent() {
     return !!this.held?.weapon.shot;
@@ -162,6 +188,7 @@ export class Fighter {
     this.health = this.maxHealth;
     this.posture = this.parryLeft = this.counter = this.postureWait = this.streak = this.aiming = this.shotWait = 0;
     this.held = null;
+    this.cell = null;
     this.slide.x = this.slide.z = 0;
     this.ragdoll = null;
     this.free();

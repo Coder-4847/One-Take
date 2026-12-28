@@ -120,6 +120,11 @@ export const SOUNDSTAGE: StageData = {
     ...[[3.55, 4.95], [4.45, 4.95], [3.55, 6.75], [4.45, 6.75]].map(([x, z]): Piece => ({ kind: 'box', at: [x, 0, z], size: [0.08, 0.74, 0.08], color: C.steelDark })),
     { kind: 'box', at: [4, 0.2, 5.85], size: [0.9, 0.04, 1.8], color: C.steelDark },
 
+    // The long table opposite: blades, clubs, and what the prop master says is not real yet.
+    { kind: 'box', at: [-4, 0.74, 6.3], size: [1.15, 0.06, 4.3], color: C.brace },
+    ...[[-4.48, 4.3], [-3.52, 4.3], [-4.48, 8.3], [-3.52, 8.3]].map(([x, z]): Piece => ({ kind: 'box', at: [x, 0, z], size: [0.08, 0.74, 0.08], color: C.steelDark })),
+    { kind: 'box', at: [-4, 0.2, 6.3], size: [0.95, 0.04, 4.1], color: C.steelDark },
+
     // Set dressing.
     ...setWall(-12.2, 5.5, 4.4, 3.4, 90, C.flat),
     ...setWall(-12.9, 11.6, 3.6, 3.4, 40, C.flat),
@@ -147,6 +152,16 @@ export const SOUNDSTAGE: StageData = {
     { kind: 'bottle', at: [-5.9, 0.7, 0.5], turn: -40 },
     { kind: 'bottle', at: [-6.6, 0.7, 0.5], turn: 60 },
     { kind: 'pistol', at: [-1.2, 0, -6.4], turn: 200 },
+    { kind: 'katana', at: [-4.35, 0.8, 4.45], turn: 90 },
+    { kind: 'knife', at: [-4.05, 0.8, 4.8], turn: 70 },
+    { kind: 'shuriken', at: [-3.72, 0.8, 5.15], turn: 20 },
+    { kind: 'shuriken', at: [-4.2, 0.8, 5.25], turn: 50 },
+    { kind: 'baton', at: [-4.2, 0.8, 5.65], turn: 82 },
+    { kind: 'wok', at: [-4.2, 0.8, 6.15], turn: 95 },
+    { kind: 'revolver', at: [-4.05, 0.8, 6.65], turn: 80 },
+    { kind: 'laserpistol', at: [-4.05, 0.8, 7.1], turn: 96 },
+    { kind: 'rifle', at: [-4.1, 0.8, 7.55], turn: 86 },
+    { kind: 'laserrifle', at: [-4.1, 0.8, 8.1], turn: 93 },
   ],
   labels: [
     { text: 'ONE TAKE', at: [0, 5.6, -15.9], height: 2.7, color: '#e9dfcb', on: 'wall' },

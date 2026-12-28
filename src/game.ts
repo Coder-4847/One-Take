@@ -177,6 +177,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const LIMBS = { handL: 'fingersL', handR: 'fingersR', footL: 'toeL', footR: 'toeR', elbowL: 'elbowL', elbowR: 'elbowR', kneeL: 'shinL', kneeR: 'shinR' } as const;
   const buzz = (strong: number, weak: number, ms: number) => settings.rumble && input.rumble(strong, weak, ms);
   const limb = (f: Fighter, name: BoneName) => () => f.animator.rig.joints[name].bone.getWorldPosition(new Vector3());
+  /** The side a blow comes from decides how a cut runs across him. */
+  const tilt = (clip: string, side: number) => (/Over|Chop|Up|Rise|Lunge/.test(clip) ? 1.3 : /Slash|Cut|Swing/.test(clip) ? -0.6 : 0.12) * (side < 0 ? -1 : 1);
   const muzzle = (f: Fighter) => (f.held ? weapons.muzzle(f.held) : limb(f, 'handR')());
   /** Everything you see, hear and feel when something happens in the fight. */
   fight.onEvent = (e: FightEvent) => {
@@ -190,26 +192,31 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         sounds.leap();
         break;
       case 'warn': {
-        if (e.move.effect === 'shoot') {
+        if (e.move.effect === 'shoot' || e.move.effect === 'toss') {
           effects.warnShot(() => muzzle(e.who));
           sounds.aimed();
           break;
         }
-        const at = limb(e.who, LIMBS[e.move.limb ?? 'handR']);
+        const at = e.move.armed && e.who.held ? () => muzzle(e.who) : limb(e.who, LIMBS[e.move.limb ?? 'handR']);
         effects.warn(at, !!e.move.unblockable, e.who.moment('hit') - e.who.time);
         sounds.warn(!!e.move.unblockable);
         break;
       }
       case 'swing':
-        sounds.swing(!!e.move.heavy);
+        if (e.move.armed && e.who.melee?.sound === 'blade') sounds.slash(e.who.melee.style === 'katana' || !!e.move.heavy);
+        else sounds.swing(!!e.move.heavy);
         break;
       case 'hit': {
         const power = clamp(e.move.damage / 18 + (e.counter ? 0.25 : 0), 0.2, 1);
         flow.hit(e.move.stop * (e.counter ? 1.35 : 1) + (e.ko ? 0.06 : 0), !!fight.stunt.name && !e.ko);
         shaken = e.who;
-        effects.hit(e, e.angle, power);
+        const steel = e.move.armed ? e.by.melee : null;
+        if (steel?.sound === 'blade') effects.cut(e, e.angle, power, tilt(e.move.clip, side));
+        else effects.hit(e, e.angle, power);
+        if (steel?.sound === 'shock') effects.volt(e, power);
         if (power > 0.6) effects.shock(e, power);
-        sounds.hit(power);
+        if (steel) sounds.strike(steel.sound, power);
+        else sounds.hit(power);
         const mine = e.who === mara ? 1.4 : 1;
         rig.kick(side * power * 2.3 * mine, (e.move.lift > 4 ? 2.2 : -1) * power * mine, power * 1.7);
         if (e.who === mara) buzz(0.9 * power, 0.5, 160);
@@ -219,9 +226,15 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       case 'shot': {
         const { shot } = e.item.weapon;
         const mine = e.who === mara, from = muzzle(e.who);
-        effects.shot(from, e.ends, e.who.gunYaw, shot!.kick, e.reaches);
-        sounds.shot(e.item.kind as 'pistol' | 'smg' | 'shotgun', mine ? 0 : mara.toward(thug).distance);
-        e.who.animator.holding.recoil(shot!.kick);
+        if (shot!.beam) {
+          const end = e.reaches ? { x: from.x + Math.sin(e.who.gunYaw) * 40, y: from.y, z: from.z + Math.cos(e.who.gunYaw) * 40, wall: false } : e.ends[0];
+          const foe = e.who === mara ? thug : mara;
+          // It ends in him, not behind him.
+          if (e.reaches) Object.assign(end, { x: foe.x, y: foe.y + 1.2, z: foe.z });
+          effects.laser(from, end, e.who.gunYaw, shot!.beam, shot!.charge ? e.power : 0.12, e.reaches);
+        } else effects.shot(from, e.ends, e.who.gunYaw, shot!.kick, e.reaches);
+        sounds.shot(e.item.kind, mine ? 0 : mara.toward(thug).distance, e.power);
+        e.who.animator.holding.recoil(shot!.kick * e.power);
         rig.kick((Math.random() - 0.5) * shot!.kick * 0.9, shot!.kick * (mine ? 0.95 : 0.25), mine ? shot!.kick * (e.close ? 1.2 : 0.5) : 0);
         if (mine && e.reaches) {
           // A bullet that lands stops time for an instant too.
@@ -231,7 +244,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         break;
       }
       case 'take':
-        sounds.take(e.how === 'catch' || e.how === 'disarm');
+        if (e.item.weapon.melee?.sound === 'blade') sounds.draw();
+        else sounds.take(e.how === 'catch' || e.how === 'disarm');
         buzz(0.2, 0.5, 60);
         if (e.how === 'scoop') animator.land(4.5);
         if (e.how === 'catch') effects.catch(limb(mara, 'handR'));
@@ -266,7 +280,28 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         break;
       }
       case 'toss':
-        sounds.swing(true);
+        if (e.item.weapon.thrown.light) sounds.flick();
+        else sounds.swing(true);
+        break;
+      case 'deflect':
+        flow.hit(e.back ? 0.08 : 0.03);
+        if (e.back) flow.slowMotion(0.22);
+        effects.deflect(muzzle(e.who), e.angle, e.back);
+        if (e.who.melee?.sound === 'pan') sounds.strike('pan', 0.4);
+        else sounds.deflect(e.back);
+        rig.kick(side * 0.5, 0.3, e.back ? 1.2 : 0.3);
+        buzz(0.2, 0.7, 80);
+        break;
+      case 'stick':
+        sounds.stick();
+        effects.clatter(e);
+        break;
+      case 'snap':
+        sounds.snap();
+        effects.parry(e, 0);
+        break;
+      case 'dry':
+        sounds.empty();
         break;
       case 'clatter':
         sounds.clatter(e.strength);
@@ -354,6 +389,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     bars.classList.remove('on');
     quiet = 9;
     Object.assign(command, { x: 0, z: 0, light: false, heavy: false, dodge: false, parry: false, guard: false, shoot: false, shootHeld: false, grab: false, heavyHeld: false });
+    mara.cell = null;
     fightHud.reset();
     flowHud.reset();
     placed = false;
@@ -541,11 +577,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     out.moveAngle = angleDelta(b.facing, Math.atan2(f.body.velocity.x, f.body.velocity.z));
     out.action = f.action ? { ...f.action, time: f.action.time + (alpha - 1) * TICK } : null;
     out.tilt = f.tilt;
+    out.stance = f.stance;
     out.contacts = moves ? fight.parkour.contacts : fight.active ? touches(fight, f, foe) : undefined;
     out.charge = f.charge === null ? 0 : 0.35 + f.charge * 0.65;
     const w = f.held?.weapon;
     out.hold = f.held && w && f.held.join > 0.35
-      ? { long: !!w.long, fore: w.fore ?? 0, gun: !!w.shot, aiming: f.aiming > 0 && f.armedOrSpent, close: f.toward(foe).distance < COMBAT.pointBlank && foe.standing, yaw: angleDelta(out.facing, f.gunYaw), pitch: f.gunPitch }
+      ? { long: !!w.long, fore: w.fore ?? 0, gun: !!w.shot, low: w.melee?.style === 'katana', aiming: f.aiming > 0 && f.armedOrSpent, close: f.toward(foe).distance < COMBAT.pointBlank && foe.standing, yaw: angleDelta(out.facing, f.gunYaw), pitch: f.gunPitch }
       : null;
     out.guard = !out.owned && (f.intent.face !== undefined || f.acting);
     // In a fight both keep their eyes on each other.
@@ -606,6 +643,33 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       if (name && power > 0) effects.trail(slot, f.animator.rig.joints[LIMBS[name]].bone.getWorldPosition(swept), power);
     }
     if (mara.charge) effects.trail(2, animator.rig.joints.toeR.bone.getWorldPosition(swept), mara.charge);
+  };
+
+  const foot = new Vector3(), tip = new Vector3();
+  /** Blades leave a sheet of light, only while they strike. Thrown stars draw a line. */
+  const bladeTrails = (dt: number) => {
+    if (dt < 1e-5) return;
+    for (const [slot, f] of [mara, thug].entries()) {
+      const { melee, held } = f;
+      if (!melee || !held) continue;
+      let power = 0;
+      if (f.state === 'attack' && f.move!.armed) {
+        const from = f.time - f.moment('hit');
+        if (from > -0.1 && from < 0.1) power = f.move!.heavy ? 1 : 0.75;
+      } else if (f.state === 'duet' && fight.stunt.duet?.armed) {
+        if (fight.stunt.duet.beats.some((b) => b.stop > 0.05 && Math.abs(fight.stunt.time - b.t) < 0.1)) power = 1;
+      } else if (f.state === 'parry' && f.time < 0.1) power = 0.45;
+      if (power) effects.slash(slot, weapons.along(held, melee.edge[0], foot), weapons.along(held, melee.edge[1], tip), power, melee.trail);
+    }
+    const star = fight.guns.armoury.items.find((i) => i.thrower && i.weapon.thrown.light);
+    if (star) effects.trail(2, star.p, 0.8, true);
+    if (mara.cell !== null && mara.held) {
+      effects.gather(muzzle(mara), mara.held.weapon.shot!.beam!, mara.cell, dt);
+      if ((hum -= dt) <= 0) {
+        hum = 0.07;
+        sounds.fill(mara.cell);
+      }
+    }
   };
 
   const walker = (f: Fighter) => ({ get x() { return f.x; }, get z() { return f.z; }, get speed() { return f.body.speed; }, get facing() { return f.body.facing; } });
@@ -681,11 +745,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     }
 
     weapons.update(fight.guns.armoury.items, alpha, (f) => f === mara || fight.active);
+    if (mode === 'playing') bladeTrails(gameDt);
     const aims = mode === 'playing' && fight.active && thug.held && thug.state === 'attack' && thug.move!.effect === 'shoot' && !thug.struck && thug.time > 0.16;
     if (aims) {
       const until = thug.moment('hit') - thug.time, d = Math.max(thug.toward(mara).distance, 1) + 0.6;
       const from = muzzle(thug);
-      effects.aimLine(from, { x: thug.x + Math.sin(thug.gunYaw) * d, y: thug.y + 1.38 + Math.tan(thug.gunPitch) * d, z: thug.z + Math.cos(thug.gunYaw) * d }, 1 - clamp(until / 0.66, 0, 1), until < COMBAT.aimLock);
+      effects.aimLine(from, { x: thug.x + Math.sin(thug.gunYaw) * d, y: thug.y + 1.38 + Math.tan(thug.gunPitch) * d, z: thug.z + Math.cos(thug.gunYaw) * d }, 1 - clamp(until / 0.66, 0, 1), until < COMBAT.aimLock, thug.held!.weapon.shot?.beam ?? null);
     } else effects.aimLine(null);
 
     let shot: Shot = rig;

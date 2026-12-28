@@ -1,3 +1,4 @@
+import type { WeaponKind } from '../combat/weapons';
 export type Vec3 = [number, number, number];
 
 /** What a thing is made of: decides its fine relief and shine. */
@@ -72,7 +73,7 @@ export interface StageData {
   pit?: number;
   mood?: Mood;
   /** Weapons lying around. `at` is the surface they lie on. */
-  items: { kind: 'pistol' | 'smg' | 'shotgun' | 'bottle'; at: Vec3; turn: number }[];
+  items: { kind: WeaponKind; at: Vec3; turn: number }[];
   labels: Label[];
   tape: Tape[];
 }

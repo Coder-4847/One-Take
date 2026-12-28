@@ -1,3 +1,5 @@
+import type { WeaponKind } from '../combat/weapons';
+
 /** Impact sounds made in code. A small set for judging hits; the full soundtrack is a later phase. */
 export class FightSounds {
   private context: AudioContext | null = null;
@@ -126,8 +128,32 @@ export class FightSounds {
     this.hiss('bandpass', 2200, 400, 1, 0.5, 0.3);
   }
   /** Each gun has its own crack, body and tail. */
-  shot(kind: 'pistol' | 'smg' | 'shotgun', distance: number) {
+  shot(kind: WeaponKind, distance: number, power = 1) {
     const near = 1 / (1 + distance * 0.09);
+    if (kind === 'laserpistol') {
+      // A falling chirp with a fizz on top.
+      this.tone('sawtooth', this.vary(2300), 260, 0.2 * near, 0.13);
+      this.tone('sine', this.vary(1500), 180, 0.45 * near, 0.11);
+      return this.hiss('highpass', 5200, 2600, 0.8, 0.3 * near, 0.09, 0.001);
+    }
+    if (kind === 'laserrifle') {
+      const k = 0.35 + power * 0.65;
+      this.tone('sawtooth', 1500 + power * 900, 70, 0.32 * near * k, 0.3 + power * 0.25);
+      this.tone('sine', 420, 32, 1.1 * near * k, 0.36 + power * 0.2);
+      this.hiss('bandpass', 5200, 700, 0.8, 0.8 * near * k, 0.34 + power * 0.2, 0.002);
+      return this.later(0.16, () => this.hiss('highpass', 6500, 5200, 0.7, 0.14 * near * k, 0.7, 0.02));
+    }
+    if (kind === 'revolver') {
+      this.hiss('highpass', this.vary(2000), 700, 0.6, 1.1 * near, 0.06, 0.0008);
+      this.hiss('lowpass', this.vary(3400), 120, 0.7, 1.15 * near, 0.32, 0.0008);
+      this.tone('sine', this.vary(170), 34, 1.15 * near, 0.24);
+      return this.later(0.22, () => this.hiss('bandpass', 3200, 2500, 5, 0.3 * near, 0.025));
+    }
+    if (kind === 'rifle') {
+      this.hiss('highpass', this.vary(2100), 800, 0.7, 0.9 * near, 0.045, 0.0008);
+      this.hiss('lowpass', this.vary(2300), 170, 0.8, 0.8 * near, 0.13, 0.0008);
+      return this.tone('triangle', this.vary(210), 52, 0.6 * near, 0.08);
+    }
     if (kind === 'pistol') {
       this.hiss('highpass', this.vary(2400), 900, 0.6, 0.95 * near, 0.05, 0.0008);
       this.hiss('lowpass', this.vary(2600), 160, 0.8, 0.9 * near, 0.19, 0.0008);
@@ -144,6 +170,56 @@ export class FightSounds {
       this.later(0.3, () => this.hiss('bandpass', 1500, 1000, 3, 0.35 * near, 0.05));
       this.later(0.42, () => this.hiss('bandpass', 2100, 1500, 3, 0.4 * near, 0.045));
     }
+  }
+  /** Steel through the air: thinner and higher than a fist, with a whistle on the long ones. */
+  slash(long: boolean) {
+    this.hiss('bandpass', this.vary(long ? 1300 : 2100), long ? 3600 : 4400, 2.6, long ? 0.42 : 0.28, long ? 0.17 : 0.09, 0.025);
+    if (long) this.tone('sine', this.vary(1700), 2300, 0.025, 0.14);
+  }
+  /** What a hand weapon sounds like when it lands. */
+  strike(kind: 'blade' | 'club' | 'pan' | 'shock', power: number) {
+    if (kind === 'blade') {
+      this.hiss('highpass', this.vary(4800), 2200, 0.8, 0.55 + power * 0.3, 0.07);
+      this.hiss('bandpass', this.vary(1500), 480, 2, 0.6 * power, 0.13, 0.004);
+      this.tone('sine', this.vary(130), 42, 0.45 + power * 0.4, 0.13);
+      this.tone('triangle', this.vary(3100), 2950, 0.045, 0.3);
+    } else if (kind === 'pan') {
+      for (const [f, g, s] of [[392, 0.34, 0.9], [1043, 0.2, 0.6], [1890, 0.12, 0.4], [2760, 0.07, 0.3]]) this.tone('triangle', f * (0.98 + Math.random() * 0.04), f * 0.985, g * (0.6 + power * 0.5), s);
+      this.hit(power * 0.8);
+    } else {
+      this.hit(power);
+      this.tone('triangle', this.vary(620), 300, 0.16, 0.07);
+      if (kind === 'shock') for (const t of [0, 0.035, 0.075, 0.12]) this.later(t, () => this.hiss('bandpass', this.vary(5200), 3000, 6, 0.42, 0.022));
+    }
+  }
+  /** Steel on steel, or a bullet leaving a blade. */
+  deflect(back: boolean) {
+    for (const [f, g] of [[2350, 0.2], [3520, 0.13], [4730, 0.07]]) this.tone('triangle', this.vary(f), f * 0.97, g, back ? 0.7 : 0.25);
+    this.hiss('highpass', 6000, 3400, 0.8, 0.45, 0.06);
+    if (back) this.later(0.03, () => this.tone('sine', 2900, 700, 0.14, 0.24));
+  }
+  /** A point goes into wood, plaster or a man. */
+  stick() {
+    this.hiss('bandpass', this.vary(2600), 900, 2, 0.45, 0.04);
+    this.tone('triangle', this.vary(340), 160, 0.24, 0.06);
+    this.tone('triangle', this.vary(2700), 2600, 0.05, 0.22);
+  }
+  flick() {
+    this.hiss('bandpass', this.vary(2800), 5200, 4, 0.34, 0.1, 0.012);
+  }
+  snap() {
+    this.crack();
+    for (const f of [1900, 2800, 3700]) this.tone('triangle', this.vary(f), f * 0.7, 0.12, 0.3);
+  }
+  /** A blade leaving where it lay. */
+  draw() {
+    this.hiss('bandpass', 2400, 6200, 5, 0.3, 0.2, 0.05);
+    this.tone('sine', 2600, 3500, 0.035, 0.34);
+  }
+  /** The rifle's cell filling up. Called again and again. */
+  fill(amount: number) {
+    this.tone('sawtooth', 130 + amount * 620, 150 + amount * 700, 0.035 + amount * 0.03, 0.09);
+    if (amount >= 1) this.tone('sine', 1240, 1260, 0.05, 0.09);
   }
   private later(seconds: number, play: () => void) {
     setTimeout(play, seconds * 1000);

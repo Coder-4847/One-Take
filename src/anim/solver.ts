@@ -84,13 +84,56 @@ function solveLeg(rig: Rig, side: 'L' | 'R', foot: number[], ground: Quaternion)
   updateJoint(toe);
 }
 
-function solveArm(rig: Rig, side: 'L' | 'R', pose: Pose) {
+/** Direction a hand weapon has in the fist: along the thumb, tipped a little toward the knuckles. */
+export const HILT = 0.42;
+const HELD = new Vector3(0, -Math.sin(HILT), Math.cos(HILT));
+/** Middle of the fist, from the wrist. */
+export const PALM = new Vector3(0.018, -0.088, 0.004);
+/** How far behind the right hand the left one holds on. */
+const POMMEL = 0.135;
+const want = new Vector3(), now = new Vector3();
+const swing = new Quaternion();
+
+/** Bends a wrist until what the fist holds points along `to`. */
+function pointWrist(rig: Rig, side: 'L' | 'R', to: Vector3, roll: number, weight: number) {
+  const hand = rig.joints[`hand${side}`];
+  now.copy(HELD).applyQuaternion(hand.q);
+  swing.setFromUnitVectors(now, to);
+  q1.copy(swing).multiply(hand.q);
+  if (roll) q1.premultiply(swing.setFromAxisAngle(to, roll * DEG));
+  q1.premultiply(inv.copy(hand.parent!.q).invert());
+  hand.bone.quaternion.slerp(q1, saturate(weight));
+  updateJoint(hand);
+  updateJoint(rig.joints[`fingers${side}`]);
+  updateJoint(rig.joints[`tips${side}`]);
+}
+
+const held = [0, 0, 0, 0, 0];
+/** Where the left wrist has to be to hold the handle behind the right hand. */
+function handleReach(rig: Rig, pose: Pose) {
+  const k = saturate(pose.v.both[0]), from = pose.v.reachL, hand = rig.joints.handR;
+  for (let i = 0; i < 5; i++) held[i] = from[i];
+  if (k < 0.002) return held;
+  end.copy(PALM).addScaledVector(HELD, -POMMEL).applyQuaternion(hand.q).add(hand.p);
+  updateJoint(rig.joints.armL);
+  const shoulder = rig.joints.armL.p;
+  dir.subVectors(end, shoulder).normalize();
+  end.addScaledVector(dir, -0.082);
+  const share = k / Math.max(k, k + from[3] * (1 - k));
+  held[0] = lerp(from[0], end.x, share);
+  held[1] = lerp(from[1], end.y, share);
+  held[2] = lerp(from[2], end.z, share);
+  held[3] = lerp(from[3], 1, k);
+  return held;
+}
+
+function solveArm(rig: Rig, side: 'L' | 'R', pose: Pose, target: readonly number[]) {
   const s = side === 'L' ? 1 : -1;
   const { joints } = rig;
   const arm = joints[`arm${side}`], elbow = joints[`elbow${side}`], hand = joints[`hand${side}`];
   updateJoint(arm);
   updateJoint(elbow);
-  const [x, y, z, weight, swing] = pose.v[`reach${side}`];
+  const [x, y, z, weight, swing] = target;
   if (weight > 0.001) {
     // Hand and elbow travel from where the free arm has them to the target. Blending the joint
     // angles instead could swing the arm round the wrong way within a single frame.
@@ -141,8 +184,11 @@ export function applyPose(rig: Rig, pose: Pose, ground: FootGround = LEVEL) {
   joints.hips.bone.position.y += my;
   joints.hips.bone.position.z += mz;
   for (const n of ['hips', 'spine', 'chest', 'neck', 'head', 'claviL', 'claviR'] as const) updateJoint(joints[n]);
-  solveArm(rig, 'L', pose);
-  solveArm(rig, 'R', pose);
+  solveArm(rig, 'R', pose, pose.v.reachR);
+  const [bx, by, bz, armed, roll] = pose.v.blade;
+  if (armed > 0.002 && bx * bx + by * by + bz * bz > 1e-4) pointWrist(rig, 'R', want.set(bx, by, bz).normalize(), roll, armed);
+  solveArm(rig, 'L', pose, handleReach(rig, pose));
+  if (pose.v.both[0] > 0.002) pointWrist(rig, 'L', want.copy(HELD).applyQuaternion(rig.joints.handR.q), 0, pose.v.both[0]);
   solveLeg(rig, 'L', pose.v.footL, ground.L);
   solveLeg(rig, 'R', pose.v.footR, ground.R);
 }

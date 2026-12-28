@@ -33,7 +33,8 @@ export interface AnimatorInput {
   moveAngle?: number;
   /** Fighting stance, held while an opponent is near. */
   guard?: boolean;
-  stance?: 'guard' | 'brawl';
+  /** Name of the clip for the fighting stance. */
+  stance?: string;
   action?: ActionView | null;
   /** The clip owns every limb although she is off the ground: parkour. */
   owned?: boolean;

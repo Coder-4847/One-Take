@@ -10,6 +10,8 @@ export interface HoldInput {
   fore: number;
   /** Has a barrel to point. Bottles do not. */
   gun: boolean;
+  /** A sword: carried low at the right hip, point back and out. */
+  low?: boolean;
   aiming: boolean;
   /** At point-blank range the gun stays at the ribs, out of his reach. */
   close: boolean;
@@ -18,7 +20,7 @@ export interface HoldInput {
   pitch: number;
 }
 
-const dir = new Vector3(), up = new Vector3(), side = new Vector3(), aimAt = new Vector3(), rest = new Vector3(), restDir = new Vector3(), v = new Vector3(), fore = new Vector3();
+const dir = new Vector3(), up = new Vector3(), side = new Vector3(), aimAt = new Vector3(), rest = new Vector3(), restDir = new Vector3(), v = new Vector3(), fore = new Vector3(), across = new Vector3(), inside = new Vector3();
 const m = new Matrix4();
 const q = new Quaternion(), inv = new Quaternion(), extra = new Quaternion();
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0);
@@ -32,11 +34,14 @@ export class HoldLayer {
   private yaw = 0;
   private pitch = 0;
   private weight = 0;
+  /** How firmly the left hand holds a long gun. */
+  private support = 0;
+  private hip = 0;
   private readonly kick = new Spring(7, 0.55);
   private readonly direction = new Vector3(0, 0, 1);
 
   reset() {
-    this.aim = this.carry = this.near = this.weight = 0;
+    this.aim = this.carry = this.near = this.weight = this.hip = this.support = 0;
     this.kick.value = this.kick.velocity = 0;
   }
 
@@ -52,8 +57,19 @@ export class HoldLayer {
     this.carry = damp(this.carry, carry, 0.045, dt);
     const kick = clamp(this.kick.update(0, dt), -0.4, 1.6);
     if (h) pose.v.gripR[0] = 1;
+    this.hip = damp(this.hip, h?.low ? (1 - saturate(on.busy * 1.4)) * (1 - on.guard * (1 - on.moving)) : 0, 0.05, dt);
     if (!h?.gun) {
-      this.weight = 0;
+      this.weight = this.support = 0;
+      const k = this.hip;
+      if (k > 0.002) {
+        // Standing, the point is near the floor in front. On the run it trails.
+        const m = on.moving, swing = Math.sin(on.phase * Math.PI * 2) * m;
+        rest.set(-0.27 - 0.06 * m, 0.93 + pose.v.move[1] + 0.05 * m + on.bob * 0.018, 0.12 - 0.12 * m + swing * 0.07);
+        reach(pose.v.reachR, rest, k, lerp(12, 34, m));
+        restDir.set(lerp(-0.22, -0.8, m), lerp(-0.62, -0.3, m) + on.bob * 0.04, lerp(0.75, -0.42, m) + swing * 0.1).normalize();
+        reach(pose.v.blade, restDir, k, 0);
+        pose.v.both[0] *= 1 - k;
+      }
       return;
     }
     this.near = damp(this.near, h.close ? 1 : 0, 0.03, dt);
@@ -99,12 +115,24 @@ export class HoldLayer {
     reach(pose.v.reachR, rest, w, lerp(h.long ? 34 : 24, h.long ? 58 : 20, k * (1 - this.near)));
 
     const support = h.long ? w : a * steady;
+    this.support = h.long ? support : 0;
     if (support > 0.01) {
-      if (h.long) fore.copy(rest).addScaledVector(this.direction, h.fore).add(v.set(0.03, -0.03, 0));
+      // The palm lies under the fore-end, fingers pointing across it.
+      if (h.long) {
+        this.cradle();
+        fore.copy(rest).addScaledVector(this.direction, h.fore + PALM_REACH).addScaledVector(across, -PALM_REACH).addScaledVector(up, -0.03);
+      }
       else fore.copy(rest).add(v.set(0.045, -0.035, 0.0));
       reach(pose.v.reachL, fore, support, h.long ? 22 : 18);
       pose.v.gripL[0] = lerp(pose.v.gripL[0], h.long ? 0.7 : 0.85, support);
     }
+  }
+
+  /** Up from the gun, and where the fingers of the supporting hand point: forward and across. */
+  private cradle() {
+    const d = this.direction;
+    up.set(0, 1, 0).addScaledVector(d, -d.y).normalize();
+    across.crossVectors(d, up).multiplyScalar(0.8).addScaledVector(d, 0.6).normalize();
   }
 
   /** Turns the wrist so the barrel points exactly where it should. */
@@ -120,8 +148,21 @@ export class HoldLayer {
     updateJoint(hand);
     updateJoint(rig.joints.fingersR);
     updateJoint(rig.joints.tipsR);
+    if (this.support < 0.002) return;
+    const left = rig.joints.handL;
+    this.cradle();
+    // The left palm faces -x and its fingers point along -y.
+    q.setFromRotationMatrix(m.makeBasis(v.copy(up).negate(), side.copy(across).negate(), inside.crossVectors(up, across)));
+    q.premultiply(inv.copy(left.parent!.q).invert());
+    left.bone.quaternion.slerp(q, this.support);
+    updateJoint(left);
+    updateJoint(rig.joints.fingersL);
+    updateJoint(rig.joints.tipsL);
   }
 }
+
+/** From the wrist to the middle of the palm. */
+const PALM_REACH = 0.088;
 
 function reach(to: number[], p: Vector3, weight: number, swing: number) {
   // An arm that was swinging freely goes straight to the target. One already reaching moves over.

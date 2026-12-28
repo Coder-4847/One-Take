@@ -13,6 +13,8 @@ export type AngleName = (typeof ANGLES)[number];
  * - footL/R: x, y, z of the spot under the ankle when flat, then pitch (heel up is positive) and yaw.
  * - reachL/R: x, y, z of the wrist, weight 0 to 1, and how far the elbow lifts outward in degrees.
  * - gripL/R: 0 open hand, 1 fist.
+ * - blade: x, y, z direction in which a hand weapon points out of the right fist, weight, and roll in degrees.
+ * - both: 0 to 1, how much the left hand holds the handle too.
  */
 export const VALUES = {
   move: [0, 0, 0],
@@ -22,6 +24,8 @@ export const VALUES = {
   reachR: [-0.2, 1.1, 0.25, 0, 0],
   gripL: [0.35],
   gripR: [0.35],
+  blade: [0, 0.4, 1, 0, 0],
+  both: [0],
 } as const;
 export type ValueName = keyof typeof VALUES;
 export const VALUE_NAMES = Object.keys(VALUES) as ValueName[];
@@ -41,6 +45,8 @@ export function mirrorPose(data: PoseData): PoseData {
   for (const [name, v] of Object.entries(data) as [ChannelName, number[]][]) {
     const to = swapSide(name);
     if (name.startsWith('grip')) out[to] = [v[0]];
+    else if (name === 'both') out.both = [v[0]];
+    else if (name === 'blade') out.blade = [-v[0], v[1], v[2], v[3], -v[4]];
     else if (name === 'move') out[to] = [-v[0], v[1], v[2]];
     else if (name.startsWith('foot')) out[to] = [-v[0], v[1], v[2], v[3], -v[4]];
     else if (name.startsWith('reach')) out[to] = [-v[0], v[1], v[2], v[3], v[4]];
@@ -93,7 +99,7 @@ export class Pose {
       if (t <= 0) continue;
       const x = this.v[n], y = to.v[n];
       const before = x[4];
-      if (n.startsWith('reach')) {
+      if (n.startsWith('reach') || n === 'blade') {
         // A hand target only counts as much as its weight, so unused targets never drag the hand.
         const wx = x[3] * (1 - t), wy = y[3] * t, sum = wx + wy;
         if (sum > 1e-5) for (const i of [0, 1, 2, 4]) x[i] = (x[i] * wx + y[i] * wy) / sum;

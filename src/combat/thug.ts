@@ -1,7 +1,7 @@
 import { clamp } from '../core/math';
 import type { Temper } from './take';
 import type { Fighter } from './fighter';
-import { COMBAT, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
+import { ARMED_STRINGS, COMBAT, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
 
 export interface ThugView {
   me: Fighter;
@@ -15,6 +15,9 @@ export interface ThugView {
   dodge: (angle: number) => void;
   /** He has a loaded gun, a clear line to her, or an empty gun to drop. */
   armed: boolean;
+  /** He throws stars instead of shooting, or swings something in his hand. */
+  star?: boolean;
+  blade?: boolean;
   sight: boolean;
   empty: boolean;
   drop: () => void;
@@ -220,7 +223,7 @@ export class ThugBrain {
     if (this.answer && foe.standing && !reeling && !this.reply) {
       this.answer = false;
       if (distance < 2.8) {
-        const quick: ThugMove[][] = [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
+        const quick: ThugMove[][] = v.blade ? [['thugSlash', 'thugBackSlash'], ['thugBackSlash'], ['thugLow', 'thugSlash'], ['thugSlash']] : [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
         this.start(v, quick[Math.floor(this.random() * quick.length)]);
         return;
       }
@@ -232,7 +235,7 @@ export class ThugBrain {
         // Two blocked in a row: his turn.
         this.blocked = 0;
         this.guardLeft = 0;
-        this.start(v, this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
+        this.start(v, v.blade ? ['thugBackSlash', 'thugSlash'] : this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
       }
       return;
     }
@@ -262,7 +265,7 @@ export class ThugBrain {
     if (v.armed && this.gunman(v, angle, distance)) return;
 
     if (distance > 3.1) {
-      if (this.wait <= 0.1 && distance < 3.9 && this.random() < 0.02) return this.start(v, this.choose(THUG_STRINGS, true));
+      if (this.wait <= 0.1 && distance < 3.9 && this.random() < 0.02) return this.start(v, this.choose(v.blade ? ARMED_STRINGS : THUG_STRINGS, true));
       this.step(intent, angle, distance > 4.5 ? 1 : 0.85);
       if (distance > 4.5) delete intent.face;
       return;
@@ -270,7 +273,7 @@ export class ThugBrain {
     if (this.wait <= 0 && distance < 2.9) {
       // Against someone who hides behind her guard, the unblockable ones.
       if (foe.state === 'guard' && this.random() < 0.45) return this.start(v, [this.random() < 0.6 ? 'thugKick' : 'thugSweep']);
-      return this.start(v, this.choose(THUG_STRINGS, distance > 2.1));
+      return this.start(v, this.choose(v.blade ? ARMED_STRINGS : THUG_STRINGS, distance > 2.1));
     }
 
     // Circle, in and out, drifting in as the next attack gets close.
@@ -291,7 +294,7 @@ export class ThugBrain {
    * shoots again. Now and then he rushes in by himself, or risks a shot at arm's length.
    */
   private gunman(v: ThugView, angle: number, distance: number) {
-    const { intent } = v.me;
+    const { intent } = v.me, shot: ThugMove = v.star ? 'thugFlick' : 'thugShoot';
     if (this.retreat > 0 && distance < 4.4) {
       this.step(intent, angle + Math.PI + Math.sin(this.retreat * 5) * 0.5 * this.side, 1);
       intent.sprint = true;
@@ -306,7 +309,7 @@ export class ThugBrain {
     if (this.wait <= 0) {
       const roll = this.random();
       if (distance < 2.35) {
-        if (roll < 0.16 && v.sight) this.start(v, ['thugShoot']);
+        if (roll < 0.16 && v.sight) this.start(v, [shot]);
         else if (roll < 0.3) {
           this.hop = true;
           this.retreat = 0.9 + this.random() * 0.5;
@@ -329,7 +332,7 @@ export class ThugBrain {
         return true;
       }
       if (v.sight && distance < 11) {
-        this.start(v, ['thugShoot']);
+        this.start(v, [shot]);
         // Sometimes two in quick succession.
         if (this.random() < 0.3) this.wait = 0.2;
         return true;
@@ -363,7 +366,7 @@ export class ThugBrain {
     // A pause between strings, short or long, so his rhythm cannot be learned.
     const calm = this.random();
     this.wait = (0.55 + calm * calm * 1.5) * this.temper.calm + (moves.length - 1) * 0.35;
-    if (moves[0] !== 'thugShoot' && this.random() < 0.3) this.hop = true;
+    if (moves[0] !== 'thugShoot' && moves[0] !== 'thugFlick' && this.random() < 0.3) this.hop = true;
     v.attack(moves[0]);
   }
 
