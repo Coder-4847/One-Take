@@ -7,6 +7,11 @@ export interface ThugView {
   foe: Fighter;
   attack: (move: MoveName) => void;
   guard: () => void;
+  /** He has a loaded gun, a clear line to her, or an empty gun to drop. */
+  armed: boolean;
+  sight: boolean;
+  empty: boolean;
+  drop: () => void;
 }
 
 /**
@@ -32,6 +37,7 @@ export class ThugBrain {
     this.wait = wait;
     this.guardLeft = this.blocked = this.sinceKick = 0;
     this.seen = [];
+    this.shots = 0;
     this.follow = this.answer = false;
   }
 
@@ -44,8 +50,21 @@ export class ThugBrain {
     return clamp((this.seen.filter((m) => m === move).length - 1) / 2, 0, 1);
   }
 
+  /** Shots from a distance get easier to read each time. */
+  private shots = 0;
+  readsShot(streak: number) {
+    this.shots = Math.min(this.shots + 1, 5);
+    return streak >= 4 || this.random() < (this.shots - 1) * 0.17;
+  }
+  /** Grabs are broken once he expects them. */
+  readsGrab() {
+    return this.random() < this.familiarity('grab') * 0.85;
+  }
+
   sawHit(move: MoveName) {
     this.seen.push(move);
+    // Mixing in fists makes him forget to watch the gun.
+    this.shots = Math.max(0, this.shots - 1);
     if (this.seen.length > 10) this.seen.shift();
   }
 
@@ -131,6 +150,9 @@ export class ThugBrain {
       return;
     }
 
+    if (v.empty) v.drop();
+    if (v.armed && this.gunman(v, angle, distance)) return;
+
     if (distance > 3) {
       this.step(intent, angle, distance > 4.5 ? 1 : 0.85);
       if (distance > 4.5) delete intent.face;
@@ -159,6 +181,25 @@ export class ThugBrain {
     const around = angle + (Math.PI / 2) * this.side;
     intent.x = Math.sin(angle) * inward + Math.sin(around) * 0.5;
     intent.z = Math.cos(angle) * inward + Math.cos(around) * 0.5;
+  }
+
+  /** With a gun he keeps his distance and takes his time to aim. Up close he may still try to shoot. */
+  private gunman(v: ThugView, angle: number, distance: number) {
+    const { intent } = v.me;
+    if (this.wait <= 0 && v.sight && distance < 11 && (distance > 2.1 || this.random() < 0.6)) {
+      this.start(v, 'thugShoot', false);
+      return true;
+    }
+    if (distance < 2.1 && this.wait <= 0) return false;
+    if (this.sideTime <= 0) {
+      this.side = this.random() < 0.5 ? -1 : 1;
+      this.sideTime = 0.9 + this.random() * 1.6;
+    }
+    const inward = !v.sight ? 1 : distance > 6 ? 0.9 : distance < 3.4 ? -0.9 : 0;
+    const around = angle + (Math.PI / 2) * this.side;
+    intent.x = Math.sin(angle) * inward + Math.sin(around) * 0.45;
+    intent.z = Math.cos(angle) * inward + Math.cos(around) * 0.45;
+    return true;
   }
 
   private start(v: ThugView, move: MoveName, follow: boolean) {

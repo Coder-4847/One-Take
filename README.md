@@ -26,6 +26,8 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Parry | Q, just before the hit | LB |
 | Block | Hold Q | Hold LB |
 | Dodge | Tap Shift in a fight, with a direction | B |
+| Shoot, or throw an empty gun or bottle | F (hold for the SMG) | RT |
+| Catch, disarm, throw him, pick up | E | RB |
 | Recentre camera | R | R3 |
 | Pause | Esc | Start |
 | Tuning panel | ` | |
@@ -42,8 +44,17 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 
 - **Gold star:** a punch. Parry it, and your next hit does more.
 - **Red ring:** a kick that breaks through a block. Dodge it, or stop it with a heavy attack.
+- **Blue line:** he is aiming. When it turns white he fires. Dodge, sprint across, get behind cover, or step in and take the gun.
 - Repeat one string and he learns to block it, knock it aside and hit back.
 - The thin gold bar is balance. When it fills, that fighter is stunned.
+
+## Weapons
+
+- Shoot any time: running, dodging, or between punches. The punch string continues after the shot.
+- Press E close to an armed thug to take his gun. If his hands are empty, E throws him, even through a block.
+- Parry a close shot and his gun flies up. Press E to catch it.
+- There is no reload. Throw the empty gun, then take another.
+- He learns to sidestep if you only shoot.
 
 ## Pose editor
 
@@ -66,7 +77,7 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `npm run build` | Type check and production build |
 | `npm run check:browser` | Plays the build in a browser on both graphics backends (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
-| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls` (needs Playwright) |
+| `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run` (needs Playwright) |
 
 ## Where things are
 
@@ -80,7 +91,11 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/anim/` | Skeleton, blending, foot and hand placement |
 | `src/combat/moves.ts` | Every attack, combo and fight rule, as plain data |
 | `src/combat/` | Fight rules, the thug's decisions, falling bodies |
-| `src/render/fightEffects.ts` | Sparks, warnings and dust |
+| `src/combat/weapons.ts` | Every weapon and what the thug brings, as plain data |
+| `src/combat/gunplay.ts` | Shooting, catching, disarming and throwing |
+| `src/anim/holdLayer.ts` | Arms and wrists for held weapons |
+| `src/render/weaponMeshes.ts` | Weapon models |
+| `src/render/fightEffects.ts` | Sparks, muzzle flashes, warnings and dust |
 | `src/audio/fightSounds.ts` | Temporary fight sounds, made in code |
 | `src/player/characterMesh.ts` | Bodies, faces and clothes of Mara and the thug |
 | `src/editor/` | Pose editor |

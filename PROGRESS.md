@@ -2,14 +2,61 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 3 is ready to test. Phase 4 waits for approval.
+**Now:** Phase 4 is ready to test. Phase 5 waits for approval.
 
 | Phase | Status |
 |---|---|
 | 1. Engine, camera, input, movement | Done |
 | 2. Skeleton, animation system, pose editor | Done |
-| 3. Melee, parry, hit reactions | Ready to test |
-| 4 to 15 | Not started |
+| 3. Melee, parry, hit reactions | Done |
+| 4. Guns, pickups, throws, disarms | Ready to test |
+| 5 to 15 | Not started |
+
+## Phase 4: guns, pickups, throws, disarms
+
+Done when: gun to fist flows without a pause.
+
+### Built
+- Pistol, SMG, shotgun and bottle, with their own models, damage, recoil, sound and way of being held.
+- Shooting works while running, dodging and between punches. A shot keeps the punch string going.
+- One hand button that does the right thing: catch, disarm, throw him, pick up, or throw what she holds. The screen names it first.
+- Point-blank shots stay at her ribs and hit harder.
+- Empty guns are thrown. They stagger him and bounce up to be caught again. Bottles shatter.
+- Disarm by hand, or parry a close shot to knock the gun into the air and catch it.
+- Body throw that beats a block, and kicking a gun up from the floor.
+- The thug shoots too: he keeps his distance, aims with a thin blue line that turns thick and white just before the shot, then fires. He drops an empty gun.
+- He brings a pistol, then fists, then a shotgun, then an SMG. A props table has more.
+- Rounds left, a button prompt and an aim mark on screen.
+- Six new moves in the pose editor, and weapon numbers in the tuning panel.
+
+### Measured
+- Punch and shot strings: no moment of standing idle between blows, and at most 0.42 seconds from one blow to the next.
+- A pulled trigger fires within 0.1 seconds.
+- His aim shows for 0.8 seconds before the first shot.
+- A simulated player who mixes shots, fists and disarms wins in 9 to 18 seconds.
+- A whole pistol or SMG magazine from a distance does not finish him, because he starts stepping out of the way.
+- A simulated player who mashes only the hand button loses more than 200 health in 45 seconds.
+
+### Decisions
+- Shots aim themselves at him when he is roughly in view or close. Away from him they go where the camera looks.
+- Bullets ignore a block. Dodging, sprinting across or cover stops them.
+- There is no reloading. An empty gun is something to throw.
+
+### Left for later
+- Assault rifle, blades, chairs and other melee weapons, parrying bullets with a blade.
+
+### Still weak
+- In the body throw her hands do not truly grip his jacket, and he slides in rather than being pulled.
+- In a disarm her hands meet the gun only roughly.
+- Weapons on the floor or in the air do not touch bodies or loose boxes, except when thrown at him.
+- When she punches with the right hand she holds the gun through the punch, with no pistol-whip move of its own.
+- Bullets leave no marks on walls.
+- Shotgun pellets count as one hit, not one by one.
+- Gun sounds are synthetic placeholders.
+
+### Not verified
+- Whether it is fun, and how the guns sound.
+- Everything listed as not verified in Phase 1.
 
 ## Phase 3: melee, parry, hit reactions
 

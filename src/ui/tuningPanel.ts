@@ -1,6 +1,7 @@
 import type { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { MOVEMENT } from '../player/movementConfig';
 import { COMBAT } from '../combat/moves';
+import { WEAPONS } from '../combat/weapons';
 import { CAMERA } from '../camera/cameraConfig';
 
 export interface Stats {
@@ -45,18 +46,20 @@ export class TuningPanel {
   }
 
   private build(gui: GUI) {
-    const fill = (name: string, object: Record<string, number>) => {
+    const fill = (name: string, object: object) => {
       const folder = gui.addFolder(name);
       for (const [key, value] of Object.entries(object)) {
+        if (typeof value !== 'number') continue;
         const span = Math.max(Math.abs(value) * 2.5, 0.2);
-        folder.add(object, key, value < 0 ? -89 : 0, span, span > 20 ? 0.5 : 0.005);
+        folder.add(object as Record<string, number>, key, value < 0 ? -89 : 0, span, span > 20 ? 0.5 : 0.005);
       }
       return folder;
     };
     fill('Movement', MOVEMENT);
     fill('Fight', COMBAT);
+    for (const w of Object.values(WEAPONS)) if (w.shot) fill(w.name, w.shot).close();
     fill('Camera', CAMERA).close();
-    gui.add({ copy: () => navigator.clipboard?.writeText(JSON.stringify({ movement: MOVEMENT, fight: COMBAT, camera: CAMERA }, null, 2)) }, 'copy').name('Copy all values');
+    gui.add({ copy: () => navigator.clipboard?.writeText(JSON.stringify({ movement: MOVEMENT, fight: COMBAT, weapons: WEAPONS, camera: CAMERA }, null, 2)) }, 'copy').name('Copy all values');
     gui.add({ reset: () => gui.reset() }, 'reset').name('Reset');
     return gui;
   }

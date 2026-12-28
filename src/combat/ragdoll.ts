@@ -106,6 +106,18 @@ export class Ragdoll {
     }
   }
 
+  /** Tumbles the whole body forward along a direction, in radians per second. */
+  spin(x: number, z: number, rate: number) {
+    const c = this.points.hips.p;
+    for (const n of POINTS) {
+      const { p, last } = this.points[n];
+      const along = (p.x - c.x) * x + (p.z - c.z) * z, up = p.y - c.y;
+      last.x -= (x * up * rate) / 120;
+      last.y += (along * rate) / 120;
+      last.z -= (z * up * rate) / 120;
+    }
+  }
+
   get speed() {
     let s = 0;
     for (const n of ['hips', 'chest', 'crown'] as const) s = Math.max(s, this.points[n].p.distanceTo(this.points[n].last) * 120);

@@ -35,6 +35,8 @@ export interface StageData {
   pieces: Piece[];
   /** Cardboard boxes the player can knock around. */
   props: { at: Vec3; size: Vec3; turn: number }[];
+  /** Weapons lying around. `at` is the surface they lie on. */
+  items: { kind: 'pistol' | 'smg' | 'shotgun' | 'bottle'; at: Vec3; turn: number }[];
   labels: Label[];
   tape: Tape[];
 }

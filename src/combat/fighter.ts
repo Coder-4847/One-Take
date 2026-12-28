@@ -3,6 +3,7 @@ import type { ActionView } from '../anim/actions';
 import type { Animator } from '../anim/animator';
 import type { ClipLibrary } from '../anim/library';
 import type { MoveIntent, PlayerController } from '../player/playerController';
+import type { Item } from './items';
 import { COMBAT, MOVES, type Move, type MoveName } from './moves';
 import type { Ragdoll } from './ragdoll';
 
@@ -38,6 +39,15 @@ export class Fighter {
   readonly intent: MoveIntent = { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false };
   readonly tilt = { x: 0, z: 0 };
   postureWait = 0;
+  held: Item | null = null;
+  /** Seconds the gun stays up, and until the next shot may leave it. */
+  aiming = 0;
+  shotWait = 0;
+  /** Where the gun points, as a world direction. */
+  gunYaw = 0;
+  gunPitch = 0;
+  /** Shots already fired in this attack. */
+  fired = 0;
   /** Hits taken without a chance to act, so nobody can be juggled forever. */
   streak = 0;
 
@@ -78,7 +88,7 @@ export class Fighter {
     this.state = state;
     this.time = 0;
     this.struck = false;
-    this.lunged = 0;
+    this.lunged = this.fired = 0;
     if (state !== 'attack') this.moveName = null;
     this.tilt.x = this.tilt.z = 0;
     this.action = clip ? { id: nextId++, clip, mirror: !!o.mirror, time: 0, fade: o.fade ?? 0.07 } : null;
@@ -92,6 +102,7 @@ export class Fighter {
     this.enter('attack', MOVES[name].clip, { fade: name.startsWith('thug') ? 0.14 : 0.07 });
     this.moveName = name;
     this.aim = aim;
+    this.aiming = 0;
   }
 
   /** A named moment of the current clip, or its end. */
@@ -102,6 +113,16 @@ export class Fighter {
   }
   get duration() {
     return this.action ? this.clips.get(this.action.clip).duration : 0;
+  }
+
+  /** Carries a gun with rounds left. */
+  get armed() {
+    return !!this.held?.weapon.shot && this.held.ammo > 0;
+  }
+
+  /** Still points the gun for a moment after the last round. */
+  get armedOrSpent() {
+    return !!this.held?.weapon.shot;
   }
 
   /** Direction and distance to someone else. */
@@ -115,6 +136,8 @@ export class Fighter {
     if (this.action) this.action.time = this.time;
     this.parryLeft = Math.max(0, this.parryLeft - dt);
     this.counter = Math.max(0, this.counter - dt);
+    this.aiming = Math.max(0, this.aiming - dt);
+    this.shotWait = Math.max(0, this.shotWait - dt);
     const keep = Math.pow(2, -dt / 0.075);
     this.slide.x *= keep;
     this.slide.z *= keep;
@@ -125,7 +148,8 @@ export class Fighter {
 
   reset() {
     this.health = this.maxHealth;
-    this.posture = this.parryLeft = this.counter = this.postureWait = this.streak = 0;
+    this.posture = this.parryLeft = this.counter = this.postureWait = this.streak = this.aiming = this.shotWait = 0;
+    this.held = null;
     this.slide.x = this.slide.z = 0;
     this.ragdoll = null;
     this.free();

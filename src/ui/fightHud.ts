@@ -1,6 +1,8 @@
 import { damp } from '../core/math';
 import type { Fighter } from '../combat/fighter';
 import { COMBAT } from '../combat/moves';
+import type { GrabKind } from '../combat/fight';
+import { WEAPONS } from '../combat/weapons';
 import type { Device } from '../input/input';
 
 const div = (className: string, parent: HTMLElement) => {
@@ -47,6 +49,62 @@ class Bars {
 
   reset() {
     this.trail = this.last = 1;
+  }
+}
+
+const GRABS: Record<GrabKind, string> = { catch: 'Catch', disarm: 'Disarm', throw: 'Throw him', pick: 'Pick up', toss: 'Throw' };
+
+/** What she holds, the rounds left in it, and what the hand button would do. */
+export class WeaponHud {
+  private readonly root: HTMLElement;
+  private readonly label: HTMLElement;
+  private readonly rounds: HTMLElement;
+  private readonly prompt: HTMLElement;
+  private readonly key: HTMLElement;
+  private readonly action: HTMLElement;
+  private readonly mark: HTMLElement;
+  private shown = '';
+
+  constructor(parent: HTMLElement) {
+    this.root = div('weapon', parent);
+    this.label = this.root.appendChild(document.createElement('span'));
+    this.rounds = div('rounds', this.root);
+    this.prompt = div('prompt', parent);
+    this.key = this.prompt.appendChild(document.createElement('kbd'));
+    this.action = this.prompt.appendChild(document.createElement('span'));
+    this.mark = div('mark', parent);
+  }
+
+  update(playing: boolean, mara: Fighter, choice: { kind: GrabKind; item: { kind: keyof typeof WEAPONS } | null } | null, target: { x: number; y: number; locked: boolean } | null, device: Device) {
+    const item = playing && mara.state !== 'dead' ? mara.held : null;
+    this.root.classList.toggle('on', !!item);
+    if (item) {
+      const { name, ammo, shot } = item.weapon;
+      const now = `${name} ${item.ammo} ${device}`;
+      if (now !== this.shown) {
+        this.shown = now;
+        const throwKey = device === 'gamepad' ? 'RT' : 'F';
+        this.label.textContent = shot && item.ammo > 0 ? name : `${name}: ${throwKey} to throw`;
+        const total = shot ? Math.max(ammo, item.ammo) : 0;
+        this.rounds.replaceChildren(...Array.from({ length: total }, (_, i) => {
+          const pip = document.createElement('i');
+          if (i >= item.ammo) pip.className = 'spent';
+          return pip;
+        }));
+        this.root.setAttribute('aria-label', shot ? `${name}, ${item.ammo} rounds` : name);
+      }
+    }
+    // Throwing what she holds is on the weapon line already.
+    const show = playing && choice && choice.kind !== 'toss' && mara.state !== 'dead';
+    this.prompt.classList.toggle('on', !!show);
+    if (show) {
+      this.key.textContent = device === 'gamepad' ? 'RB' : 'E';
+      this.action.textContent = choice.item && choice.kind === 'pick' ? `Pick up ${WEAPONS[choice.item.kind].name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : GRABS[choice.kind];
+      this.prompt.classList.toggle('now', choice.kind === 'catch' || choice.kind === 'disarm');
+    }
+    this.mark.classList.toggle('on', !!item?.weapon.shot && !!target);
+    this.mark.classList.toggle('locked', !!target?.locked);
+    if (target) this.mark.style.transform = `translate(${target.x.toFixed(1)}px, ${target.y.toFixed(1)}px)`;
   }
 }
 

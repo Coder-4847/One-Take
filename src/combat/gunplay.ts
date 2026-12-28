@@ -1,0 +1,385 @@
+import { angleDelta, clamp, DEG } from '../core/math';
+import type { World } from '../physics/physics';
+import { Armoury, shotMove } from './armoury';
+import type { Command, Fight, GrabKind, Spot } from './fight';
+import type { Fighter } from './fighter';
+import type { Item, ItemSpawn } from './items';
+import { COMBAT, MOVES, type Move } from './moves';
+import type { WeaponKind } from './weapons';
+
+const CHEST = 1.18;
+
+/**
+ * Guns, pickups, throws and disarms. Shooting is not a state of its own: it runs alongside
+ * everything else, which is what lets a punch flow into a shot and back.
+ */
+export class Gunplay {
+  readonly armoury: Armoury;
+  /** Seconds until the pulled trigger fires, while the arm comes up. */
+  private trigger = -1;
+  private clinch: { left: number; angle: number } | null = null;
+  private round = 0;
+  /** She is locked onto him rather than aiming where the camera looks. */
+  locked = false;
+
+  constructor(
+    private readonly fight: Fight,
+    world: World,
+    spawns: readonly ItemSpawn[],
+    private readonly rounds: readonly (WeaponKind | null)[],
+  ) {
+    this.armoury = new Armoury(world, spawns);
+    this.world = world;
+    this.arm();
+  }
+  private readonly world: World;
+
+  reset() {
+    this.trigger = -1;
+    this.clinch = null;
+    this.round = 0;
+    this.armoury.reset();
+    this.arm();
+  }
+
+  /** The thug got up for another round, with something new in his hand. */
+  nextRound() {
+    this.round++;
+    this.armoury.restock();
+    this.arm();
+  }
+  private arm() {
+    const kind = this.rounds.length ? this.rounds[this.round % this.rounds.length] : null;
+    if (kind) this.armoury.give(kind, this.fight.thug);
+  }
+
+  // ---- shooting
+
+  /** Points her gun: at him when he is roughly where she looks, otherwise straight ahead. */
+  private point(c: Command) {
+    const { mara, thug, active } = this.fight;
+    const to = mara.toward(thug);
+    const look = c.lookYaw ?? mara.body.facing;
+    const near = this.fight.engaged || (to.distance < 16 && Math.abs(angleDelta(look, to.angle)) < COMBAT.aimCone * DEG);
+    this.locked = active && thug.standing && near && !!mara.held && this.armoury.clear(mara, thug);
+    mara.gunYaw = this.locked ? to.angle : look;
+    mara.gunPitch = this.locked ? Math.atan2(thug.y + CHEST - (mara.y + 1.38), Math.max(to.distance, 0.4)) : (c.lookPitch ?? 0) + 0.04;
+  }
+
+  canShoot() {
+    const { mara } = this.fight;
+    if (!mara.held || this.trigger >= 0 || mara.held.join < 1 || (mara.held.ammo > 0 && mara.shotWait > 0)) return false;
+    const t = mara.time;
+    switch (mara.state) {
+      case 'free':
+      case 'parry':
+        return true;
+      case 'guard':
+      case 'dodge':
+        return t > 0.07;
+      // Any strike can go off into a shot the moment it has landed.
+      case 'attack':
+        return t > mara.moment('hit') + 0.05;
+      default:
+        return false;
+    }
+  }
+
+  /** Pulls the trigger, or throws what cannot fire. Keeps the current string alive either way. */
+  shoot() {
+    const { mara } = this.fight;
+    if (!mara.held?.weapon.shot || mara.held.ammo <= 0) return this.toss();
+    // Dodging goes on underneath. Everything else gives way at once.
+    if (mara.state !== 'dodge' && mara.state !== 'free') this.fight.endAttack(0.75);
+    this.trigger = mara.aiming > 0 ? 0 : COMBAT.raiseTime;
+    mara.aiming = COMBAT.aimHold;
+  }
+
+  toss() {
+    const { mara } = this.fight;
+    this.trigger = -1;
+    mara.attack('toss', mara.gunYaw);
+  }
+
+  tick(dt: number, c: Command) {
+    const { mara, thug, active } = this.fight;
+    this.point(c);
+    if (this.trigger >= 0) {
+      // Being hit, or choosing to strike, takes the finger off the trigger.
+      if (!mara.held || !['free', 'dodge', 'parry'].includes(mara.state)) this.trigger = -1;
+      else if ((this.trigger -= dt) < 0) {
+        this.trigger = -1;
+        this.fire(mara, thug);
+      }
+    }
+    for (const item of this.armoury.items) {
+      item.tick(dt, this.world, (it, speed) => this.knock(it, speed));
+      if (item.thrower && active) this.hitWithItem(item);
+    }
+    if (thug.held && thug.state === 'attack' && thug.move!.effect === 'shoot') {
+      if (thug.time > 0.14) thug.aiming = 0.2;
+      if (thug.time < thug.moment('hit') - COMBAT.aimLock) thug.gunPitch = Math.atan2(mara.y + CHEST - (thug.y + 1.38), Math.max(thug.toward(mara).distance, 0.4));
+      thug.gunYaw = thug.aim;
+    }
+    this.holdClinch(dt);
+  }
+
+  /** One pull of the trigger. */
+  fire(f: Fighter, foe: Fighter) {
+    const item = f.held;
+    if (!item?.weapon.shot || item.ammo <= 0) return;
+    const byThug = f === this.fight.thug;
+    const { shot, thug } = item.weapon;
+    item.ammo--;
+    f.fired++;
+    f.shotWait = byThug ? thug!.interval : shot.interval;
+    f.aiming = Math.max(f.aiming, COMBAT.aimHold);
+    const { angle, distance } = f.toward(foe);
+    const close = distance < COMBAT.pointBlank;
+    const from = { x: f.x + Math.sin(f.gunYaw) * 0.25, y: f.y + 1.38, z: f.z + Math.cos(f.gunYaw) * 0.25 };
+    const wall = this.armoury.trace(from, f.gunYaw, f.gunPitch, shot.pellets > 1 ? 5 : 2);
+
+    // He can be sidestepped, because his aim stops following a moment before the shot.
+    const off = Math.abs(Math.sin(angleDelta(f.gunYaw, angle))) * distance;
+    const ahead = Math.abs(angleDelta(f.gunYaw, angle)) < 80 * DEG;
+    const onLine = byThug ? off < COMBAT.bodyRadius + (shot.pellets > 1 ? 0.12 : 0) && ahead : this.locked || (off < COMBAT.bodyRadius && ahead);
+    const reaches = this.fight.active && foe.standing && onLine && wall.distance > distance - 0.45 && Math.abs(f.y - foe.y) < 6;
+
+    const ends = [wall];
+    for (let i = 1; i < shot.pellets; i++) {
+      const a = (i / (shot.pellets - 1)) * Math.PI * 2, r = shot.spread * DEG * (i % 2 ? 1 : 0.55);
+      ends.push(this.armoury.trace(from, f.gunYaw + Math.sin(a) * r, f.gunPitch + Math.cos(a) * r, 1));
+    }
+    this.fight.emit({ type: 'shot', who: f, item, ends, close, reaches, ...from });
+    if (!reaches) return;
+
+    const at = { x: foe.x - Math.sin(angle) * 0.16, y: foe.y + CHEST, z: foe.z - Math.cos(angle) * 0.16 };
+    if (foe.state === 'dodge' && foe.time > COMBAT.dodgeSafeFrom && foe.time < COMBAT.dodgeSafeTo) {
+      foe.counter = COMBAT.counterTime;
+      this.fight.emit({ type: 'evade', who: foe, strength: 0, ...at });
+      return;
+    }
+    const move = shotMove(item.kind, distance, byThug);
+    if (byThug) {
+      // Close enough to touch the gun: a parry knocks it up and out of his hand.
+      const facing = Math.abs(angleDelta(foe.body.facing, angle + Math.PI)) < 100 * DEG;
+      if (foe.state === 'guard' && foe.parryLeft > 0 && facing && distance < COMBAT.disarmReach) return this.fight.parried(f, foe, move, angle, at);
+    } else if (!close && this.canSlip(foe) && this.fight.brain.readsShot(foe.streak)) return this.slip(foe, angle);
+    this.fight.hurt(f, foe, null, move, angle, at);
+  }
+
+  private canSlip(f: Fighter) {
+    return f.body.grounded && ['free', 'guard', 'hit'].includes(f.state);
+  }
+  /** He saw it coming and steps out of the line. */
+  private slip(f: Fighter, angle: number) {
+    const side = this.fight.random() < 0.5 ? 1 : -1;
+    f.enter('dodge', 'dodge', { fade: 0.03 });
+    f.time = 0.04;
+    f.aim = angle + (Math.PI / 2) * side;
+    f.tilt.x = side * 0.42;
+    f.streak = 0;
+    this.fight.emit({ type: 'evade', who: f, strength: 0, ...this.fight.spot(f, CHEST) });
+  }
+
+  /** The thug's trigger, which may fire a burst. Returns true once he is done. */
+  thugFire() {
+    const { thug, mara } = this.fight;
+    const t = thug.held?.weapon.thug;
+    if (!t || !thug.held!.ammo) return true;
+    if (thug.time >= thug.moment('hit') + thug.fired * t.interval) this.fire(thug, mara);
+    // A parry may have ended the attack already.
+    return thug.state !== 'attack' || thug.fired >= t.burst || !thug.held?.ammo;
+  }
+
+  // ---- hands
+
+  /** What the grab button would do right now. The screen shows this and the button does it. */
+  choice(): { kind: GrabKind; item: Item | null } | null {
+    const { mara, thug, active } = this.fight;
+    const air = this.armoury.nearest(mara.body.current, 'air', COMBAT.catchReach, 0.35, 3.2);
+    if (air) return { kind: 'catch', item: air };
+    const { distance } = mara.toward(thug);
+    const level = active && this.fight.alert && thug.standing && Math.abs(mara.y - thug.y) < 0.6;
+    if (level && thug.held && distance < COMBAT.disarmReach && !['guard', 'dodge'].includes(thug.state)) return { kind: 'disarm', item: thug.held };
+    if (level && !thug.held && distance < COMBAT.grabReach) return { kind: 'throw', item: null };
+    const rest = this.armoury.nearest(mara.body.current, 'rest', COMBAT.pickupReach, -0.3, 1.6);
+    if (rest) return { kind: 'pick', item: rest };
+    return mara.held ? { kind: 'toss', item: mara.held } : null;
+  }
+
+  canGrab() {
+    const { mara } = this.fight;
+    const t = mara.time;
+    if (['free', 'parry'].includes(mara.state)) return true;
+    if (mara.state === 'guard') return t > 0.05;
+    if (mara.state === 'dodge') return t > 0.14;
+    return mara.state === 'attack' && t > mara.moment('hit') + 0.05;
+  }
+
+  grab() {
+    const { mara, thug } = this.fight;
+    const pick = this.choice();
+    if (!pick) return;
+    this.trigger = -1;
+    const { angle } = mara.toward(thug);
+    switch (pick.kind) {
+      case 'toss':
+        return this.toss();
+      case 'disarm':
+        mara.attack('disarm', angle);
+        // Her hand is on the gun, so it no longer points at her.
+        if (thug.state === 'attack') thug.struck = true;
+        return;
+      case 'throw':
+        mara.attack('grab', angle);
+        return;
+      default: {
+        const item = pick.item!;
+        this.drop(mara, 1.4);
+        const low = item.p.y < mara.y + 0.4;
+        const still = mara.body.speed < 1.3 && mara.state !== 'dodge';
+        const how = pick.kind === 'catch' ? 'catch' : low && still ? 'kick' : 'scoop';
+        item.take(mara, how === 'kick' ? 0.27 : how === 'catch' ? 0.1 : 0.16);
+        if (mara.state !== 'dodge') {
+          if (how === 'scoop') this.fight.endAttack(0.75);
+          else {
+            this.fight.keepCombo(0.75);
+            mara.enter('parry', how === 'kick' ? 'kickup' : 'catch', { fade: 0.05 });
+          }
+        }
+        this.fight.emit({ type: 'take', who: mara, item, how, ...this.fight.spot(mara, 1.2) });
+      }
+    }
+  }
+
+  /** The hand reaches the gun. */
+  disarm(f: Fighter, foe: Fighter, move: Move) {
+    const { angle, distance } = f.toward(foe);
+    const item = foe.held;
+    if (!item || !foe.standing || distance > COMBAT.disarmReach || foe.state === 'dodge') return;
+    this.drop(f, 1.2);
+    foe.held = null;
+    item.take(f, 0.09);
+    f.counter = COMBAT.counterTime;
+    f.posture = Math.max(0, f.posture - 20);
+    foe.slide.x = Math.sin(angle) * move.push;
+    foe.slide.z = Math.cos(angle) * move.push;
+    this.fight.brain.shaken(0.9);
+    this.fight.emit({ type: 'take', who: f, item, how: 'disarm', ...this.fight.spot(foe, 1.35) });
+    if (!this.fight.strain(foe, move.posture)) foe.enter('recoil', 'recoil', { fade: 0.03 });
+  }
+
+  /** Both hands on him. A throw beats a guard, but not someone who is already striking. */
+  grabBody(f: Fighter, foe: Fighter, move: Move) {
+    const { angle, distance } = f.toward(foe);
+    if (!foe.standing || distance > move.reach || ['attack', 'dodge'].includes(foe.state)) return;
+    if (this.fight.brain.readsGrab()) {
+      f.enter('recoil', 'recoil', { fade: 0.03 });
+      f.slide.x -= Math.sin(angle) * 2;
+      f.slide.z -= Math.cos(angle) * 2;
+      this.fight.brain.sawHit('grab');
+      this.fight.brain.deflected();
+      this.fight.emit({ type: 'block', who: foe, by: f, move, angle, ...this.fight.spot(foe, 1.3) });
+      foe.free();
+      return;
+    }
+    foe.enter('hit', 'hitBody', { fade: 0.05 });
+    this.clinch = { left: COMBAT.grabRelease - f.moment('hit'), angle };
+    this.fight.emit({ type: 'clinch', who: foe, strength: 1, ...this.fight.spot(foe, 1.2) });
+  }
+
+  private holdClinch(dt: number) {
+    const c = this.clinch;
+    if (!c) return;
+    const { mara, thug } = this.fight;
+    if (mara.moveName !== 'grab' || thug.limp) {
+      this.clinch = null;
+      return;
+    }
+    // He is pulled in and round before he lets go of the floor.
+    const { angle, distance } = mara.toward(thug);
+    const pull = clamp((0.62 - distance) * 9, -3, 3);
+    thug.slide.x = Math.sin(angle) * pull;
+    thug.slide.z = Math.cos(angle) * pull;
+    if ((c.left -= dt) > 0) return;
+    this.clinch = null;
+    const away = c.angle + 1.25;
+    this.fight.hurt(mara, thug, 'grab', MOVES.grab, away, this.fight.spot(thug, 1.1));
+  }
+
+  // ---- loose weapons
+
+  private hand(f: Fighter): Spot {
+    const a = f.body.facing - 0.35;
+    return { x: f.x + Math.sin(a) * 0.45, y: f.y + 1.35, z: f.z + Math.cos(a) * 0.45 };
+  }
+
+  /** The throw leaves her hand. */
+  release(f: Fighter) {
+    const item = f.held;
+    if (!item) return;
+    const from = this.hand(f);
+    from.y += 0.2;
+    const { thug } = this.fight;
+    let dir = { x: Math.sin(f.gunYaw) * Math.cos(f.gunPitch), y: Math.sin(f.gunPitch) + 0.03, z: Math.cos(f.gunYaw) * Math.cos(f.gunPitch) };
+    if (this.locked) {
+      const d = { x: thug.x - from.x, y: thug.y + 1.45 - from.y, z: thug.z - from.z };
+      const n = Math.hypot(d.x, d.y, d.z) || 1;
+      dir = { x: d.x / n, y: d.y / n + n * 0.006, z: d.z / n };
+    }
+    const v = COMBAT.throwSpeed;
+    item.release(from, { x: dir.x * v, y: dir.y * v, z: dir.z * v }, 24, f);
+    this.fight.emit({ type: 'toss', who: f, item, ...from });
+  }
+
+  /** Lets go of a weapon without aiming it at anyone. */
+  drop(f: Fighter, up: number, toward = f.body.facing + Math.PI * 0.6) {
+    const item = f.held;
+    if (!item) return;
+    item.release(this.hand(f), { x: Math.sin(toward) * 1.1, y: up, z: Math.cos(toward) * 1.1 }, up > 3 ? 11 : 5);
+  }
+
+  /** The gun flies up between them, for her to catch. */
+  pop(f: Fighter) {
+    if (!f.held) return;
+    const item = f.held;
+    this.drop(f, 5.2, f.toward(this.fight.mara).angle);
+    this.fight.emit({ type: 'pop', who: f, item, ...this.fight.spot(f, 1.5) });
+  }
+
+  private hitWithItem(item: Item) {
+    const f = item.thrower!;
+    const foe = f === this.fight.mara ? this.fight.thug : this.fight.mara;
+    if (!foe.standing) return;
+    // Closest point of this tick's path to the middle of his body.
+    const dx = item.p.x - item.last.x, dz = item.p.z - item.last.z;
+    const len = dx * dx + dz * dz;
+    const t = len > 0 ? clamp(((foe.x - item.last.x) * dx + (foe.z - item.last.z) * dz) / len, 0, 1) : 0;
+    const x = item.last.x + dx * t, z = item.last.z + dz * t, y = item.p.y - foe.y;
+    if (Math.hypot(foe.x - x, foe.z - z) > 0.34 || y < 0 || y > 1.95) return;
+    item.thrower = null;
+    const angle = Math.atan2(item.v.x, item.v.z);
+    if (foe.state === 'dodge' && foe.time > COMBAT.dodgeSafeFrom && foe.time < COMBAT.dodgeSafeTo) return;
+    const { damage, posture, breaks } = item.weapon.thrown;
+    const at = { x: foe.x - Math.sin(angle) * 0.16, y: item.p.y, z: foe.z - Math.cos(angle) * 0.16 };
+    if (breaks) this.shatter(item);
+    else {
+      // It bounces up off him, high enough to catch again.
+      item.p.set(at.x, at.y, at.z);
+      item.v.set(-Math.sin(angle) * 1.5, 4, -Math.cos(angle) * 1.5);
+      item.spin.set(-13, 0, 0);
+    }
+    this.fight.hurt(f, foe, 'toss', { ...MOVES.toss, damage, posture, heavy: true }, angle, at);
+  }
+
+  private knock(item: Item, speed: number) {
+    if (item.weapon.thrown.breaks && speed > 5) return this.shatter(item);
+    this.fight.emit({ type: 'clatter', who: this.fight.mara, item, strength: speed, x: item.p.x, y: item.p.y, z: item.p.z });
+  }
+  private shatter(item: Item) {
+    item.gone = true;
+    item.state = 'rest';
+    this.fight.emit({ type: 'shatter', who: this.fight.mara, item, strength: 1, x: item.p.x, y: item.p.y, z: item.p.z });
+  }
+}

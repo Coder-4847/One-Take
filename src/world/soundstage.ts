@@ -115,6 +115,11 @@ export const SOUNDSTAGE: StageData = {
     { kind: 'box', at: [-7, 0, 0.5], size: [3, 0.7, 0.5], color: C.crate },
     { kind: 'box', at: [-7, 0, -3.4], size: [3, 1.1, 1.4], color: C.crate },
 
+    // The props table, with everything the armourer laid out.
+    { kind: 'box', at: [4, 0.74, 5.85], size: [1.1, 0.06, 2], color: C.brace },
+    ...[[3.55, 4.95], [4.45, 4.95], [3.55, 6.75], [4.45, 6.75]].map(([x, z]): Piece => ({ kind: 'box', at: [x, 0, z], size: [0.08, 0.74, 0.08], color: C.steelDark })),
+    { kind: 'box', at: [4, 0.2, 5.85], size: [0.9, 0.04, 1.8], color: C.steelDark },
+
     // Set dressing.
     ...setWall(-12.2, 5.5, 4.4, 3.4, 90, C.flat),
     ...setWall(-12.9, 11.6, 3.6, 3.4, 40, C.flat),
@@ -134,6 +139,15 @@ export const SOUNDSTAGE: StageData = {
     { kind: 'box', at: [2.6, 1.6, 13.8], size: [0.12, 0.26, 0.46], color: C.black, ghost: true },
   ],
   props: cartons,
+  items: [
+    { kind: 'pistol', at: [3.75, 0.8, 6.55], turn: 70 },
+    { kind: 'shotgun', at: [4.2, 0.8, 5.85], turn: 12 },
+    { kind: 'smg', at: [3.7, 0.8, 5.35], turn: 105 },
+    { kind: 'bottle', at: [4.35, 0.8, 5.1], turn: 30 },
+    { kind: 'bottle', at: [-5.9, 0.7, 0.5], turn: -40 },
+    { kind: 'bottle', at: [-6.6, 0.7, 0.5], turn: 60 },
+    { kind: 'pistol', at: [-1.2, 0, -6.4], turn: 200 },
+  ],
   labels: [
     { text: 'ONE TAKE', at: [0, 5.6, -15.9], height: 2.7, color: '#e9dfcb', on: 'wall' },
     { text: 'STAGE 01', at: [21.9, 5.4, 5], height: 1.5, color: '#c9bfae', on: 'wall', turn: -90 },

@@ -253,6 +253,12 @@ for (const backend of backends) {
   // One fight, seen through the real camera and played with real clicks and keys.
   await page.evaluate(() => {
     const g = window.oneTake;
+    window.arm = (f, kind) => {
+      const { armoury } = g.fight.guns;
+      if (f.held) armoury.items.splice(armoury.items.indexOf(f.held), 1);
+      f.held = null;
+      if (kind) armoury.give(kind, f);
+    };
     window.meet = (gap) => {
       g.fight.active = true;
       g.restart();
@@ -260,6 +266,8 @@ for (const backend of backends) {
         g.fight.mara.body.place(0, 0, 6, Math.PI);
         g.fight.thug.body.place(0, 0, 6 - gap, 0);
       }
+      window.arm(g.fight.thug, null);
+      window.arm(g.fight.mara, null);
       g.fight.alert = true;
       g.fight.brain.shaken(999);
       g.fight.brain.random = () => 0.99;
@@ -317,6 +325,81 @@ for (const backend of backends) {
   await page.keyboard.up('KeyD');
   f = await fightState();
   expect(f.health === 100, `${backend}: Shift dodges a kick (her health ${f.health})`);
+
+  // Guns: shoot from a distance and up close, throw the empty one, disarm him and shoot back.
+  const arm = (who, kind) => page.evaluate(([w, k]) => window.arm(window.oneTake.fight[w], k), [who, kind]);
+  const held = (who) => page.evaluate((w) => window.oneTake.fight[w].held?.kind ?? null, who);
+  const tap = async (code) => {
+    await page.keyboard.down(code);
+    await step(0.034);
+    await page.keyboard.up(code);
+  };
+  await meet(5);
+  await page.evaluate(() => { window.oneTake.fight.brain.tick = () => {}; window.oneTake.fight.brain.readsShot = window.oneTake.fight.brain.readsGrab = () => false; });
+  await arm('mara', 'pistol');
+  await step(0.4);
+  await shot('gun-ready');
+  await page.keyboard.down('KeyF');
+  for (let i = 0; i < 20 && !(await page.evaluate(() => window.oneTake.fight.mara.fired)); i++) await step(1 / 60);
+  await shot('gun-pistol');
+  await page.keyboard.up('KeyF');
+  f = await fightState();
+  expect(f.foe < f.max, `${backend}: F shoots him from 5 m (${f.max} to ${f.foe.toFixed(0)})`);
+  await page.evaluate(() => (window.oneTake.fight.mara.held.ammo = 0));
+  await tap('KeyF');
+  await step(0.19);
+  await shot('gun-thrown');
+  await step(0.4);
+  expect((await held('mara')) === null, `${backend}: F throws the empty gun`);
+  for (const kind of ['shotgun', 'smg']) {
+    await meet(kind === 'smg' ? 3.4 : 1.45);
+    await arm('mara', kind);
+    await step(0.4);
+    await page.keyboard.down('KeyF');
+    for (let i = 0; i < 20 && !(await page.evaluate(() => window.oneTake.fight.mara.fired)); i++) await step(1 / 60);
+    await shot(`gun-${kind}`);
+    await page.keyboard.up('KeyF');
+    await step(0.3);
+    await shot(`gun-${kind}-after`);
+  }
+  await meet(6);
+  await arm('thug', 'pistol');
+  await untilStrike('thugShoot', 0.35);
+  await shot('gun-aimed-at');
+  await untilStrike('thugShoot', 0.1);
+  await shot('gun-about-to-fire');
+  await step(0.6);
+  f = await fightState();
+  expect(f.health < 100, `${backend}: standing still in his sights hurts (${f.health})`);
+  await meet(1.5);
+  await arm('thug', 'pistol');
+  await untilStrike('thugShoot', 0.3);
+  await shot('gun-disarm-prompt');
+  await tap('KeyE');
+  await step(0.12);
+  await shot('gun-disarm');
+  await step(0.3);
+  expect((await held('mara')) === 'pistol' && (await held('thug')) === null, `${backend}: E takes the gun out of his hand`);
+  await meet(1.2);
+  await tap('KeyE');
+  await step(0.35);
+  await shot('gun-body-throw');
+  await step(0.3);
+  expect((await fightState()).thug === 'down', `${backend}: E throws him when he is unarmed`);
+  await page.evaluate(() => {
+    const { items } = window.oneTake.fight.guns.armoury, it = items.find((i) => i.home && i.kind !== 'bottle');
+    window.oneTake.fight.active = false;
+    window.place(it.p.x, 0, it.p.z + 1, Math.PI);
+  });
+  await step(0.3);
+  await shot('gun-pickup-prompt');
+  await tap('KeyE');
+  await step(0.5);
+  expect((await held('mara')) !== null, `${backend}: E picks up a gun (${await held('mara')})`);
+  await shot('gun-picked-up');
+  await page.evaluate(() => window.oneTake.restart());
+  await step(0.3);
+  expect((await held('mara')) === null, `${backend}: restarting puts it back`);
 
   await meet(1.7);
   await page.evaluate(() => (window.oneTake.fight.thug.health = 1));

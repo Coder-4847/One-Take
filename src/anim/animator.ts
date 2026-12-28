@@ -7,6 +7,7 @@ import { gaitFoot, mixGait } from './clip';
 import type { ClipLibrary } from './library';
 import { Pose } from './pose';
 import { applyPose, type FootGround } from './solver';
+import { HoldLayer, type HoldInput } from './holdLayer';
 import { BONE_NAMES, updateJoint, type BoneName, type Rig } from './skeleton';
 
 export interface AnimatorInput {
@@ -30,6 +31,8 @@ export interface AnimatorInput {
   action?: ActionView | null;
   /** Leans the body, in character space. Used by dodges. */
   tilt?: { x: number; z: number };
+  /** What she carries and where it points. */
+  hold?: HoldInput | null;
 }
 
 /** Finds the floor near a point, for the feet. */
@@ -83,6 +86,7 @@ export class Animator {
   private readonly twist = new Spring(4.2, 0.42);
   private readonly tiltX = new Spring(4, 0.9);
   private readonly tiltZ = new Spring(4, 0.9);
+  readonly holding = new HoldLayer();
   private readonly tailPitch = new Spring(2.2, 0.32);
   private readonly tailYaw = new Spring(2, 0.32);
 
@@ -138,6 +142,7 @@ export class Animator {
     this.lastSpeed = i.speed;
     this.stepOffset = this.pelvisDrop = this.moving = this.air = this.plant = this.guard = this.guardHold = this.actionWeight = this.fadeWeight = this.fadeFrom = this.fadeLeft = 0;
     this.action = this.fading = this.carried = null;
+    this.holding.reset();
     for (const s of [this.nod, this.twist, this.tiltX, this.tiltZ, this.squash, this.lean, this.bank, this.tailPitch, this.tailYaw]) s.value = s.velocity = 0;
     this.clips.sampler('idle').sample(0, this.stand);
     for (const side of SIDES) {
@@ -195,7 +200,11 @@ export class Animator {
 
     this.addMotion(dt, i, pose, mv);
     this.fitToFloor(dt, i, pose);
+    // Strikes need both arms, but a raised gun wins over any of them.
+    const hold = i.hold ?? null;
+    this.holding.shape(dt, hold, pose, rig, { moving: mv, guard: this.guard, busy: i.action ? this.actionWeight : 0, bob: Math.sin(this.phase * Math.PI * 4) * mv * saturate(speed / 6), phase: this.phase });
     applyPose(rig, pose, this.ground);
+    this.holding.wrist(rig);
     this.blendCarried(dt);
     this.swingHair(dt, i);
   }
@@ -409,7 +418,7 @@ export class Animator {
 
     // Eyes lead: the head turns toward where the player is looking, less while sprinting.
     const off = angleDelta(i.facing, i.lookYaw);
-    const interest = (Math.abs(off) > 2.2 ? 0 : 1) * (1 - this.plant) * (1 - this.actionWeight) * lerp(1, 0.55, smooth(remap(i.speed, 5, 7.5)));
+    const interest = (Math.abs(off) > 2.2 ? 0 : 1) * (1 - this.plant) * (1 - this.actionWeight) * (1 - this.holding.aim) * lerp(1, 0.55, smooth(remap(i.speed, 5, 7.5)));
     this.lookYaw = damp(this.lookYaw, clamp(off, -1.15, 1.15) * interest * 0.75, 0.11, dt);
     this.lookPitch = damp(this.lookPitch, clamp(i.lookPitch + 0.12, -0.45, 0.5) * interest * 0.55, 0.11, dt);
     const still = 1 - mv * 0.5;

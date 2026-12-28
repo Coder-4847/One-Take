@@ -1,6 +1,9 @@
 import { GROUPS, RAPIER, type World } from '../physics/physics';
 import { angleDelta, clamp, DEG, seededRandom } from '../core/math';
 import type { Fighter } from './fighter';
+import { Gunplay } from './gunplay';
+import type { Item, ItemSpawn } from './items';
+import type { WeaponKind } from './weapons';
 import { COMBAT, MOVES, OPENERS, type Move, type MoveName } from './moves';
 import { Ragdoll } from './ragdoll';
 import { ThugBrain } from './thug';
@@ -18,18 +21,33 @@ export interface Command {
   parry?: boolean;
   /** Parry is still held down. */
   guard?: boolean;
+  /** F or the right trigger: fire, or throw what cannot fire. */
+  shoot?: boolean;
+  shootHeld?: boolean;
+  /** E or RB: catch, disarm, throw a body, pick up. */
+  grab?: boolean;
+  /** Where the camera looks, for aiming without a target. */
+  lookYaw?: number;
+  lookPitch?: number;
 }
 
-interface Spot { x: number; y: number; z: number }
+export type GrabKind = 'catch' | 'disarm' | 'throw' | 'pick' | 'toss';
+
+export interface Spot { x: number; y: number; z: number }
 export type FightEvent =
   | ({ type: 'warn'; who: Fighter; move: Move } & Spot)
   | ({ type: 'swing'; who: Fighter; move: Move } & Spot)
   /** `angle` is the direction the force travels in. */
   | ({ type: 'hit'; who: Fighter; by: Fighter; move: Move; angle: number; counter: boolean; ko: boolean } & Spot)
   | ({ type: 'block' | 'parry'; who: Fighter; by: Fighter; move: Move; angle: number } & Spot)
-  | ({ type: 'evade' | 'break' | 'slam' | 'ko' | 'rise'; who: Fighter; strength: number } & Spot);
+  | ({ type: 'evade' | 'break' | 'slam' | 'ko' | 'rise' | 'clinch'; who: Fighter; strength: number } & Spot)
+  /** `ends` holds where each bullet stopped, and whether that was a surface. */
+  | ({ type: 'shot'; who: Fighter; item: Item; ends: (Spot & { wall: boolean })[]; close: boolean; reaches: boolean } & Spot)
+  | ({ type: 'take'; who: Fighter; item: Item; how: 'catch' | 'disarm' | 'kick' | 'scoop' } & Spot)
+  | ({ type: 'toss' | 'pop'; who: Fighter; item: Item } & Spot)
+  | ({ type: 'clatter' | 'shatter'; who: Fighter; item: Item; strength: number } & Spot);
 
-type Buffered = 'light' | 'heavy' | 'dodge' | 'parry';
+type Buffered = 'light' | 'heavy' | 'dodge' | 'parry' | 'shoot' | 'grab';
 const HEIGHT = { high: 1.5, mid: 1.1, low: 0.32 };
 
 /**
@@ -42,6 +60,7 @@ export class Fight {
   /** False leaves the stage empty, for free running. */
   active = true;
   readonly brain: ThugBrain;
+  readonly guns: Gunplay;
   /** The thug has noticed her. He keeps to his mark until she comes close. */
   alert = false;
   private buffered: { what: Buffered; left: number } | null = null;
@@ -53,14 +72,17 @@ export class Fight {
     private readonly world: World,
     readonly mara: Fighter,
     readonly thug: Fighter,
-    random = seededRandom(7),
+    readonly random = seededRandom(7),
+    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[] } = {},
   ) {
     this.brain = new ThugBrain(random);
+    this.guns = new Gunplay(this, world, stage.items ?? [], stage.rounds ?? []);
   }
 
   reset() {
     this.mara.reset();
     this.thug.reset();
+    this.guns.reset();
     this.brain.reset(1.6);
     this.knockouts = 0;
     this.alert = false;
@@ -72,6 +94,11 @@ export class Fight {
   get engaged() {
     return this.active && this.alert && this.thug.standing && this.mara.standing && this.mara.toward(this.thug).distance < COMBAT.engageDistance
       && Math.abs(this.mara.y - this.thug.y) < 1.2;
+  }
+
+  /** Close, or in the sights of a gun. She can dodge instead of only sprinting. */
+  get threatened() {
+    return this.engaged || (this.active && this.alert && this.thug.standing && this.thug.armed && this.mara.toward(this.thug).distance < 13);
   }
 
   /** Starts one of the thug's attacks, with the warning that goes with it. */
@@ -88,7 +115,7 @@ export class Fight {
     if (this.active) {
       thug.advance(dt);
       const { distance } = thug.toward(mara);
-      if (distance < 6 || thug.health < thug.maxHealth) this.alert = true;
+      if (distance < (thug.armed ? 8 : 6) || thug.health < thug.maxHealth) this.alert = true;
       else if (distance > 13) this.alert = false;
       if (!this.alert) {
         Object.assign(thug.intent, { x: 0, z: 0 });
@@ -98,9 +125,14 @@ export class Fight {
           me: thug, foe: mara,
           attack: (m) => this.sendThug(m),
           guard: () => thug.enter('guard', 'block', { fade: 0.06 }),
+          armed: thug.armed,
+          sight: thug.armed && this.guns.armoury.clear(thug, mara),
+          empty: !!thug.held && !thug.armed,
+          drop: () => this.guns.drop(thug, 1.2),
         });
       }
     }
+    this.guns.tick(dt, command);
     for (const f of this.active ? [mara, thug] : [mara]) {
       this.progress(f);
       this.drive(f, f === mara ? thug : mara, dt);
@@ -121,7 +153,7 @@ export class Fight {
     this.sinceParry += dt;
     this.dodgeWait -= dt;
     if (this.combo && (this.combo.left -= dt) <= 0) this.combo = null;
-    const pressed: Buffered | null = c.dodge ? 'dodge' : c.parry ? 'parry' : c.heavy ? 'heavy' : c.light ? 'light' : null;
+    const pressed: Buffered | null = c.dodge ? 'dodge' : c.parry ? 'parry' : c.grab ? 'grab' : c.shoot ? 'shoot' : c.heavy ? 'heavy' : c.light ? 'light' : null;
     if (pressed) this.buffered = { what: pressed, left: COMBAT.buffer };
     else if (this.buffered && (this.buffered.left -= dt) <= 0) this.buffered = null;
 
@@ -129,14 +161,21 @@ export class Fight {
     Object.assign(intent, { x: c.x, z: c.z, sprint: c.sprint, walk: c.walk, jumpHeld: c.jumpHeld });
     delete intent.face;
     if (this.engaged && !c.sprint) intent.face = mara.toward(this.thug).angle;
+    else if (mara.aiming > 0 && mara.armed) {
+      // On the run she twists and shoots. She only turns round for what is behind her.
+      const moving = Math.hypot(c.x, c.z) > 0.3;
+      if (!moving || Math.abs(angleDelta(Math.atan2(c.x, c.z), mara.gunYaw)) > 95 * DEG) intent.face = mara.gunYaw;
+    }
 
     if (mara.state === 'down' && mara.time > 0.55 && (pressed || mara.time > 1.15) && mara.ragdoll!.speed < 2.5) {
       mara.rise();
       this.emit({ type: 'rise', who: mara, strength: 0, ...this.spot(mara, 0.4) });
       return;
     }
+    // Automatic guns keep firing while the button is held.
+    if (c.shootHeld && mara.armed && mara.held!.weapon.shot!.auto && mara.aiming > 0 && !this.buffered && this.guns.canShoot()) this.guns.shoot();
     const want = this.buffered?.what;
-    if (want && mara.body.grounded && this.canStart(want)) {
+    if (want && (mara.body.grounded || want === 'shoot') && this.canStart(want)) {
       this.buffered = null;
       this.start(want, c);
       return;
@@ -151,6 +190,8 @@ export class Fight {
   private canStart(what: Buffered) {
     const { mara } = this;
     const t = mara.time;
+    if (what === 'shoot') return this.guns.canShoot();
+    if (what === 'grab') return this.guns.canGrab();
     if (what === 'dodge' && this.dodgeWait > 0) return false;
     switch (mara.state) {
       case 'free':
@@ -173,6 +214,8 @@ export class Fight {
   }
 
   private start(what: Buffered, c: Command) {
+    if (what === 'shoot') return this.guns.shoot();
+    if (what === 'grab') return this.guns.grab();
     const { mara, thug } = this;
     const amount = Math.hypot(c.x, c.z);
     const stick = Math.atan2(c.x, c.z);
@@ -205,10 +248,15 @@ export class Fight {
     this.combo = null;
   }
 
-  private endAttack() {
-    const { mara } = this;
-    if (mara.moveName) this.combo = { from: mara.moveName, left: 0.3 };
-    mara.free();
+  /** Remembers the current string, so a shot or a catch in the middle does not break it. */
+  keepCombo(seconds: number) {
+    const from = this.mara.moveName ?? this.combo?.from;
+    if (from) this.combo = { from, left: seconds };
+  }
+
+  endAttack(seconds = 0.3) {
+    this.keepCombo(seconds);
+    this.mara.free();
   }
 
   // ---- shared by both
@@ -257,7 +305,7 @@ export class Fight {
       const mine = f === this.mara;
       const aimed = this.active && foe.standing && Math.abs(angleDelta(f.aim, to.angle)) < 80 * DEG && to.distance < 4;
       // He stops tracking shortly before the strike, which is what makes sidestepping work.
-      if (aimed && f.time < hit - (mine ? 0.02 : 0.13)) f.aim = to.angle;
+      if (aimed && f.time < hit - (mine ? 0.02 : move.effect === 'shoot' ? COMBAT.aimLock : 0.13)) f.aim = to.angle;
       intent.face = f.aim;
       intent.faceHalfLife = mine ? 0.025 : 0.06;
       const from = mine ? 0.02 : hit * 0.5;
@@ -301,8 +349,15 @@ export class Fight {
   /** Judges a strike on the tick it lands. */
   private strike(f: Fighter, foe: Fighter) {
     if (f.state !== 'attack' || f.struck || f.time < f.moment('hit')) return;
-    f.struck = true;
     const move = f.move!;
+    if (move.effect === 'shoot') {
+      if (this.guns.thugFire()) f.struck = true;
+      return;
+    }
+    f.struck = true;
+    if (move.effect === 'toss') return this.guns.release(f);
+    if (move.effect === 'disarm') return this.guns.disarm(f, foe, move);
+    if (move.effect === 'grab') return this.guns.grabBody(f, foe, move);
     const name = f.moveName!;
     const { angle, distance } = f.toward(foe);
     const y = HEIGHT[move.height];
@@ -322,10 +377,10 @@ export class Fight {
       if (foe.parryLeft > 0) return this.parried(f, foe, move, angle, at);
       return this.blocked(f, foe, name, angle, at);
     }
-    this.hurt(f, foe, name, angle, at);
+    this.hurt(f, foe, name, move, angle, at);
   }
 
-  private parried(f: Fighter, foe: Fighter, move: Move, angle: number, at: Spot) {
+  parried(f: Fighter, foe: Fighter, move: Move, angle: number, at: Spot) {
     foe.enter('parry', 'parry', { mirror: move.side > 0, fade: 0.02 });
     foe.counter = COMBAT.counterTime;
     foe.posture = Math.max(0, foe.posture - 25);
@@ -333,6 +388,7 @@ export class Fight {
     f.slide.z -= Math.cos(angle) * 2.4;
     this.emit({ type: 'parry', who: foe, by: f, move, angle: angle + Math.PI, ...at });
     this.brain.shaken(0.8);
+    this.guns.pop(f);
     if (!this.strain(f, COMBAT.parryPosture)) f.enter('recoil', 'recoil', { mirror: move.clip === 'thugSwing', fade: 0.02 });
   }
 
@@ -362,8 +418,8 @@ export class Fight {
     }
   }
 
-  private hurt(f: Fighter, foe: Fighter, name: MoveName, angle: number, at: Spot) {
-    const move = MOVES[name];
+  /** Takes health and balance, and picks the reaction. Shots pass no name, because fists are learned separately. */
+  hurt(f: Fighter, foe: Fighter, name: MoveName | null, move: Move, angle: number, at: Spot) {
     const counter = f.counter > 0;
     f.counter = 0;
     const stunned = foe.state === 'stunned';
@@ -377,7 +433,7 @@ export class Fight {
     const local = angleDelta(foe.body.facing, angle);
     foe.animator.flinch(Math.sin(local) * 0.5 + move.side * 0.5, Math.cos(local), armoured ? 0.5 : move.heavy ? 0.9 : 0.6);
     if (foe === this.thug) {
-      this.brain.sawHit(name);
+      if (name) this.brain.sawHit(name);
       this.brain.shaken(0.45);
     }
     if (armoured) return;
@@ -386,7 +442,7 @@ export class Fight {
     foe.slide.x = Math.sin(angle) * move.push;
     foe.slide.z = Math.cos(angle) * move.push;
     if (move.reaction === 'down' || (stunned && move.heavy)) return this.throwDown(foe, move, angle);
-    if (this.strain(foe, move.posture * (counter ? 1.5 : 1))) return;
+    if (this.strain(foe, move.posture * (counter ? 1.5 : 1)) || move.reaction === 'flinch') return;
     const clip = move.reaction === 'head' ? 'hitHead' : move.reaction === 'body' ? 'hitBody' : 'stagger';
     foe.enter('hit', clip, { mirror: move.side < 0, fade: 0.012 });
     // Skip the first instant of the clip, so hit-stop freezes on the impact and not before it.
@@ -394,7 +450,7 @@ export class Fight {
   }
 
   /** Takes balance away. Returns true when that breaks the fighter's stance. */
-  private strain(f: Fighter, amount: number) {
+  strain(f: Fighter, amount: number) {
     f.posture = Math.min(COMBAT.posture, f.posture + amount);
     f.postureWait = COMBAT.postureDelay;
     if (f.posture < COMBAT.posture || f.state === 'stunned') return false;
@@ -407,9 +463,11 @@ export class Fight {
     const push = Math.max(move.push, 2.4), lift = Math.max(move.lift, 1.2);
     const x = Math.sin(angle), z = Math.cos(angle);
     f.enter('down', null);
+    if (f === this.thug) this.guns.pop(f);
     const r = (f.ragdoll = new Ragdoll(f.animator.rig, this.world, { x: x * push * 0.62, y: lift, z: z * push * 0.62 }));
     r.onSlam = (speed, at) => this.emit({ type: 'slam', who: f, strength: speed, x: at.x, y: at.y, z: at.z });
-    if (move.height === 'low') {
+    if (move.effect === 'grab') r.spin(x, z, 10.5);
+    else if (move.height === 'low') {
       // Legs go one way, shoulders the other.
       const sx = Math.cos(angle), sz = -Math.sin(angle);
       r.push({ x: sx * 5.5, y: 1.6, z: sz * 5.5 }, 'footL', 0.9);
@@ -443,16 +501,17 @@ export class Fight {
     if (f.state === 'dead') {
       f.health = f.maxHealth;
       this.brain.reset(1.8);
+      this.guns.nextRound();
     } else this.brain.shaken(1.5);
     f.posture = f.streak = 0;
     f.rise();
     this.emit({ type: 'rise', who: f, strength: 0, ...this.spot(f, 0.4) });
   }
 
-  private spot(f: Fighter, height: number): Spot {
+  spot(f: Fighter, height: number): Spot {
     return { x: f.x, y: f.y + height, z: f.z };
   }
-  private emit(e: FightEvent) {
+  emit(e: FightEvent) {
     this.onEvent(e);
   }
 }

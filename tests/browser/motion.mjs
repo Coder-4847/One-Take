@@ -1,6 +1,6 @@
 /**
  * Draws motion strips to .shots/motion-<set>.png, for judging animation by eye.
- * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`. They can run at the same time.
+ * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`. They can run at the same time.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ try {
   playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
 }
 const set = process.argv[2] ?? 'move';
-const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls'].indexOf(set);
+const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run'].indexOf(set);
 mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -40,12 +40,24 @@ const { image, slide } = await page.evaluate(async (want) => {
   const meet = (distance = 1.6) => {
     fight.alert = true;
     fight.brain.shaken(999);
+    arm(thug, null);
+    arm(mara, null);
+    fight.brain.tick = () => {};
     mara.body.place(0, 0, 6, Math.PI);
     thug.body.place(0, 0, 6 - distance, 0);
     mara.body.place(0, 0, 6, Math.PI);
     thug.body.place(0, 0, 6 - distance, 0);
     run(0.8);
   };
+  /** Puts a weapon in a hand, or empties it. */
+  const arm = (f, kind) => {
+    const { items } = fight.guns.armoury;
+    if (f.held) items.splice(items.indexOf(f.held), 1);
+    f.held = null;
+    if (kind) fight.guns.armoury.give(kind, f);
+  };
+  const act = (o) => fight.tick(1 / 120, { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false, lookYaw: Math.PI, lookPitch: 0, ...o });
+  const armed = (kind, distance, then) => () => { meet(distance); arm(mara, kind); fight.brain.readsShot = fight.brain.readsGrab = () => false; run(0.5); then?.(); };
   const press = (...names) => { for (const n of names) { fight.tick(1 / 120, { x: 0, z: 0, sprint: false, walk: false, jumpHeld: false, [n]: true, guard: n === 'parry' }); } };
   /** Plays a string of buttons, each pressed during the move before it, and stops just before the last. */
   const combo = (...names) => {
@@ -103,6 +115,31 @@ const { image, slide } = await page.evaluate(async (want) => {
       ['getting up from sweep', side, 1.6, 0.14, () => combo('light', 'heavy')],
       ['Mara falls', side, 0.78, 0.16, sent('thugKick')],
     ],
+    guns: [
+      ['pistol, ready and two shots', side, 0.05, 0.055, armed('pistol', 3, () => { act({ shoot: true }); })],
+      ['pistol, point blank', side, 0.01, 0.045, armed('pistol', 1.3, () => { act({ shoot: true }); })],
+      ['jab, shot, cross', side, 0.09, 0.055, armed('pistol', 1.45, () => { act({ light: true }); act({}); run(0.11); act({ shoot: true }); run(0.09); act({ light: true }); })],
+      ['shotgun, ready then fired', side, 0.01, 0.05, armed('shotgun', 2.6, () => { act({ shoot: true }); })],
+      ['shotgun, front', front + 2.6, 0.01, 0.05, armed('shotgun', 2.6, () => { act({ shoot: true }); })],
+      ['SMG', front + 2.6, 0.01, 0.05, armed('smg', 2.6, () => { act({ shoot: true }); })],
+    ],
+    hands: [
+      ['disarm', side, 0.01, 0.05, () => { meet(1.5); arm(thug, 'pistol'); run(0.2); fight.sendThug('thugShoot'); run(0.55); act({ grab: true }); }],
+      ['disarm, front', front + 2.6, 0.01, 0.05, () => { meet(1.5); arm(thug, 'pistol'); run(0.2); fight.sendThug('thugShoot'); run(0.55); act({ grab: true }); }],
+      ['body throw', side, 0.03, 0.09, () => { meet(1.3); fight.brain.readsGrab = () => false; act({ grab: true }); }],
+      ['body throw, behind', 0.35, 0.03, 0.09, () => { meet(1.3); fight.brain.readsGrab = () => false; act({ grab: true }); }],
+      ['throws the empty gun', side, 0.01, 0.05, armed('pistol', 2.4, () => { mara.held.ammo = 0; act({ shoot: true }); })],
+      ['parry and catch', side, 0.01, 0.075, () => { meet(1.6); arm(thug, 'pistol'); run(0.2); fight.sendThug('thugShoot'); run(0.68); act({ parry: true, guard: true }); for (let i = 0; i < 90 && fight.guns.choice()?.kind !== 'catch'; i++) run(1 / 120); run(0.12); act({ grab: true }); }],
+      ['thug aims', front + 1.2, 0.05, 0.13, () => { meet(2.6); arm(thug, 'shotgun'); run(0.4); fight.sendThug('thugShoot'); }],
+    ],
+    run: [
+      ['run with a pistol', side, 0.7, 0.057, () => { armed('pistol', 9)(); key('keydown', 'KeyW'); }],
+      ['run with a shotgun', side, 0.7, 0.057, () => { armed('shotgun', 9)(); key('keydown', 'KeyW'); }],
+      ['run and shoot sideways', front, 0.03, 0.057, () => { armed('pistol', 9)(); thug.body.place(5, 0, 2, 0); key('keydown', 'KeyW'); run(0.7); act({ shoot: true, z: -1 }); }],
+      ['dodge and shoot', front + 2.6, 0.01, 0.05, armed('pistol', 2.6, () => { act({ x: 1, dodge: true }); run(0.08); act({ x: 1, shoot: true }); })],
+      ['kick a gun up from the floor', side, 0.01, 0.05, () => { meet(9); const it = fight.guns.armoury.give('pistol', mara); it.release({ x: mara.x, y: 0.1, z: mara.z - 0.6 }, { x: 0, y: 0, z: 0 }, 0); run(0.8); act({ grab: true }); }],
+      ['bottle throw', side, 0.01, 0.05, armed('bottle', 2.6, () => { act({ shoot: true }); })],
+    ],
     look: [
       ['idle, turning view', 'spin', 0.5, 0.05, () => {}],
       ['face', 'face', 0.5, 0.05, () => {}],
@@ -157,7 +194,7 @@ const { image, slide } = await page.evaluate(async (want) => {
       if (name === 'start and stop' && i === 4) key('keyup', 'KeyW');
       const c = g.view.camera, p = g.pose, y = g.animator.rig.root.position.y;
       const face = angle === 'face';
-      const centre = fighting ? { x: (mara.x + thug.x) / 2, z: (mara.z + thug.z) / 2 } : p;
+      const centre = want === 'run' ? p : fighting ? { x: (mara.x + thug.x) / 2, z: (mara.z + thug.z) / 2 } : p;
       const a = (fighting || name.startsWith('turn') ? Math.PI : p.facing) + (angle === 'spin' ? (i / N) * Math.PI * 2 : face ? -1.4 + (i / (N - 1)) * 2.8 : angle);
       const d = face ? 1.1 : fighting ? 4.6 : 4;
       c.fov = face ? 22 : 31;

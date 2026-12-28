@@ -21,8 +21,8 @@ const ball = (a: Animator, side: 'L' | 'R') => {
 describe('clips', () => {
   it('ships every clip the game uses, all valid', () => {
     expect(clips.names.sort()).toEqual([
-      'block', 'blockHit', 'brawl', 'cross', 'dodge', 'fall', 'guard', 'hitBody', 'hitHead', 'hook', 'idle', 'jab', 'parry', 'plant', 'recoil', 'rise', 'riseBack',
-      'riseFront', 'roundhouse', 'run', 'spinkick', 'sprint', 'stagger', 'stunned', 'sweep', 'thugKick', 'thugStraight', 'thugSwing', 'uppercut', 'walk',
+      'block', 'blockHit', 'brawl', 'catch', 'cross', 'disarm', 'dodge', 'fall', 'grab', 'guard', 'hitBody', 'hitHead', 'hook', 'idle', 'jab', 'kickup', 'parry', 'plant', 'recoil', 'rise', 'riseBack',
+      'riseFront', 'roundhouse', 'run', 'spinkick', 'sprint', 'stagger', 'stunned', 'sweep', 'thugAim', 'thugKick', 'thugStraight', 'thugSwing', 'toss', 'uppercut', 'walk',
     ]);
   });
 

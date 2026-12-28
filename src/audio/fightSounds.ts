@@ -103,6 +103,50 @@ export class FightSounds {
     this.tone('triangle', 520, 120, 0.4, 0.4);
     this.hiss('bandpass', 2200, 400, 1, 0.5, 0.3);
   }
+  /** Each gun has its own crack, body and tail. */
+  shot(kind: 'pistol' | 'smg' | 'shotgun', distance: number) {
+    const near = 1 / (1 + distance * 0.09);
+    if (kind === 'pistol') {
+      this.hiss('highpass', this.vary(2400), 900, 0.6, 0.95 * near, 0.05, 0.0008);
+      this.hiss('lowpass', this.vary(2600), 160, 0.8, 0.9 * near, 0.19, 0.0008);
+      this.tone('triangle', this.vary(260), 48, 0.8 * near, 0.11);
+    } else if (kind === 'smg') {
+      this.hiss('bandpass', this.vary(2700), 1100, 0.9, 0.85 * near, 0.045, 0.0008);
+      this.hiss('lowpass', this.vary(1500), 220, 0.8, 0.55 * near, 0.08, 0.0008);
+      this.tone('square', this.vary(170), 70, 0.22 * near, 0.045);
+    } else {
+      this.hiss('lowpass', this.vary(4200), 110, 0.6, 1.3 * near, 0.42, 0.0008);
+      this.hiss('highpass', this.vary(1700), 500, 0.5, 0.8 * near, 0.08, 0.0008);
+      this.tone('sine', this.vary(120), 28, 1.3 * near, 0.34);
+      // The pump.
+      this.later(0.3, () => this.hiss('bandpass', 1500, 1000, 3, 0.35 * near, 0.05));
+      this.later(0.42, () => this.hiss('bandpass', 2100, 1500, 3, 0.4 * near, 0.045));
+    }
+  }
+  private later(seconds: number, play: () => void) {
+    setTimeout(play, seconds * 1000);
+  }
+  /** Aim settles on her: a rising, thin tone, unlike any melee cue. */
+  aimed() {
+    this.tone('sine', 620, 1240, 0.07, 0.5);
+  }
+  take(catching: boolean) {
+    this.hiss('bandpass', this.vary(catching ? 2600 : 1900), 1200, 3, 0.45, 0.04);
+    this.later(0.05, () => this.tone('square', this.vary(900), 620, 0.05, 0.03));
+  }
+  empty() {
+    this.hiss('bandpass', 3400, 2600, 5, 0.35, 0.02);
+  }
+  clatter(speed: number) {
+    const k = Math.min(speed / 7, 1);
+    this.tone('triangle', this.vary(720), 420, 0.06 + k * 0.12, 0.06);
+    this.hiss('bandpass', this.vary(2300), 1300, 3, 0.1 + k * 0.25, 0.05);
+  }
+  shatter() {
+    this.hiss('highpass', 5200, 3200, 0.7, 0.7, 0.2);
+    for (const f of [2700, 3900, 5100]) this.tone('triangle', this.vary(f), f * 0.8, 0.07, 0.16);
+  }
+
   step(speed: number) {
     const k = Math.min(speed / 8, 1);
     this.hiss('lowpass', this.vary(420 + k * 300), 110, 0.8, 0.05 + k * 0.1, 0.06);
