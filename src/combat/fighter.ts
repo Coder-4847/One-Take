@@ -58,6 +58,8 @@ export class Fighter {
   streak = 0;
   /** Seconds a clip plays on although she is free to do anything, like the kick off a wall. */
   flourish = 0;
+  /** His hand was hit. He strikes with less force. */
+  sore = false;
 
   constructor(
     readonly name: 'mara' | 'thug',
@@ -201,6 +203,7 @@ export class Fighter {
     this.health = this.maxHealth;
     this.posture = this.parryLeft = this.counter = this.postureWait = this.streak = this.aiming = this.shotWait = 0;
     this.held = null;
+    this.sore = false;
     this.cell = null;
     this.slide.x = this.slide.z = 0;
     this.ragdoll = null;

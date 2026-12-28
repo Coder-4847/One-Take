@@ -31,6 +31,12 @@ export const CAMERA = {
   fightDelay: 0.3,
   fightTurnRate: 4.5,
 
+  /** In Focus: metres behind and beside her, degrees of zoom, and how much slower the view turns. */
+  aimDistance: 2.1,
+  aimShoulder: 0.62,
+  aimZoom: 11,
+  aimLook: 0.55,
+
   /** Degrees of extra field of view at full sprint. */
   sprintFov: 7,
 

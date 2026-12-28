@@ -2,6 +2,7 @@ import { Euler, Quaternion, Vector3, type Matrix4, type Object3D } from 'three/w
 import { clamp } from '../core/math';
 import { GROUPS, RAPIER, type World } from '../physics/physics';
 import type { Fighter } from './fighter';
+import type { Part } from './focus';
 import { WEAPONS, type WeaponKind } from './weapons';
 
 export interface ItemSpawn { kind: WeaponKind; at: [number, number, number]; turn: number }
@@ -35,6 +36,8 @@ export class Item {
   /** Seconds in the current state. */
   time = 0;
   gone = false;
+  /** Thrown at a certain place in Focus. */
+  aimed: Part | null = null;
   /** Its point is in a wall or a floor. */
   stuck = false;
   /** The body it is stuck in, and where. The picture follows that bone. */

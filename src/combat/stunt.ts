@@ -1,12 +1,15 @@
-import { angleDelta, smooth } from '../core/math';
+import { angleDelta, DEG, smooth } from '../core/math';
 import { GROUPS, RAPIER, type World } from '../physics/physics';
-import { DUETS, sampleTrack, type Beat, type Duet, type DuetName, type TrackKey } from './duets';
+import { DUETS, sampleTrack, type Beat, type Duet, type DuetName, type Place, type TrackKey } from './duets';
 import type { Fight } from './fight';
 import type { Fighter } from './fighter';
 import { MOVES, type Move } from './moves';
 import { Ragdoll } from './ragdoll';
 
 const JOIN = 0.16;
+const PLACES: Record<Place, DuetName> = { wall: 'wall', table: 'table', edge: 'ledge' };
+/** Something near him that a finisher can use: which way it is, and how far. */
+export interface Setting { name: DuetName; heading: number; distance: number }
 
 /** Plays a planned move with both bodies in step: takedowns and finishers. */
 export class Stunt {
@@ -65,12 +68,70 @@ export class Stunt {
     return true;
   }
 
-  start(name: DuetName, mirror: boolean) {
+  /** Free height over the floor in a direction, or how far a surface is. */
+  private ahead(angle: number, height: number, reach: number) {
+    const { thug } = this.fight;
+    const hit = this.world.castRay(new RAPIER.Ray({ x: thug.x, y: thug.y + height, z: thug.z }, { x: Math.sin(angle), y: 0, z: Math.cos(angle) }), reach, true, undefined, GROUPS.ragdollQuery);
+    return hit ? { distance: hit.timeOfImpact, collider: hit.collider } : null;
+  }
+
+  /** What stands around him: walls to run him into, tables to put him through, edges to kick him over. */
+  places(): Setting[] {
+    const { mara, thug, breakables } = this.fight, front = mara.toward(thug).angle, out: Setting[] = [];
+    for (const place of ['table', 'edge', 'wall'] as const) {
+      const name = PLACES[place], { at = 1 } = DUETS[name];
+      let best: Setting | null = null, least = 9;
+      // She cannot swing him round further than this without it looking odd.
+      for (let k = 0; k <= 5; k++) for (const s of k ? [1, -1] : [1]) {
+        const heading = front + s * k * 14 * DEG, distance = this.find(place, heading, breakables);
+        if (distance === null) continue;
+        const cost = k * 0.12 + Math.abs(distance - at);
+        if (Math.abs(distance - at) > 0.75 || cost >= least) continue;
+        least = cost;
+        best = { name, heading, distance };
+      }
+      if (best) out.push(best);
+    }
+    return out;
+  }
+  private find(place: Place, a: number, breakables: Fight['breakables']) {
+    const { thug } = this.fight;
+    const low = this.ahead(a, 0.5, 2), high = this.ahead(a, 1.5, 2);
+    if (place === 'table') {
+      const table = low && !high && breakables?.list.find((f) => f.kind === 'table' && !f.broken && f.collider?.handle === low.collider.handle);
+      return table ? low.distance : null;
+    }
+    if (place === 'wall') {
+      // Flat and as high as he is, and nothing in front of it. The same on both sides of him.
+      if (!high || !low || Math.abs(high.distance - low.distance) > 0.12) return null;
+      const sides = [-0.22, 0.22].map((s) => this.ahead(a + s, 1.5, 2.2));
+      return sides.every((h) => h && Math.abs(h.distance * Math.cos(0.22) - high.distance) < 0.1) ? high.distance : null;
+    }
+    if (this.fight.falls === null || this.ahead(a, 0.95, 2.6)) return null;
+    for (let r = 0.5; r <= 2.3; r += 0.15) {
+      const down = this.world.castRay(new RAPIER.Ray({ x: thug.x + Math.sin(a) * r, y: thug.y + 0.95, z: thug.z + Math.cos(a) * r }, { x: 0, y: -1, z: 0 }), 3.5, true, undefined, GROUPS.ragdollQuery);
+      if (!down) return r;
+    }
+    return null;
+  }
+  /** The one she has not used for the longest time. */
+  freshest(list: Setting[]) {
+    return [...list].sort((a, b) => this.used.lastIndexOf(a.name) - this.used.lastIndexOf(b.name))[0];
+  }
+
+  start(name: DuetName, mirror: boolean, setting?: Setting) {
     const { mara, thug } = this.fight;
+    this.partner = thug;
     const d = DUETS[name];
     this.used.push(name);
     if (this.used.length > 12) this.used.shift();
-    Object.assign(this, { name, mirror, time: 0, next: 0, released: false, x: thug.x, z: thug.z, heading: mara.toward(thug).angle });
+    Object.assign(this, { name, mirror, time: 0, next: 0, released: false, x: thug.x, z: thug.z, heading: setting?.heading ?? mara.toward(thug).angle });
+    if (setting) {
+      // Slid along, so the wall or the table is where the move expects it.
+      const shift = setting.distance - d.at!;
+      this.x += Math.sin(this.heading) * shift;
+      this.z += Math.cos(this.heading) * shift;
+    }
     for (const [f, part] of [[mara, d.mara], [thug, d.thug]] as const) {
       f.enter('duet', part.clip, { mirror, fade: 0.05 });
       f.posture = 0;
@@ -94,11 +155,14 @@ export class Stunt {
     return { x: this.x + c * p.x + s * p.z, z: this.z - s * p.x + c * p.z, facing: this.heading + p.facing };
   }
 
+  /** The man it began with. Somebody else may become the target meanwhile. */
+  private partner: Fighter | null = null;
+
   /** Sets where a body has to go this tick. Its controller still stops at walls. */
   drive(f: Fighter, dt: number) {
     const d = this.duet!;
     const at = this.place(d[f.name].track, this.time), o = this.offset[f.name];
-    const k = 1 - smooth(this.time / JOIN);
+    const k = 1 - smooth(this.time / (d.join ?? JOIN));
     const vx = (at.x + o.x * k - f.x) / dt, vz = (at.z + o.z * k - f.z) / dt;
     const limit = Math.min(1, 14 / (Math.hypot(vx, vz) || 1));
     f.intent.sprint = false;
@@ -110,11 +174,11 @@ export class Stunt {
   tick(dt: number) {
     const d = this.duet;
     if (!d) return;
-    const { mara, thug } = this.fight;
-    if (mara.state !== 'duet') {
-      // Only possible after he has left her hands.
+    const { mara } = this.fight, thug = this.partner!;
+    // One of them was torn out of it, by a bullet for example. Then it is over for both.
+    if (mara.state !== 'duet' || (!this.released && thug.state !== 'duet')) {
       this.name = null;
-      if (thug.state === 'duet') thug.free();
+      for (const f of [mara, thug]) if (f.state === 'duet') f.free();
       return;
     }
     this.time += dt;
@@ -126,7 +190,7 @@ export class Stunt {
   }
 
   private play(d: Duet, b: Beat) {
-    const { mara, thug } = this.fight;
+    const { mara } = this.fight, thug = this.partner!;
     const { angle } = mara.toward(thug);
     const joint = thug.animator.rig.joints[b.at].p, s = Math.sin(thug.body.facing), c = Math.cos(thug.body.facing);
     const at = {

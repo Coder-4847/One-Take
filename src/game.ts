@@ -26,6 +26,8 @@ import { FightSounds } from './audio/fightSounds';
 import { FightHud, WeaponHud } from './ui/fightHud';
 import { CrowdHud, type Mark } from './ui/crowdHud';
 import { FlowHud } from './ui/flowHud';
+import { FocusHud, type Spotmark } from './ui/focusHud';
+import { FOCUS } from './combat/focus';
 import { ROUNDS } from './combat/weapons';
 import { WeaponMeshes } from './render/weaponMeshes';
 import { Animator, type AnimatorInput } from './anim/animator';
@@ -34,6 +36,12 @@ import { CAMERA } from './camera/cameraConfig';
 import { blendShots, CameraRig, titleShot, type Shot } from './camera/cameraRig';
 import { Vector3 } from 'three/webgpu';
 import { Stage3D } from './render/renderer';
+import { Recorder } from './film/recorder';
+import { FilmPlayer } from './film/player';
+import type { P, Style } from './film/director';
+import { FilmScore } from './audio/filmScore';
+import { FilmHud } from './ui/filmHud';
+import { GROUPS, RAPIER } from './physics/physics';
 import { buildPropMeshes, buildStageMesh } from './render/stageMesh';
 import type { PoseEditor } from './editor/poseEditor';
 import { Hud } from './ui/hud';
@@ -42,7 +50,7 @@ import { TuningPanel } from './ui/tuningPanel';
 
 /** The most opponents on the stage at the same time. */
 const MOST = 4;
-type Mode = 'title' | 'playing' | 'paused' | 'editor';
+type Mode = 'title' | 'playing' | 'paused' | 'editor' | 'film';
 const INTRO_SECONDS = 1.1;
 
 const safeStorage = () => {
@@ -103,9 +111,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   });
   const { take, breakables } = fight;
   const weapons = new WeaponMeshes();
-  const effects = new FightEffects();
-  const sounds = new FightSounds();
-  sounds.volume = settings.volume;
+  let sounds: FightSounds;
   const bar = stage.shell === 'bar' ? buildBarSet() : stage.shell === 'roofs' ? buildRoofSet() : null;
   if (bar) {
     bar.setQuality(view.mirror);
@@ -123,15 +129,22 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     a.onStep = (_, speed) => sounds.step(speed * 0.4);
     return [name, a] as const;
   }) : []);
+  const recorder = new Recorder([body, ...(take ? [...crew.values()].map((a) => a.rig) : thugs.map((t) => t.animator.rig))], propMeshes);
+  // What is seen and heard is written down on its way. Warnings are left out, a film does not need them.
+  const effects = recorder.tape(new FightEffects(), ['hit', 'cut', 'volt', 'deflect', 'block', 'parry', 'shot', 'laser', 'gather', 'shatter', 'timber', 'crockery', 'catch', 'clatter', 'trail', 'slash', 'shock', 'charge', 'dust']);
+  sounds = recorder.tape(new FightSounds(), ['swing', 'hit', 'charge', 'leap', 'finish', 'crack', 'block', 'parry', 'slam', 'break', 'shot', 'slash', 'strike', 'deflect', 'stick', 'flick', 'snap', 'draw', 'fill', 'take', 'clatter', 'shatter', 'timber', 'crockery', 'parkour', 'ride', 'step']);
+  sounds.volume = settings.volume;
   view.scene.add(buildStageMesh(stage), body.root, ...(take ? [] : thugs.map((t) => t.animator.rig.root)), effects.group, weapons.group, ...propMeshes);
 
   const input = new Input(canvas);
   const hud = new Hud(ui);
   const fightHud = new FightHud(ui, stage.shell === 'roofs' ? 'roofs' : '');
+  const focusHud = new FocusHud(ui, fightHud.corner);
   const crowdHud = new CrowdHud(ui, MOST);
   const weaponHud = new WeaponHud(ui);
   const flowHud = new FlowHud(ui);
   const tuning = new TuningPanel(ui);
+  const filmHud = new FilmHud(ui, canvas);
   const clock = new FixedStep(TICK);
 
   let mode: Mode = 'title';
@@ -170,8 +183,21 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   let newcomer: Fighter | null = null;
   /** Seconds the camera still looks toward the man who just came in. */
   let entered = 0;
-  const knock = (x: number, z: number, power: number) => bar?.jolt(x, z, power);
+  const knock = (x: number, z: number, power: number) => {
+    recorder.cue(() => bar?.jolt(x, z, power));
+    bar?.jolt(x, z, power);
+  };
+  const spill = (x: number, z: number) => {
+    recorder.cue(() => bar?.spill(x, z));
+    bar?.spill(x, z);
+  };
   if (breakables) breakables.onBreak = (f, angle) => {
+    recorder.cue(() => {
+      f.broken = true;
+      if (f.kind === 'table') fragile!.splinter(f, angle);
+      fragile!.refresh();
+    }, true);
+    if (f.kind === 'table') recorder.broke();
     const at = { x: f.at[0], y: f.at[1] + (f.kind === 'table' ? 0.6 : 0.1), z: f.at[2] };
     if (f.kind === 'table') {
       fragile!.splinter(f, angle);
@@ -184,7 +210,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       if (f.kind === 'bottle') sounds.shatter();
       else sounds.crockery();
     }
-    if (f.kind !== 'bottle' && f.kind !== 'jar') bar?.spill(at.x, at.z);
+    if (f.kind !== 'bottle' && f.kind !== 'jar') spill(at.x, at.z);
     fragile!.refresh();
   };
 
@@ -198,6 +224,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   fight.onEvent = (e: FightEvent) => {
     const side = 'angle' in e ? -Math.cos(rig.yaw) * Math.sin(e.angle) + Math.sin(rig.yaw) * Math.cos(e.angle) : 0;
     quiet = 0;
+    recorder.note(e, mara, { name: fight.stunt.name, finisher: !!fight.stunt.duet?.finisher });
     if (e.type === 'hit') knock(e.x, e.z, clamp(e.move.damage / 22, 0.15, 0.9));
     else if (e.type === 'slam') knock(e.x, e.z, clamp(e.strength / 7, 0.2, 1));
     switch (e.type) {
@@ -245,7 +272,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
           const end = e.reaches ? { x: from.x + Math.sin(e.who.gunYaw) * 40, y: from.y, z: from.z + Math.cos(e.who.gunYaw) * 40, wall: false } : e.ends[0];
           const foe = e.at ?? fight.thug;
           // It ends in him, not behind him.
-          if (e.reaches) Object.assign(end, { x: foe.x, y: foe.y + 1.2, z: foe.z });
+          if (e.aimed) Object.assign(end, e.ends[0]);
+          else if (e.reaches) Object.assign(end, { x: foe.x, y: foe.y + 1.2, z: foe.z });
           effects.laser(from, end, e.who.gunYaw, shot!.beam, shot!.charge ? e.power : 0.12, e.reaches);
         } else effects.shot(from, e.ends, e.who.gunYaw, shot!.kick, e.reaches);
         sounds.shot(e.item.kind, mine ? 0 : mara.toward(e.who).distance, e.power);
@@ -342,6 +370,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         rig.kick(side * 0.9, 0.5, 1.6);
         buzz(0.2, 0.9, 110);
         break;
+      case 'focus':
+        sounds.focus(!!e.strength);
+        break;
       case 'evade':
         flow.slowMotion(0.2);
         break;
@@ -375,6 +406,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   /** What you hear and feel in every parkour move. */
   fight.parkour.onMove = (kind, at, links) => {
     sounds.parkour(kind);
+    recorder.moved(kind, links);
     flowHud.link(links);
     if (kind === 'slide') effects.dust(at, 0.5);
     else if (kind === 'roll') {
@@ -392,8 +424,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   /** She was put back on a roof, so camera and pose must not sweep across the gap. */
   let placed = false;
 
+  /** Takes since the page was opened, for the slate. */
+  let takes = 0;
   const restart = () => {
     fight.reset();
+    recorder.clear();
+    takes++;
     entered = 0;
     fragile?.reset();
     bar?.spill();
@@ -402,7 +438,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     rig.scene = null;
     bars.classList.remove('on');
     quiet = 9;
-    Object.assign(command, { x: 0, z: 0, light: false, heavy: false, dodge: false, parry: false, guard: false, shoot: false, shootHeld: false, grab: false, heavyHeld: false });
+    Object.assign(command, { x: 0, z: 0, light: false, heavy: false, dodge: false, parry: false, guard: false, shoot: false, shootHeld: false, focus: false, grab: false, heavyHeld: false });
     mara.cell = null;
     fightHud.reset();
     flowHud.reset();
@@ -456,6 +492,126 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     menu.show('paused');
   };
 
+  // ---- The film
+  let film: FilmPlayer | null = null;
+  let score: FilmScore | null = null;
+  let style: Style = 'take';
+  /** Where the film was asked for, and what was broken then. */
+  let back: { mode: Mode; broken: boolean[] } | null = null;
+  const probe = (a: P, b: P) => {
+    const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, length = Math.hypot(d.x, d.y, d.z) || 1;
+    const hit = world.castRay(new RAPIER.Ray(a, d), 1 + 0.22 / length, true, undefined, GROUPS.cameraQuery);
+    let free = hit ? hit.timeOfImpact - 0.22 / length : 1;
+    // The doors of the bar are open to the ray, but there is nothing behind them.
+    if (stage.shell === 'bar') for (const [from, d1, edge] of [[a.x, d.x, ROOM.x], [a.z, d.z, ROOM.z]]) if (Math.abs(from + d1 * free) > edge - 0.25 && Math.abs(from) < edge - 0.25) free = (Math.sign(d1) * (edge - 0.25) - from) / d1;
+    return clamp(free, 0.05, 1);
+  };
+  const roll = () => {
+    score?.stop();
+    const s = sounds.studio, { film: cut } = film!;
+    score = s && new FilmScore(s.context, s.out, s.noise, cut);
+  };
+  /** Shows the take again as a film. From the pause menu only the last stretch. */
+  const openFilm = () => {
+    if (film || (mode !== 'playing' && mode !== 'paused') || recorder.to - recorder.from < 1.5) return;
+    back = { mode, broken: breakables?.list.map((f) => f.broken) ?? [] };
+    const whole = fightHud.over;
+    // Two seconds after the end are enough.
+    const last = recorder.beats.findLast((b) => b.kind === 'ko' || b.kind === 'finish');
+    const to = take?.won && whole && last ? Math.min(recorder.to, last.t + 2.6) : recorder.to;
+    recorder.on = false;
+    mode = 'film';
+    sounds.start();
+    menu.show('hidden');
+    ui.classList.remove('playing');
+    ui.classList.add('filming');
+    input.releaseAll();
+    effects.clear();
+    film = new FilmPlayer(recorder, {
+      props: propMeshes, weapons, probe,
+      mend: () => {
+        effects.clear();
+        breakables?.list.forEach((f) => (f.broken = false));
+        fragile?.reset();
+        bar?.spill();
+      },
+    }, { from: whole ? recorder.from : Math.max(recorder.from, to - 75), to });
+    film.open(style);
+    if (bar) sounds.rain();
+    roll();
+    filmHud.show(stage.name, `Take ${takes}`);
+  };
+  const closeFilm = () => {
+    if (!film || !back) return;
+    score?.stop();
+    score = null;
+    film.pose(recorder.to);
+    film = null;
+    effects.clear();
+    weapons.clearFilm();
+    fragile?.reset();
+    breakables?.list.forEach((f, i) => (f.broken = back!.broken[i]));
+    fragile?.refresh();
+    view.focus = null;
+    filmHud.hide();
+    ui.classList.remove('filming');
+    recorder.on = true;
+    input.releaseAll();
+    const { mode: before } = back;
+    back = null;
+    if (before === 'paused') {
+      mode = 'paused';
+      input.unlock();
+      menu.show('paused');
+    } else {
+      mode = 'playing';
+      ui.classList.add('playing');
+      canvas.focus({ preventScroll: true });
+    }
+  };
+  /** Bodies as the puddles and lanterns see them. */
+  const ghosts = recorder.rigs.map(() => ({ x: 0, z: 0, speed: 0, facing: 0 }));
+  const filmFrame = (dt: number) => {
+    const f = film!;
+    if (input.wasPressed('jump')) {
+      f.playing = !f.playing;
+      filmHud.wake();
+    }
+    if (input.wasPressed('grab')) {
+      style = style === 'take' ? 'cuts' : 'take';
+      f.open(style, true);
+      roll();
+      filmHud.wake();
+    }
+    if (input.wasPressed('pause') || (f.done && f.playing)) return closeFilm();
+    const passed = f.update(dt), cam = view.camera, { view: v } = f;
+    recorder.rigs.forEach(({ root: { position: p, visible } }, i) => {
+      const g = ghosts[i], x = visible ? p.x : 0, z = visible ? p.z : -500;
+      if (passed > 0) {
+        g.speed = Math.min(Math.hypot(x - g.x, z - g.z) / passed, 7);
+        if (g.speed > 0.3) g.facing = Math.atan2(x - g.x, z - g.z);
+        g.x = x;
+        g.z = z;
+      }
+    });
+    cam.position.set(v.position.x, v.position.y, v.position.z);
+    cam.lookAt(v.lookAt.x, v.lookAt.y, v.lookAt.z);
+    cam.rotateZ(f.roll);
+    // The angle counts for the part between the black bars.
+    cam.fov = (2 * Math.atan(Math.tan((v.fov * Math.PI) / 360) / FilmHud.open(canvas.clientWidth, canvas.clientHeight)) * 180) / Math.PI;
+    cam.updateProjectionMatrix();
+    view.follow(v.lookAt.x, v.lookAt.y, v.lookAt.z);
+    view.focus = f.focus;
+    view.drama = 0.3 + (1 - f.speed) * 0.45;
+    bar?.update(passed, ghosts);
+    fragile?.update(passed, ROOM);
+    effects.aimLine(null);
+    effects.update(passed, cam);
+    score?.update(f.at, f.speed, f.playing);
+    filmHud.update(dt, { light: f.light, at: f.at, length: f.film.length, smear: f.smear, playing: f.playing, style, device: input.device });
+    view.render();
+  };
+
   let editor: PoseEditor | null = null;
   const openEditor = async () => {
     if (mode === 'editor' || mode === 'playing') return;
@@ -496,6 +652,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       restart();
       play();
     },
+    film: () => openFilm(),
     editor: () => void openEditor(),
     stage: (to) => {
       const next = new URLSearchParams(location.search);
@@ -521,7 +678,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
   // Escape releases the mouse in the browser before we see the key, so losing the lock is the pause.
   document.addEventListener('pointerlockchange', () => {
-    if (!input.locked && input.device === 'keyboard' && !tuning.open) pause();
+    if (input.locked || input.device !== 'keyboard' || tuning.open) return;
+    if (mode === 'film') closeFilm();
+    else pause();
   });
   document.addEventListener('visibilitychange', () => document.hidden && pause());
   canvas.addEventListener('mousedown', () => {
@@ -529,7 +688,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   });
   window.addEventListener('resize', () => view.resize());
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Backquote' || e.repeat || mode === 'editor') return;
+    if (e.code !== 'Backquote' || e.repeat || mode === 'editor' || mode === 'film') return;
     void tuning.toggle();
     if (tuning.open) input.unlock();
     else if (mode === 'playing') void input.lock();
@@ -570,6 +729,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     command.slideHeld = input.isHeld('walk') || (input.device === 'gamepad' && input.isHeld('sprint'));
     command.lookYaw = rig.yaw;
     command.lookPitch = rig.pitch;
+    command.focus = input.isHeld('focus');
+    command.eye = rig.position;
     if (input.wasPressed('jump') && jumpArmed) command.jump = true;
     if (input.wasPressed('recenter')) rig.recenter();
   };
@@ -639,7 +800,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     } else rig.scene = null;
     bars.classList.toggle('on', on);
     rig.charge = mara.charge ?? 0;
-    drama = damp(drama, on ? 1 : 0, 0.08, dt);
+    drama = damp(drama, on ? 1 : fight.focus.on ? 0.7 : 0, 0.08, dt);
     view.drama = drama;
     if (mara.charge !== null && flow.grip <= 0) {
       if ((hum -= dt) <= 0) {
@@ -760,6 +921,19 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       };
     });
   };
+  /** Where she can aim on the man she looks at. */
+  const aimMarks = (cam: typeof view.camera): Spotmark[] => {
+    const { focus } = fight;
+    if (!focus.on || !focus.aim) return [];
+    cam.updateMatrixWorld();
+    // Of two hands or two legs, the chosen one is the one she looks at.
+    const all = focus.parts(focus.aim.foe).map((p) => ({ ...p, off: Math.hypot(p.x - focus.aim!.x, p.y - focus.aim!.y, p.z - focus.aim!.z) }));
+    const nearest = all.reduce((a, b) => (b.off < a.off ? b : a));
+    return all.map((p) => {
+      point.set(p.x, p.y, p.z).project(cam);
+      return { x: ((point.x + 1) / 2) * canvas.clientWidth, y: ((1 - point.y) / 2) * canvas.clientHeight, part: p.part, chosen: p === nearest };
+    });
+  };
   const frame = (dt: number) => {
     time += dt;
     input.poll();
@@ -770,6 +944,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       view.render();
       return;
     }
+    if (mode === 'film') return filmFrame(dt);
     if (mode === 'playing') {
       if (input.wasPressed('pause')) pause();
     } else {
@@ -787,15 +962,19 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         invertY: settings.invertY, usingStick: input.device === 'gamepad',
       }, dt);
       if (mara.state === 'dead' || fightHud.over) {
+        if (fightHud.over && input.wasPressed('grab')) return openFilm();
         if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) restart();
       } else readCommand();
       // Hit-stop, then slow motion that eases back to full speed.
+      flow.pace = fight.focus.pace;
       clock.timeScale = flow.update(dt);
-      alpha = clock.advance(dt, tick);
       gameDt = Math.min(dt, 0.1) * clock.timeScale;
+      recorder.now += gameDt;
+      alpha = clock.advance(dt, tick);
       quiet = fight.threatened ? 0 : quiet + dt;
       entered -= dt;
       rig.focus = framing();
+      rig.aiming = fight.focus.on;
 
       stageFinisher(dt);
       for (const c of cast) {
@@ -843,6 +1022,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       effects.aimLine(from, { x: thug.x + Math.sin(thug.gunYaw) * d, y: thug.y + 1.38 + Math.tan(thug.gunPitch) * d, z: thug.z + Math.cos(thug.gunYaw) * d }, 1 - clamp(until / 0.66, 0, 1), until < COMBAT.aimLock, thug.held!.weapon.shot?.beam ?? null);
     } else effects.aimLine(null);
 
+    show();
+    if (mode === 'playing') recorder.sample(weapons.record(), recorder.body(fight.thug));
     let shot: Shot = rig;
     if (mode === 'title') shot = titleShot(pose, time, stage.titleSide);
     else if (introFrom) {
@@ -851,7 +1032,6 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       if (intro >= 1) introFrom = null;
     }
     const cam = view.camera;
-    show();
     bar?.update(mode === 'playing' ? gameDt : mode === 'paused' ? 0 : dt, walkers);
     fragile?.update(mode === 'playing' ? gameDt : 0, ROOM);
     cam.position.set(shot.position.x, shot.position.y, shot.position.z);
@@ -877,8 +1057,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       point.project(cam);
       if (point.z < 1) target = { x: ((point.x + 1) / 2) * canvas.clientWidth, y: ((1 - point.y) / 2) * canvas.clientHeight, locked };
     }
+    focusHud.update(dt, { playing: mode === 'playing' && !fightHud.over, full: fight.focus.value / FOCUS.full, on: fight.focus.on, gain: fight.focus.last, marks: aimMarks(cam) });
     crowdHud.update(marks(cam), canvas.clientWidth, canvas.clientHeight);
-    weaponHud.update(mode === 'playing' && !fightHud.over, mara, mode === 'playing' ? (fight.finishable ? { kind: 'finish', item: null } : offer()) : null, fight.stunt.name ? null : target, input.device);
+    weaponHud.update(mode === 'playing' && !fightHud.over, mara, mode === 'playing' && !fight.focus.on ? (fight.finishable ? { kind: 'finish', item: null } : offer()) : null, fight.stunt.name || fight.focus.on ? null : target, input.device);
     flowHud.update(dt, mode === 'playing' && !fightHud.over, fight.parkour.links);
     if (mode === 'playing' && fight.parkour.kind) sounds.ride(fight.parkour.kind, player.speed, dt);
     hud.update(dt, mode === 'playing' && !fightHud.over, input.device === 'keyboard' && !input.locked && !tuning.open);
@@ -898,7 +1079,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     m.quaternion.copy(props[i].rotation());
   });
 
-  return { take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
+  return { recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;

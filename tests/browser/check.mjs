@@ -192,19 +192,31 @@ async function checkBar(page, backend, shot, expect) {
   await page.waitForTimeout(150);
   await shot('bar-table');
   expect(await page.evaluate(() => window.oneTake.breakables.list.some((f) => f.kind === 'table' && f.broken)), `${backend}: a thrown man breaks a table`);
+  await page.evaluate(() => { const { fight } = window.oneTake; window.step(2.2, false); window.stand(0, 1.5, 0, -0.9); fight.brain.tick = fight.brain.consider = () => {}; fight.focus.value = 90; window.oneTake.rig.yaw = fight.mara.toward(fight.thug).angle; window.step(0.1, false); });
+  await page.mouse.down({ button: 'middle' });
+  await step(0.5);
+  await page.waitForTimeout(250);
+  await shot('bar-focus');
+  const aim = await page.evaluate(() => { const { focus } = window.oneTake.fight; return { on: focus.on, part: focus.aim?.part, pace: focus.pace, marks: document.querySelectorAll('.aims div.on').length, left: Math.round(focus.value) }; });
+  await page.mouse.up({ button: 'middle' });
+  await step(0.2);
+  expect(aim.on && !!aim.part && aim.pace < 0.3 && aim.marks === 5 && aim.left < 90 && !(await page.evaluate(() => window.oneTake.fight.focus.on)), `${backend}: middle click slows time and marks where she can aim (${JSON.stringify(aim)})`);
   let seenThem = false;
-  for (let n = 0; n < 30 && !(await page.evaluate(() => window.oneTake.take.won)); n++) {
-    await page.evaluate(() => {
+  for (let n = 0; n < 60 && !(await page.evaluate(() => window.oneTake.take.won)); n++) {
+    await page.evaluate((n) => {
       const g = window.oneTake, { fight } = g;
       if (!fight.foes.some((f) => f.target)) return window.step(0.9);
-      window.stand(-0.6, 1.4, 0.4, 1.2);
-      for (const f of fight.foes) f.brain.consider = () => {};
+      window.stand(-1.6 + (n % 5) * 0.7, 1.4, -0.6 + (n % 5) * 0.7, 1.2);
+      // The same punch nine times: nobody may learn it here.
+      for (const f of fight.foes) Object.assign(f.brain, { consider: () => {}, eager: () => {}, familiarity: () => 0, random: () => 0.99 });
+      for (const f of fight.foes) f.brain.shaken(99);
+      fight.thug.free();
       fight.mara.health = 100;
       fight.thug.held = null;
       fight.thug.health = 1;
       fight.mara.attack('cross', fight.mara.toward(fight.thug).angle);
       window.step(0.9);
-    });
+    }, n);
     if (seenThem || (await page.evaluate(() => window.oneTake.take.index)) !== 1) continue;
     seenThem = true;
     await step(0.8);
@@ -219,6 +231,30 @@ async function checkBar(page, backend, shot, expect) {
   await shot('bar-end');
   const card = await page.evaluate(() => ({ grade: document.querySelector('.grade').textContent, text: document.querySelector('.cut').innerText, saved: localStorage.getItem('one-take/best') }));
   expect(/^[SABCD]$/.test(card.grade) && !!card.saved, `${backend}: the end card shows a grade and keeps the best (${card.text.replace(/\s+/g, ' ')})`);
+  // The film of the take.
+  const steady = () => page.evaluate(() => { const { rigs } = window.oneTake.recorder; return rigs.slice(1).map((r) => { const p = r.joints.hips.bone.matrixWorld.elements; return [p[12], p[13], p[14]].map((v) => v.toFixed(2)).join(); }).join(' '); });
+  const near = (a, b) => { const p = b.split(/[ ,]/); return a.split(/[ ,]/).every((v, i) => Math.abs(v - p[i]) < 0.1); };
+  const lay = await steady();
+  await page.keyboard.press('KeyE');
+  await step(0.05);
+  const film = await page.evaluate(() => { const f = window.oneTake.getFilm()?.film; return f && { mode: window.oneTake.getMode(), length: f.length, shots: f.shots.length, setups: new Set(f.shots.map((s) => s.setup)).size, card: getComputedStyle(document.querySelector('.cut')).display }; });
+  expect(film?.mode === 'film' && film.length > 8 && film.shots > 5 && film.setups > 3 && film.card === 'none', `${backend}: E shows the take as a film (${JSON.stringify(film)})`);
+  await page.evaluate(() => window.oneTake.view.setQuality('medium'));
+  await step(film.length * 0.45);
+  await page.waitForTimeout(200);
+  await shot('bar-film');
+  await page.evaluate(() => window.oneTake.view.setQuality('low'));
+  await page.keyboard.press('Space');
+  await step(0.05);
+  const held = await page.evaluate(() => { const f = window.oneTake.getFilm(), at = f.at; window.step(0.5); return f.at === at; });
+  expect(held, `${backend}: Space holds the film`);
+  await page.keyboard.press('Space');
+  await page.keyboard.press('KeyE');
+  await step(0.05);
+  expect(await page.evaluate(() => { const f = window.oneTake.getFilm(); return f.film.style === 'cuts' && f.at > 1; }), `${backend}: E changes to cuts at the same moment`);
+  await page.evaluate((s) => window.step(s), film.length);
+  expect((await page.evaluate(() => window.oneTake.getMode() === 'playing' && !window.oneTake.getFilm() && document.querySelector('.cut').classList.contains('on'))) && near(await steady(), lay), `${backend}: the film ends on the end card, with everybody where they fell`);
+  if (!near(await steady(), lay)) console.log(`     before ${lay}\n     after  ${await steady()}`);
   await page.mouse.down();
   await step(0.05);
   await page.mouse.up();

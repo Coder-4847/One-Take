@@ -22,9 +22,10 @@ class Bars {
   private trail = 1;
   private hold = 0;
   private last = 1;
+  readonly root: HTMLElement;
 
   constructor(parent: HTMLElement, who: string, label: string) {
-    const root = div(`bars ${who}`, parent);
+    const root = (this.root = div(`bars ${who}`, parent));
     const bar = div('bar', root);
     bar.setAttribute('role', 'meter');
     bar.setAttribute('aria-label', label);
@@ -141,6 +142,8 @@ const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 
 export class FightHud {
   /** The defeat screen is up and takes a press. */
   over = false;
+  /** Under her health there is room for more. */
+  readonly corner: HTMLElement;
   private readonly root: HTMLElement;
   private readonly cut: HTMLElement;
   private readonly score: HTMLElement;
@@ -159,6 +162,7 @@ export class FightHud {
     this.bestKey = place ? `${BEST}-${place}` : BEST;
     this.root = div('fight', parent);
     this.mara = new Bars(this.root, 'mara', 'Health');
+    this.corner = this.mara.root;
     this.thug = new Bars(this.root, 'thug', 'Opponent health');
     this.count = div('count', this.root);
     this.count.setAttribute('role', 'img');
@@ -169,6 +173,7 @@ export class FightHud {
     this.title = this.cut.appendChild(document.createElement('strong'));
     this.score = this.cut.appendChild(document.createElement('p'));
     this.prompt = this.cut.appendChild(document.createElement('p'));
+    this.prompt.className = 'again';
   }
 
   reset() {
@@ -220,7 +225,13 @@ export class FightHud {
       } else this.score.textContent = r.down === 0 ? `Nobody down. ${r.of} to go.` : r.down === r.of - 1 ? 'Only the last one was left.' : `${r.down} of ${r.of} down.`;
     }
     this.cut.classList.toggle('won', !!take?.won);
-    this.prompt.textContent = `${device === 'gamepad' ? 'Press X' : 'Click'} ${take ? 'for a new take' : 'to go again'}`;
+    const pad = device === 'gamepad';
+    this.prompt.replaceChildren(...[[pad ? 'RB' : 'E', 'Watch your film'], [pad ? 'X' : 'Click', take ? 'New take' : 'Go again']].map(([key, text]) => {
+      const s = document.createElement('span'), k = document.createElement('kbd');
+      k.textContent = key;
+      s.append(k, text);
+      return s;
+    }));
     this.cut.hidden = false;
     // A frame later, so the fade plays.
     requestAnimationFrame(() => this.over && this.cut.classList.add('on'));

@@ -57,6 +57,23 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .fight .bar.balance i { background: var(--accent); }
 .fight .bar.balance.broken i { animation: flash 0.3s steps(2) infinite; }
 @keyframes flash { 50% { background: var(--paper); } }
+/* Focus: three parts under her health. */
+.focus { display: flex; gap: 4px; margin-top: 7px; }
+.focus i { position: relative; flex: 1; height: 5px; background: rgb(12 15 18 / 0.6); overflow: hidden; }
+.focus i::before { content: ''; position: absolute; inset: 0; background: #6fcfd6; opacity: 0.55; transform-origin: left; transform: scaleX(var(--full, 0)); }
+.focus i.whole::before { opacity: 1; }
+.focus.on i::before { background: #d8fbff; opacity: 1; }
+.focus.beat i { animation: fill 0.3s ease-out; }
+@keyframes fill { from { background: #bff4f7; } }
+.stale { position: absolute; left: 0; bottom: calc(100% + 8px); font-size: 19px; color: var(--muted); opacity: 0; transition: opacity 0.2s; text-shadow: 0 1px 5px rgb(0 0 0 / 0.8); }
+.stale.on { opacity: 1; }
+.aims { position: absolute; inset: 0; opacity: 0; transition: opacity 0.12s; }
+.aims.on { opacity: 1; }
+.aims div { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 1.5px solid rgb(216 251 255 / 0.6); border-radius: 50%; opacity: 0; }
+.aims div.on { opacity: 1; }
+.aims div.chosen { left: -15px; top: -15px; width: 30px; height: 30px; border: 2.5px solid #d8fbff; box-shadow: 0 0 12px rgb(111 207 214 / 0.7); }
+.aims span { display: none; position: absolute; left: 38px; top: -1px; font-size: 24px; font-weight: 600; line-height: 1.1; color: #d8fbff; text-shadow: 0 1px 6px rgb(0 0 0 / 0.9); }
+.aims .chosen span { display: block; }
 /* Small bars over heads, and arrows for whoever is out of sight. */
 .crowd { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .crowd .tag { position: absolute; left: -23px; top: 0; width: 46px; opacity: 0; transition: opacity 0.2s; }
@@ -132,3 +149,24 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .menu .places button { width: auto; }
 .menu .places button[aria-pressed='true'] { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .flow.beat b { animation: none; } }
+
+/* The film. Its picture is always 2.39 to 1. */
+.film { position: absolute; inset: 0; --bar: max(0px, calc((100vh - 100vw / 2.39) / 2)); z-index: 1; }
+.film::before, .film::after { content: ''; position: absolute; left: 0; right: 0; height: var(--bar); background: #000; }
+.film::before { top: 0; }
+.film::after { bottom: 0; }
+#ui.filming::before, #ui.filming::after, #ui.filming > :not(.film) { display: none; }
+.film .black { position: absolute; inset: 0; background: #000; }
+.film .slate { position: absolute; left: clamp(24px, 6vw, 110px); bottom: calc(var(--bar) + clamp(20px, 6vh, 64px)); display: grid; gap: 6px; font-size: 24px; text-shadow: 0 2px 14px rgb(0 0 0 / 0.7); opacity: 0; }
+.film .slate strong { font-size: clamp(44px, 9vh, 92px); font-weight: 600; line-height: 0.92; }
+.film .slate span { color: var(--accent); }
+.film .foot { position: absolute; left: 0; right: 0; bottom: 0; min-height: var(--bar); padding: 10px 24px 12px; display: grid; place-content: center; z-index: 1; transition: opacity 0.6s; }
+.film .keys { display: flex; gap: 26px; font-size: 19px; color: var(--muted); text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
+.film .keys span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.film .progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--accent); transform-origin: left; z-index: 1; transition: opacity 0.6s; }
+.film.quiet :is(.foot, .progress) { opacity: 0; }
+.film .still { position: absolute; inset: 0; display: grid; place-content: center; font-size: 34px; opacity: 0; text-shadow: 0 1px 10px rgb(0 0 0 / 0.8); }
+.film .still.on { opacity: 1; }
+.film .whip { position: absolute; width: 0; height: 0; }
+.cut .again { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; margin-top: 10px; }
+.cut .again span { display: flex; align-items: center; gap: 9px; }

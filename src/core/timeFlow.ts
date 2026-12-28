@@ -1,4 +1,4 @@
-import { lerp, smooth } from './math';
+import { damp, lerp, smooth } from './math';
 
 const EASE_OUT = 0.13;
 const HOLD = 0.025;
@@ -14,6 +14,9 @@ export class TimeFlow {
   private released = 9;
   private slow = 0;
   private depth = 0;
+  /** How fast time runs apart from blows. Focus holds it down. */
+  pace = 1;
+  private held = 1;
 
   /** A blow. `soft` ones only brake time, for moves where one blow runs into the next. */
   hit(seconds: number, soft = false) {
@@ -30,13 +33,15 @@ export class TimeFlow {
   clear() {
     this.grip = this.slow = this.depth = 0;
     this.released = 9;
+    this.pace = this.held = 1;
   }
 
   /** Returns the speed of time for this frame, from 0 to 1. */
   update(dt: number) {
     this.slow = Math.max(0, this.slow - dt);
     this.depth = Math.min(1, this.slow / 0.3, this.depth + dt / 0.07);
-    const pace = lerp(1, 0.24, smooth(this.depth));
+    this.held = damp(this.held, this.pace, this.pace < this.held ? 0.035 : 0.06, dt);
+    const pace = Math.min(this.held, lerp(1, 0.24, smooth(this.depth)));
     if (this.grip > 0) {
       this.grip = Math.max(0, this.grip - dt);
       return Math.min(pace, this.floor);

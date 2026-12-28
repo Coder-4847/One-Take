@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 9 is ready to test. Phase 10 waits for approval.
+**Now:** Phase 10 is ready to test. Phase 11 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -18,8 +18,48 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 6. Quality gate: one finished room, with the big graphics upgrade | Done |
 | 7. Parkour, on detailed market rooftops | Done |
 | 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Done |
-| 9. Enemy AI and group behaviour | Ready to test |
-| 10 to 17 | Not started |
+| 9. Enemy AI and group behaviour | Done |
+| 10. Focus, finishers, replay camera | Ready to test |
+| 11 to 17 | Not started |
+
+## Phase 10: Focus, finishers, replay camera
+
+Done when: a replay looks like a film clip.
+
+### Built
+- **Your film.** Every take is recorded. After a win or a defeat, E shows it as a film of about a minute: wide picture, slate, slow motion on the big moments, and music. It is also in the pause menu, for the last 75 seconds.
+- **A director** picks the shots from eleven camera setups. It looks for what suits the moment, sees both fighters, avoids walls, stools and backs in front of the lens, stays on one side of the action and does not repeat itself. It never cuts into a knockout.
+- **Two styles.** As one take, the camera travels from setup to setup and whip pans hide the jumps in time. With cuts, it is edited like a fight scene. E changes between them while it plays.
+- **Music made in code.** It gets fuller as the fight does, goes under water in slow motion, and its tempo is set so that the last blow lands on the first beat of a bar.
+- **A film lens** on medium and high quality: people are sharp, neon behind them goes soft.
+- **Focus.** Different moves fill a meter under her health. The same move again is worth less, then nothing. Hold middle click or LT to slow time and aim at the head, a hand or a leg. Light or heavy strikes there from up to 4.4 m away, and F shoots or throws there. Head: heavy damage. Hand: he drops his weapon and hits weaker from then on. Leg: he goes down.
+- **Finishers with the surroundings.** Next to a wall, a table or the edge of a roof, Q + E often uses it. There is also one for the shield. 10 new animations, three of them for aimed blows.
+- Men who watch now learn too. A move used too often on one of them is known to the others.
+
+### Measured
+- Films of six different simulated takes: 60 to 70 seconds, 20 to 29 shots. In the four checked for it, the camera never moved faster than 14 m/s outside a whip pan.
+- 24 simulated takes in the noodle bar, answering 60% of attacks: won 10 of 12 without Focus, 9 of 12 with it, using 3 to 7 aimed blows each.
+
+### Fixed on the way
+- The game could stop when somebody else broke up a takedown or finisher. Now it ends cleanly for both.
+
+### Decisions
+- The film uses the recording, not a second run of the fight, so it always shows what really happened.
+- At most five minutes are kept. Long takes are shortened by leaving out the least interesting moments.
+- Focus starts at a third in a take, and full on the training stage.
+
+### Still weak
+- No human shield. It is in the plan, but it needs its own movement and rules for holding someone.
+- In a crowd or a tight corner, a back or a chair can still cross the picture.
+- Faces do not move, which shows most in close shots.
+- Films cannot be saved or shared yet. Photo mode comes in a later phase.
+- Sounds in slow motion keep their normal pitch.
+- Throwing a man through a table or over an edge needs one within about a metre and a half.
+
+### Not verified
+- The music and all sounds. They are made in code and nobody has listened to them here.
+- Frame rate of the film lens on a real graphics card.
+- How Focus feels in the hand, on mouse and on a controller.
 
 ## Phase 9: enemy AI and group behaviour
 

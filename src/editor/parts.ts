@@ -87,6 +87,9 @@ export const CLIP_LABELS: Record<string, string> = {
   flick: 'Throw star', flickBack: 'Throw star: back', thugSlash: 'Thug slash', thugBackSlash: 'Thug backhand slash', thugChop: 'Thug chop', thugStab: 'Thug stab', thugFlick: 'Thug throws a star',
   shieldGuard: 'Shield stance', shieldBlock: 'Shield block', shieldParry: 'Shield parry', shieldBash: 'Shield bash', shieldEdge: 'Shield rim', shieldSlam: 'Shield slam', shieldRush: 'Shield rush', thugBash: 'Guard bash', thugCharge: 'Guard charge',
   tauntCome: 'Taunt: come on', tauntPoint: 'Taunt: point', tauntRoll: 'Taunt: neck roll',
+  aimHead: 'Aimed: palm to the chin', aimHand: 'Aimed: kick to the hand', aimLeg: 'Aimed: heel to the knee',
+  wallMara: 'Into the wall: Mara', wallThug: 'Into the wall: thug', tableMara: 'Through the table: Mara', tableThug: 'Through the table: thug',
+  ledgeMara: 'Mind the gap: Mara', ledgeThug: 'Mind the gap: thug', ramMara: 'Riot act: Mara',
   cutMara: 'One cut: Mara', cutThug: 'One cut: thug', clubMara: 'Home run: Mara', clubThug: 'Home run: thug',
 };
 export const CLIP_ORDER = Object.keys(CLIP_LABELS);

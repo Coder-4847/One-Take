@@ -188,7 +188,7 @@ describe('planned moves for two', () => {
 
   for (const mirror of [false, true]) for (const name of all) {
     it(`${name}${mirror ? ', mirrored,' : ''} stays in step, lets go and leaves both able to act`, () => {
-      const a = ready({ hold: DUETS[name].gun ? 'pistol' : undefined });
+      const a = ready({ hold: DUETS[name].gun ? 'pistol' : name === 'ram' ? 'shield' : undefined });
       a.thug.health = 60;
       a.fight.stunt.start(name, mirror);
       let closest = 9;
@@ -222,7 +222,7 @@ describe('planned moves for two', () => {
     const short: string[] = [];
     for (const name of all) for (const b of DUETS[name].beats) {
       if (!b.limb) continue;
-      const a = ready({ hold: DUETS[name].gun ? 'pistol' : undefined });
+      const a = ready({ hold: DUETS[name].gun ? 'pistol' : name === 'ram' ? 'shield' : undefined });
       a.fight.stunt.start(name, false);
       let best = 9;
       a.run(b.t + 0.02, () => {
@@ -236,7 +236,7 @@ describe('planned moves for two', () => {
 
   it('never push a body through a wall', () => {
     for (const name of all) {
-      const a = ready({ walls: [[0, 2.2, 6, 0.3], [1.2, 0, 0.3, 6]], hold: DUETS[name].gun ? 'pistol' : undefined });
+      const a = ready({ walls: [[0, 2.2, 6, 0.3], [1.2, 0, 0.3, 6]], hold: DUETS[name].gun ? 'pistol' : name === 'ram' ? 'shield' : undefined });
       a.fight.stunt.start(name, false);
       a.run(2.6, () => {
         for (const f of [a.mara, a.thug]) {

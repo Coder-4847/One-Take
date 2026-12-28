@@ -34,6 +34,11 @@ export class FightSounds {
     if (this.out) this.out.gain.value = v * v;
   }
 
+  /** Where other music can play, once there is sound at all. */
+  get studio() {
+    return this.context && this.out && this.noise ? { context: this.context, out: this.out, noise: this.noise } : null;
+  }
+
   /** Filtered noise with a fast attack: air, cloth and slaps. */
   private hiss(type: BiquadFilterType, from: number, to: number, q: number, gain: number, seconds: number, attack = 0.002) {
     const c = this.context;
@@ -302,6 +307,13 @@ export class FightSounds {
     this.tone('sine', this.vary(150), 62, 0.32, 0.09);
     this.later(0.05, () => this.hiss('bandpass', 700, 1200, 1.1, 0.26, 0.2, 0.06));
     if (kind === 'walljump' || kind === 'wallrun') this.leap();
+  }
+  /** Time slows down, or comes back. */
+  focus(on: boolean) {
+    if (on) {
+      this.tone('sine', 196, 74, 0.4, 0.5);
+      this.hiss('bandpass', 2600, 260, 1.2, 0.3, 0.42, 0.01);
+    } else this.hiss('bandpass', 300, 1900, 1.2, 0.22, 0.24, 0.12);
   }
   private wait = 0;
   /** While she slides, runs along a wall or rides a line. */

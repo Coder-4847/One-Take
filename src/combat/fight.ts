@@ -14,6 +14,7 @@ import { Take, type Door, type Role } from './take';
 import type { Breakables } from '../world/breakables';
 import { Parkour, type ZipLine } from '../player/parkour';
 import { Falls } from './falls';
+import { AIMED, Focus, FOCUS } from './focus';
 import type { Post } from './take';
 
 /** What the player pressed since the last tick, with movement already in world space. */
@@ -42,6 +43,10 @@ export interface Command {
   /** Where the camera looks, for aiming without a target. */
   lookYaw?: number;
   lookPitch?: number;
+  /** Middle click or the left trigger is held: slow time and aim. */
+  focus?: boolean;
+  /** Where the camera is, for aiming at one place on a body. */
+  eye?: Spot;
 }
 
 export type GrabKind = 'finish' | 'catch' | 'disarm' | 'throw' | 'pick' | 'toss';
@@ -53,9 +58,9 @@ export type FightEvent =
   /** `angle` is the direction the force travels in. */
   | ({ type: 'hit'; who: Fighter; by: Fighter; move: Move; angle: number; counter: boolean; ko: boolean } & Spot)
   | ({ type: 'block' | 'parry'; who: Fighter; by: Fighter; move: Move; angle: number } & Spot)
-  | ({ type: 'evade' | 'break' | 'slam' | 'ko' | 'rise' | 'leap' | 'enter'; who: Fighter; strength: number } & Spot)
+  | ({ type: 'evade' | 'break' | 'slam' | 'ko' | 'rise' | 'leap' | 'enter' | 'focus'; who: Fighter; strength: number } & Spot)
   /** `ends` holds where each bullet stopped, and whether that was a surface. */
-  | ({ type: 'shot'; who: Fighter; item: Item; ends: (Spot & { wall: boolean })[]; close: boolean; reaches: boolean; power: number; /** Who takes it, if it reaches. */ at?: Fighter } & Spot)
+  | ({ type: 'shot'; who: Fighter; item: Item; ends: (Spot & { wall: boolean })[]; close: boolean; reaches: boolean; power: number; /** Who takes it, if it reaches. */ at?: Fighter; /** Aimed in Focus at the first of `ends`. */ aimed?: boolean } & Spot)
   | ({ type: 'take'; who: Fighter; item: Item; how: 'catch' | 'disarm' | 'kick' | 'scoop' } & Spot)
   | ({ type: 'toss' | 'pop'; who: Fighter; item: Item } & Spot)
   /** A moment inside a planned move for two. */
@@ -89,6 +94,7 @@ export class Fight {
   readonly crowd: Crowd;
   readonly guns: Gunplay;
   readonly stunt: Stunt;
+  readonly focus: Focus;
   /** A line of opponents, or null when one man keeps getting up. */
   readonly take: Take | null;
   /** Someone new comes in. The game gives him his body here. */
@@ -129,6 +135,7 @@ export class Fight {
     this.take = stage.doors?.length || stage.posts?.length ? new Take(stage.doors ?? [], stage.shuffle ?? random, stage.posts) : null;
     this.breakables = stage.breakables ?? null;
     this.stunt = new Stunt(this, world);
+    this.focus = new Focus(this);
     this.guns = new Gunplay(this, world, stage.items ?? [], stage.rounds ?? []);
   }
 
@@ -192,6 +199,7 @@ export class Fight {
     });
     this.guns.reset();
     this.stunt.reset();
+    this.focus.reset(!this.take);
     this.parkour.reset();
     this.falls?.reset();
     this.opener = null;
@@ -348,7 +356,12 @@ export class Fight {
   private finish() {
     this.clearInput();
     const { mara, stunt } = this;
-    const own = mara.armed ? 'gun' : mara.melee ? (mara.melee.style === 'club' ? 'club' : 'cut') : null;
+    this.focus.end();
+    // A wall, a table or an edge next to him is better than anything she can do in the open.
+    const place = stunt.places();
+    const use = place.length && this.random() < COMBAT.finishPlace ? stunt.freshest(place) : null;
+    if (use) return stunt.start(use.name, false, use);
+    const own = mara.armed ? 'gun' : mara.melee ? ({ club: 'club', shield: 'ram', katana: 'cut', knife: 'cut' } as const)[mara.melee.style] : null;
     const pick = own && this.random() < 0.8 ? stunt.pick([own]) : stunt.pick(['finale', 'lock', 'exit']);
     stunt.start(pick.name, pick.mirror);
   }
@@ -429,7 +442,8 @@ export class Fight {
   tick(dt: number, command: Command) {
     const { mara } = this;
     mara.advance(dt);
-    this.look(dt, command);
+    this.focus.tick(dt, command);
+    if (!this.focus.on) this.look(dt, command);
     const steered = this.move(dt, command);
     this.playMara(dt, command);
     if (this.active && this.take?.group[0].post) this.passBy();
@@ -714,6 +728,7 @@ export class Fight {
   }
 
   private start(what: Buffered, c: Command) {
+    if ((what === 'light' || what === 'heavy') && this.aimed()) return;
     if (what === 'light' || what === 'heavy') this.brain.pressed(what);
     if (what === 'shoot') return this.guns.shoot();
     if (what === 'grab') return this.guns.grab();
@@ -744,6 +759,18 @@ export class Fight {
     const aim = near && (amount < 0.3 || Math.abs(angleDelta(stick, to.angle)) < 75 * DEG) ? to.angle : amount > 0.3 ? stick : mara.body.facing;
     mara.attack(chained || this.open(what, near && amount > 0.4 ? Math.abs(angleDelta(stick, to.angle)) / DEG : null), aim);
     this.combo = null;
+  }
+
+  /** In Focus a strike goes where she aims, from further away than any other. */
+  private aimed() {
+    const { mara, focus } = this, { aim } = focus;
+    if (!focus.on || !aim) return false;
+    const { angle, distance } = mara.toward(aim.foe.fighter);
+    if (distance > FOCUS.strikeReach || Math.abs(aim.foe.fighter.y - mara.y) > 0.9) return false;
+    focus.strike();
+    mara.attack(AIMED[aim.part], angle);
+    this.combo = null;
+    return true;
   }
 
   /** Picks how a new string begins. `off` is how far the stick points away from him, in degrees. */
@@ -956,7 +983,7 @@ export class Fight {
 
     const at = { x: foe.x - Math.sin(angle) * 0.16, y: foe.y + y, z: foe.z - Math.cos(angle) * 0.16 };
     const facing = Math.abs(angleDelta(foe.body.facing, angle + Math.PI)) < 100 * DEG;
-    if (foe.state === 'dodge' && foe.time > COMBAT.dodgeSafeFrom && foe.time < COMBAT.dodgeSafeTo) {
+    if (foe.state === 'dodge' && !move.aimed && foe.time > COMBAT.dodgeSafeFrom && foe.time < COMBAT.dodgeSafeTo) {
       foe.counter = COMBAT.counterTime;
       this.emit({ type: 'evade', who: foe, strength: 0, ...at });
       return;
@@ -1034,7 +1061,7 @@ export class Fight {
     const counter = f.counter > 0;
     f.counter = 0;
     const stunned = foe.state === 'stunned';
-    const damage = move.damage * f.power * (f !== this.mara ? this.mind(f).temper.force ?? 1 : 1) * (counter ? COMBAT.counterDamage : 1) * (stunned ? COMBAT.stunDamage : 1);
+    const damage = move.damage * f.power * (f !== this.mara ? (this.mind(f).temper.force ?? 1) * (f.sore ? COMBAT.sore : 1) : 1) * (counter ? COMBAT.counterDamage : 1) * (stunned ? COMBAT.stunDamage : 1);
     foe.health = Math.max(0, foe.health - damage);
     foe.streak++;
     const ko = foe.health <= 0;
@@ -1045,8 +1072,13 @@ export class Fight {
     foe.animator.flinch(Math.sin(local) * 0.5 + move.side * 0.5, Math.cos(local), armoured ? 0.5 : move.heavy ? 0.9 : 0.6);
     if (foe !== this.mara) {
       const mind = this.mind(foe);
-      if (name) mind.sawHit(name);
-      mind.shaken(0.45);
+      // The ones who are watching learn too.
+      if (name && !move.aimed) for (const o of this.foes) if (o.fighter === foe || (o.living && o.alert)) o.brain.sawHit(name);
+      mind.shaken(move.aimed === 'hand' ? 1.5 : 0.45);
+      if (move.aimed === 'hand') {
+        foe.sore = true;
+        this.guns.pop(foe);
+      }
     } else this.crowd.spare(CROWD.mercy);
     if (armoured) return;
     if (ko) return this.knockout(f, foe, move, angle);
@@ -1140,6 +1172,7 @@ export class Fight {
   }
   emit(e: FightEvent) {
     this.take?.note(e, this);
+    this.focus?.note(e);
     if (this.breakables) {
       if (e.type === 'shot') for (const end of e.ends) this.breakables.line(e, end);
       else if (e.type === 'slam') this.breakables.impact(e, e.strength * 0.8, 0);

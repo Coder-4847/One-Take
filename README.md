@@ -35,6 +35,7 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Shoot, or throw what cannot fire | F (hold for the SMG and rifle, hold and let go for the laser rifle) | RT |
 | Catch, disarm, take him down, pick up | E | RB |
 | Finish him, when he is nearly beaten | Q + E together | LB + RB |
+| Focus: slow time and aim | Hold middle click | Hold LT |
 | Leaping punch | Light while sprinting | X while sprinting |
 | Flying knee, or charged flying kick | Tap or hold heavy while sprinting | Y while sprinting |
 | Recentre camera | R | R3 |
@@ -66,11 +67,22 @@ Heavy after any light attack branches into a kick, an uppercut or a sweep. Try t
 
 ## The take
 
-Five men, one after another, in a new order each time. The grade at the end counts, from most to least: not getting hit, using different moves, then speed and reading him (parries, dodges, takedowns, finishers).
+Four groups of men, in a new order each time. The grade at the end counts, from most to least: not getting hit, using different moves, then speed and reading him (parries, dodges, takedowns, finishers).
 
 - Throw or kick a man into a table to put him through it.
 - A fresh man may break your grab. Hit him first, or parry.
 - The two big men swing through light punches. Use heavy ones, or parry.
+
+## Focus
+
+- Different moves fill the blue meter under your health. The same move again gives less, then nothing.
+- Hold middle click (LT) to slow time. Look at his head, a hand or a leg, then attack or shoot.
+- Head: heavy damage. Hand: he drops his weapon. Leg: he goes down.
+- Finish a man next to a wall, a table or a roof edge, and she often uses it.
+
+## Your film
+
+When a take is over, press E (RB) to watch it as a film. E changes between one long take and cuts, Space (A) pauses, Esc (Start) closes. The pause menu shows the last 75 seconds.
 
 ## Parkour
 
@@ -162,6 +174,11 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/combat/` | Fight rules, the thug's decisions, falling bodies |
 | `src/combat/duets.ts` | Every takedown and finisher: positions, blows and grips, as plain data |
 | `src/combat/stunt.ts` | Plays moves for two bodies in step |
+| `src/combat/focus.ts` | The Focus meter, aiming, and what aimed blows do |
+| `src/film/recorder.ts` | Writes down everything seen and heard in a take |
+| `src/film/director.ts` | Camera setups, choice of shots and slow motion, as rules and plain data |
+| `src/film/player.ts` | Plays the film |
+| `src/audio/filmScore.ts` | The film's music, made in code |
 | `src/anim/inertia.ts` | Carries momentum from one move into the next |
 | `src/anim/contact.ts` | Puts hands and feet on what they touch |
 | `src/combat/weapons.ts` | Every weapon and what the thug brings, as plain data |

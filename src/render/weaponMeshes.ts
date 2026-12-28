@@ -284,6 +284,10 @@ const matrix = new THREE.Matrix4(), other = new THREE.Matrix4(), p = new THREE.V
 const ONE = new THREE.Vector3(1, 1, 1);
 
 /** Draws every weapon, wherever the fight says it is. */
+const KINDS = Object.keys(WEAPONS) as WeaponKind[];
+/** Numbers per weapon in a recording: which one, its kind, place and rotation. */
+const NOTE = 9;
+
 export class WeaponMeshes {
   readonly group = new THREE.Group();
   private readonly geometry = new Map<WeaponKind, { part: 'body' | 'steel' | 'glow'; geometry: THREE.BufferGeometry }[]>();
@@ -347,6 +351,48 @@ export class WeaponMeshes {
       mesh.position.y += Math.sin(Math.PI * k) * 0.1;
       mesh.quaternion.slerpQuaternions(item.fromQ, q, k);
     }
+  }
+
+  private readonly ids = new Map<Item, number>();
+  private readonly doubles = new Map<number, THREE.Group>();
+  private count = 0;
+  /** Where every visible weapon is now, for the film. */
+  record() {
+    const out: number[] = [];
+    for (const [item, { visible, position: p, quaternion: r }] of this.meshes) {
+      if (!visible) continue;
+      if (!this.ids.has(item)) this.ids.set(item, this.count++);
+      out.push(this.ids.get(item)!, KINDS.indexOf(item.kind), p.x, p.y, p.z, r.x, r.y, r.z, r.w);
+    }
+    return Float32Array.from(out);
+  }
+  /** Shows recorded weapons in place of the real ones, `k` of the way to the next picture. */
+  show(list: Float32Array, next: Float32Array, k: number) {
+    for (const m of this.meshes.values()) m.visible = false;
+    for (const m of this.doubles.values()) m.visible = false;
+    for (let i = 0; i < list.length; i += NOTE) {
+      const id = list[i];
+      let mesh = this.doubles.get(id);
+      if (!mesh) {
+        this.doubles.set(id, (mesh = this.build(KINDS[list[i + 1]])));
+        this.group.add(mesh);
+      }
+      mesh.visible = true;
+      mesh.position.fromArray(list, i + 2);
+      mesh.quaternion.fromArray(list, i + 5);
+      let j = i;
+      if (next[j] !== id) for (j = 0; j < next.length && next[j] !== id; j += NOTE);
+      if (j >= next.length) continue;
+      p.fromArray(next, j + 2);
+      if (p.distanceToSquared(mesh.position) > 2) continue;
+      mesh.position.lerp(p, k);
+      mesh.quaternion.slerp(q.fromArray(next, j + 5), k);
+    }
+  }
+  /** Back to the real ones. */
+  clearFilm() {
+    for (const m of this.doubles.values()) this.group.remove(m);
+    this.doubles.clear();
   }
 
   /** Tip of the barrel or blade in the world, as last drawn. */

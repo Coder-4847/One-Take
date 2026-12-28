@@ -1,8 +1,8 @@
 import type { Device } from '../input/input';
 
 const HINTS: Record<Device, [string, string][]> = {
-  keyboard: [['W A S D', 'Move'], ['Left click', 'Light'], ['Right click', 'Heavy'], ['Q', 'Parry, hold to block'], ['Shift', 'Dodge, hold to sprint'], ['F', 'Shoot, throw'], ['E', 'Take down, pick up'], ['Q + E', 'Finish'], ['Space', 'Jump, climb, vault'], ['C', 'Slide']],
-  gamepad: [['Left stick', 'Move'], ['X', 'Light'], ['Y', 'Heavy'], ['LB', 'Parry, hold to block'], ['B', 'Dodge, sprint'], ['RT', 'Shoot, throw'], ['RB', 'Take down, pick up'], ['LB + RB', 'Finish'], ['A', 'Jump, climb, vault'], ['B at full speed', 'Slide']],
+  keyboard: [['W A S D', 'Move'], ['Left click', 'Light'], ['Right click', 'Heavy'], ['Q', 'Parry, hold to block'], ['Shift', 'Dodge, hold to sprint'], ['F', 'Shoot, throw'], ['E', 'Take down, pick up'], ['Q + E', 'Finish'], ['Middle click', 'Focus: aim in slow time'], ['Space', 'Jump, climb, vault'], ['C', 'Slide']],
+  gamepad: [['Left stick', 'Move'], ['X', 'Light'], ['Y', 'Heavy'], ['LB', 'Parry, hold to block'], ['B', 'Dodge, sprint'], ['RT', 'Shoot, throw'], ['RB', 'Take down, pick up'], ['LB + RB', 'Finish'], ['LT', 'Focus: aim in slow time'], ['A', 'Jump, climb, vault'], ['B at full speed', 'Slide']],
 };
 const VISIBLE_SECONDS = 14;
 

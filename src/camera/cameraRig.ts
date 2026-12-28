@@ -49,6 +49,9 @@ export class CameraRig {
   private readonly dip = new Spring(3.2, 0.7);
   private readonly probe: RAPIER.Ball;
   private zoom: number;
+  /** Focus: close over the shoulder, a longer lens, and a slower hand. */
+  aiming = false;
+  private aim = 0;
   private reachOut = 0;
   private ducked = 0;
   private idleLook = 0;
@@ -89,7 +92,8 @@ export class CameraRig {
     this.pivot.z = t.z;
     this.focus = null;
     this.scene = null;
-    this.staged = this.charge = this.ducked = 0;
+    this.staged = this.charge = this.ducked = this.aim = 0;
+    this.aiming = false;
     this.fight = this.mid.x = this.mid.z = 0;
     for (const s of [this.dip, this.kickX, this.kickY, this.kickZ]) s.value = s.velocity = 0;
     this.zoom = this.armLength = this.config.distance;
@@ -98,8 +102,9 @@ export class CameraRig {
   look(input: LookInput, dt: number) {
     const c = this.config;
     const invert = input.invertY ? -1 : 1;
-    const dx = input.mouseX * c.mouseSpeed * input.mouseSensitivity + input.stickX * c.stickYawSpeed * input.stickSensitivity * dt;
-    const dy = input.mouseY * c.mouseSpeed * input.mouseSensitivity + input.stickY * c.stickPitchSpeed * input.stickSensitivity * dt;
+    const calm = lerp(1, c.aimLook, this.aim);
+    const dx = calm * (input.mouseX * c.mouseSpeed * input.mouseSensitivity + input.stickX * c.stickYawSpeed * input.stickSensitivity * dt);
+    const dy = calm * (input.mouseY * c.mouseSpeed * input.mouseSensitivity + input.stickY * c.stickPitchSpeed * input.stickSensitivity * dt);
     if (dx || dy) {
       this.idleLook = 0;
       this.recentering = false;
@@ -138,18 +143,19 @@ export class CameraRig {
       this.yaw = wrapAngle(this.yaw + Math.sin(off) * c.autoFollowRate * ease * remap(t.speed, 2, 5) * dt);
     }
 
+    this.aim = damp(this.aim, this.aiming ? 1 : 0, 0.07, dt);
     this.fight = damp(this.fight, this.focus ? 1 : 0, 0.22, dt);
     if (this.focus) {
       this.mid.x = damp(this.mid.x, this.focus.x - t.x, 0.08, dt);
       this.mid.z = damp(this.mid.z, this.focus.z - t.z, 0.08, dt);
       // Left alone, the view swings round until the opponent is comfortably in frame.
-      if (this.idleLook > c.fightDelay && !this.recentering) {
+      if (this.idleLook > c.fightDelay && !this.recentering && !this.aiming) {
         const off = angleDelta(this.yaw, Math.atan2(this.focus.x - t.x, this.focus.z - t.z)) + c.fightSide * DEG;
         const outside = Math.sign(off) * Math.max(0, Math.abs(off) - c.fightSideSlack * DEG);
         this.yaw = wrapAngle(this.yaw + clamp(outside * c.fightTurnRate, -2.8, 2.8) * dt);
       }
     }
-    const lean = c.fightLean * this.fight;
+    const lean = c.fightLean * this.fight * (1 - this.aim);
     const { pivot } = this;
     pivot.x = damp(pivot.x, t.x + this.mid.x * lean, c.followHalfLife, dt);
     pivot.z = damp(pivot.z, t.z + this.mid.z * lean, c.followHalfLife, dt);
@@ -162,7 +168,7 @@ export class CameraRig {
     this.reachOut = damp(this.reachOut, this.far, 0.2, dt);
     this.roll = damp(this.roll, clamp(this.lean, -0.5, 0.5) * -0.2 * motion, 0.09, dt);
     this.fovKick = damp(this.fovKick, (rush * c.sprintFov + this.charge * 9) * motion, 0.13, dt);
-    this.fov = baseFov + this.fovKick;
+    this.fov = baseFov + this.fovKick - this.aim * c.aimZoom;
 
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     this.ducked = damp(this.ducked, this.low ? 1 : 0, this.low ? 0.07 : 0.2, dt);
@@ -174,10 +180,10 @@ export class CameraRig {
 
     // First slide out to the shoulder, then back along the arm. Each leg stops at walls.
     const head = { x: pivot.x, y: pivot.y - this.ducked * 0.82, z: pivot.z };
-    const side = this.sweep(head, right, lerp(c.shoulder, c.fightShoulder, this.fight));
+    const side = this.sweep(head, right, lerp(lerp(c.shoulder, c.fightShoulder, this.fight), c.aimShoulder, this.aim));
     const shoulder = { x: head.x + right.x * side, y: head.y, z: head.z + right.z * side };
     const back = { x: -forward.x, y: -forward.y, z: -forward.z };
-    const free = this.sweep(shoulder, back, this.zoom + this.reachOut);
+    const free = this.sweep(shoulder, back, lerp(this.zoom + this.reachOut, c.aimDistance, this.aim));
     this.armLength = damp(this.armLength, free, free < this.armLength ? c.pullInHalfLife : c.pushOutHalfLife, dt);
     // Never sit further out than the wall allows, even while easing.
     const arm = Math.min(this.armLength, free + 0.12);

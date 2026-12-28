@@ -32,6 +32,8 @@ const PLACES: [Place, string][] = [['roofs', 'Market rooftops'], ['bar', 'Noodle
 export interface MenuActions {
   start: () => void;
   restart: () => void;
+  /** Shows the last stretch of the take as a film. */
+  film: () => void;
   editor: () => void;
   /** Goes to another place. */
   stage: (to: Place) => void;
@@ -48,6 +50,7 @@ export class Menu {
   private readonly heading = el('h1', '', 'One Take');
   private readonly startButton = el('button', 'primary', 'Start') as HTMLButtonElement;
   private readonly restartButton = el('button', '', 'New take') as HTMLButtonElement;
+  private readonly filmButton = el('button', '', 'Watch the film') as HTMLButtonElement;
   private readonly editorButton = el('button', '', 'Pose editor') as HTMLButtonElement;
   private readonly places = el('div', 'places');
   private readonly crowd = el('div', 'places');
@@ -63,6 +66,7 @@ export class Menu {
     const column = el('div', 'column');
     this.startButton.addEventListener('click', () => actions.start());
     this.restartButton.addEventListener('click', () => actions.restart());
+    this.filmButton.addEventListener('click', () => actions.film());
     this.editorButton.addEventListener('click', () => actions.editor());
     this.places.setAttribute('role', 'group');
     this.places.setAttribute('aria-label', 'Place');
@@ -92,7 +96,7 @@ export class Menu {
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.editorButton, this.settingsButton, this.settingsPanel);
+    column.append(this.heading, this.startButton, this.restartButton, this.filmButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.editorButton, this.settingsButton, this.settingsPanel);
     this.root.append(column);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {
@@ -113,7 +117,7 @@ export class Menu {
     this.heading.textContent = mode === 'title' ? 'One Take' : 'Paused';
     this.startButton.textContent = mode === 'title' ? 'Start' : 'Resume';
     if (this.actions.place === 'sound') this.restartButton.textContent = 'Back to start mark';
-    this.restartButton.hidden = mode === 'title';
+    this.restartButton.hidden = this.filmButton.hidden = mode === 'title';
     this.toggleSettings(false);
     this.startButton.focus({ preventScroll: true });
   }

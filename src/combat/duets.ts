@@ -47,9 +47,16 @@ export interface Duet {
   gun?: boolean;
   /** Made with what is in her right hand, so it is never mirrored. */
   armed?: boolean;
+  /** Needs this next to him. The move is turned that way, with the thing `at` metres behind where he stood. */
+  needs?: Place;
+  at?: number;
+  /** Seconds they take to get from where they are into the move. */
+  join?: number;
 }
+/** What the surroundings offer for a finisher. */
+export type Place = 'wall' | 'table' | 'edge';
 
-export type DuetName = 'over' | 'hip' | 'knees' | 'finale' | 'lock' | 'gun' | 'exit' | 'cut' | 'club';
+export type DuetName = 'over' | 'hip' | 'knees' | 'finale' | 'lock' | 'gun' | 'exit' | 'cut' | 'club' | 'wall' | 'table' | 'ledge' | 'ram';
 
 const OVER: Omit<Duet, 'finisher' | 'label'> = {
   mara: {
@@ -142,6 +149,55 @@ export const DUETS: Record<DuetName, Duet> = {
       { t: 0.22, kind: 'hit', at: 'spine', damage: 12, stop: 0.1 },
       { t: 0.54, kind: 'hit', at: 'shinL', damage: 10, stop: 0.1 },
       { t: 1.17, kind: 'release', at: 'head', damage: 99, stop: 0.22, slow: 0.95, fling: [3.6, 3.4, 5.4], spin: -8 },
+    ],
+    grips: [],
+  },
+  wall: {
+    label: 'Into the wall', finisher: true, needs: 'wall', at: 1.18, join: 0.3,
+    mara: { clip: 'wallMara', track: [[0, 0, -0.95, 0], [0.16, 0, -0.64, 0], [0.32, 0, -0.42, 0], [0.54, 0, 0.18, 0], [0.7, 0, 0.16, 0], [0.86, 0, 0.26, 0], [1.02, 0, 0.12, 0], [1.2, 0.02, 0.24, 0], [1.5, 0.08, 0.16, 0], [2.1, 0.14, -0.06, 14]] },
+    thug: { clip: 'wallThug', track: [[0, 0, 0, 180], [0.16, 0, 0.02, 180], [0.32, 0, 0.2, 180], [0.54, 0, 0.84, 180], [0.86, 0, 0.82, 180], [1.2, 0, 0.84, 180], [1.5, 0, 0.84, 180]] },
+    beats: [
+      { t: 0.54, kind: 'hit', at: 'chest', damage: 14, stop: 0.13 },
+      { t: 0.86, kind: 'hit', at: 'spine', damage: 10, stop: 0.1, limb: 'kneeR' },
+      { t: 1.2, kind: 'release', at: 'head', damage: 99, stop: 0.2, slow: 0.9, limb: 'elbowR', fling: [0.5, 0.4, -0.9], spin: 1.5 },
+    ],
+    grips: [
+      { hand: 'handL', on: 'chest', from: 0.14, to: 0.98, offset: [-0.09, 0.1, 0.12] },
+      { hand: 'handR', on: 'chest', from: 0.14, to: 0.92, offset: [0.09, 0.1, 0.12] },
+    ],
+  },
+  table: {
+    label: 'Through the table', finisher: true, needs: 'table', at: 0.85, join: 0.3,
+    mara: { clip: 'tableMara', track: [[0, 0, -0.95, 0], [0.2, 0, -0.5, 0], [0.38, 0, -0.38, 0], [0.62, 0, -0.22, 0], [0.86, 0, 0.12, 0], [1.1, 0, 0.2, 0], [1.4, 0, 0.14, 0], [2.0, 0, 0.02, 0]] },
+    thug: { clip: 'tableThug', track: [[0, 0, 0, 180], [0.2, 0, 0.02, 180], [0.38, 0, 0.04, 180], [0.62, 0, 0.16, 180], [0.86, 0, 0.5, 180], [1.2, 0, 0.5, 180]] },
+    beats: [
+      { t: 0.2, kind: 'hit', at: 'spine', damage: 8, stop: 0.07 },
+      { t: 0.86, kind: 'release', at: 'chest', damage: 99, stop: 0.16, slow: 0.95, fling: [0, -4.6, 3.2], spin: 0 },
+    ],
+    grips: [
+      { hand: 'handL', on: 'chest', from: 0.12, to: 0.88, offset: [-0.08, 0.08, 0.1] },
+      { hand: 'handR', on: 'hips', from: 0.2, to: 0.86, offset: [0.02, -0.05, 0.12] },
+    ],
+  },
+  ledge: {
+    label: 'Mind the gap', finisher: true, needs: 'edge', at: 1.5, join: 0.3,
+    mara: { clip: 'ledgeMara', track: [[0, 0, -0.95, 0], [0.14, 0, -0.86, 0], [0.26, 0, -0.8, 0], [0.42, 0, -0.62, 0], [0.58, 0, -0.4, 0], [0.9, 0, -0.34, 0], [1.16, 0, -0.16, 0], [1.5, 0, -0.18, 0], [2.1, 0, -0.3, 0]] },
+    thug: { clip: 'ledgeThug', track: [[0, 0, 0, 180], [0.26, 0, 0, 180], [0.42, 0, 0.04, 180], [0.58, 0, 0.16, 180], [0.76, 0, 0.6, 180], [1.16, 0, 0.72, 180], [1.5, 0, 0.72, 180]] },
+    beats: [
+      { t: 0.26, kind: 'hit', at: 'shinL', damage: 9, stop: 0.09, limb: 'footR' },
+      { t: 0.58, kind: 'hit', at: 'head', damage: 11, stop: 0.12, limb: 'handR' },
+      { t: 1.16, kind: 'release', at: 'chest', damage: 99, stop: 0.2, slow: 1.05, limb: 'footR', fling: [0, 3, 6.6], spin: -3 },
+    ],
+    grips: [],
+  },
+  ram: {
+    label: 'Riot act', finisher: true, armed: true,
+    mara: { clip: 'ramMara', track: [[0, 0, -1.05, 0], [0.12, 0, -1.04, 0], [0.22, 0, -0.8, 0], [0.42, 0, -0.84, 0], [0.54, 0, -0.76, 0], [0.86, 0, -0.98, 0], [1.17, 0, -0.74, 0], [1.5, 0, -0.76, 0], [2.1, 0, -0.86, 0]] },
+    thug: { clip: 'clubThug', track: [[0, 0, 0, 180], [0.22, 0, 0, 180], [0.32, 0, 0.12, 180], [0.54, 0, 0.1, 180], [0.62, 0.02, 0.08, 176], [1.17, 0, 0.08, 180], [1.6, 0, 0.1, 180]] },
+    beats: [
+      { t: 0.22, kind: 'hit', at: 'spine', damage: 12, stop: 0.11 },
+      { t: 0.54, kind: 'hit', at: 'shinL', damage: 12, stop: 0.11 },
+      { t: 1.17, kind: 'release', at: 'head', damage: 99, stop: 0.22, slow: 0.95, fling: [-1.4, 4, 4.8], spin: -7 },
     ],
     grips: [],
   },

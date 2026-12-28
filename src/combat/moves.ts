@@ -1,4 +1,5 @@
 import type { StrikeLimb } from './duets';
+import type { Part } from './focus';
 import type { Style } from './weapons';
 
 /** Every number behind the fight. Timing lives in the clips as `hit`, `chain` and `free`, so the pose editor changes it too. */
@@ -34,6 +35,8 @@ export interface Move {
   effect?: Effect;
   /** Struck with the weapon in the hand, whose length, force and weight are added to the numbers here. */
   armed?: boolean;
+  /** Aimed at a certain place on him in Focus. He cannot step out of it. */
+  aimed?: Part;
   /** What it hits with, so the blow can be guided onto his body. */
   limb?: StrikeLimb;
   /** Seconds before the hit in which she covers the ground. Leaps use most of the wind-up. */
@@ -50,6 +53,7 @@ export type MoveName =
   | 'knifeSlash' | 'knifeBack' | 'knifeStab' | 'knifeSpin' | 'knifeLunge'
   | 'clubSwing' | 'clubBack' | 'clubLow' | 'clubUp' | 'clubOver'
   | 'shieldBash' | 'shieldEdge' | 'shieldSlam' | 'shieldRush'
+  | 'aimHead' | 'aimHand' | 'aimLeg'
   | ThugMove;
 export type ThugMove =
   | 'thugStraight' | 'thugSwing' | 'thugKick' | 'thugShoot' | 'thugHook' | 'thugElbow' | 'thugBody' | 'thugKnee' | 'thugUpper'
@@ -212,6 +216,11 @@ export const MOVES: Record<MoveName, Move> = {
   shieldSlam: { clip: 'shieldSlam', armed: true, damage: 17, posture: 32, range: 0.86, reach: 1.4, arc: 80, lunge: 1.8, reaction: 'down', push: 2, lift: 1, side: 1, height: 'high', stop: 0.16, heavy: true, next: {} },
   shieldRush: { clip: 'shieldRush', armed: true, damage: 14, posture: 40, range: 0.86, reach: 1.6, arc: 150, lunge: 4, reaction: 'down', push: 8, lift: 2.4, side: 1, height: 'mid', stop: 0.15, heavy: true, leap: true, next: { light: 'shieldEdge', heavy: 'shieldSlam' } },
 
+  // In Focus. A palm under the chin, a kick that empties his hand, a heel against the knee.
+  aimHead: { clip: 'aimHead', aimed: 'head', damage: 20, posture: 70, range: 0.8, reach: 1.7, arc: 160, lunge: 3.8, reaction: 'stagger', push: 3, lift: 0, side: 1, height: 'high', stop: 0.15, heavy: true, unblockable: true, leap: true, limb: 'handR', next: { light: 'elbow', heavy: 'axekick' } },
+  aimHand: { clip: 'aimHand', aimed: 'hand', damage: 10, posture: 34, range: 0.98, reach: 1.8, arc: 160, lunge: 3.6, reaction: 'turn', push: 2.2, lift: 0, side: -1, height: 'mid', stop: 0.13, heavy: true, unblockable: true, leap: true, limb: 'footR', next: { light: 'backfist', heavy: 'spinkick' } },
+  aimLeg: { clip: 'aimLeg', aimed: 'leg', damage: 14, posture: 30, range: 0.98, reach: 1.8, arc: 160, lunge: 3.6, reaction: 'down', push: 1.6, lift: 0.7, side: 1, height: 'low', stop: 0.14, heavy: true, unblockable: true, leap: true, limb: 'footR', next: { light: 'knee', heavy: 'axekick' } },
+
   // The thug. Slow wind-ups that can be read, then a fast strike.
   thugStraight: { clip: 'thugStraight', damage: 9, posture: 24, range: 1.08, reach: 1.5, arc: 60, lunge: 1.5, reaction: 'head', push: 2.8, lift: 0, side: -1, height: 'high', stop: 0.07, limb: 'handR', next: {} },
   thugSwing: { clip: 'thugSwing', damage: 14, posture: 36, range: 0.9, reach: 1.45, arc: 120, lunge: 1.5, reaction: 'stagger', push: 3.8, lift: 0, side: -1, height: 'high', stop: 0.09, limb: 'handL', heavy: true, next: {} },
@@ -323,6 +332,10 @@ export const COMBAT = {
   finishHealth: 0.3,
   finishStunned: 0.6,
   finishReach: 2,
+  /** How often she uses the place for it, when there is something to use. */
+  finishPlace: 0.7,
+  /** What is left of his strength after a blow on the hand. */
+  sore: 0.6,
   /** Seconds the two finisher buttons may be apart. */
   chord: 0.13,
 };

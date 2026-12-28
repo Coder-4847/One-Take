@@ -1,9 +1,11 @@
 import { angleDelta, clamp, DEG } from '../core/math';
 import type { World } from '../physics/physics';
 import { Armoury, shotMove } from './armoury';
+import type { Aim } from './focus';
 import type { Command, Fight, GrabKind, Spot } from './fight';
 import type { Fighter } from './fighter';
 import type { Item, ItemSpawn } from './items';
+import { aimedMove } from './focus';
 import { COMBAT, MOVES, type Move } from './moves';
 import type { WeaponKind } from './weapons';
 
@@ -70,6 +72,11 @@ export class Gunplay {
     const near = this.fight.engaged || (to.distance < 16 && Math.abs(angleDelta(look, to.angle)) < COMBAT.aimCone * DEG);
     this.locked = active && thug.standing && near && !!mara.held && this.armoury.clear(mara, thug);
     mara.gunYaw = this.locked ? to.angle : look;
+    const { aim, on } = this.fight.focus;
+    if (on && aim && mara.held) {
+      this.locked = true;
+      return this.pointAt(aim);
+    }
     mara.gunPitch = this.locked ? Math.atan2(thug.y + CHEST - (mara.y + 1.38), Math.max(to.distance, 0.4)) : (c.lookPitch ?? 0) + 0.04;
   }
 
@@ -178,6 +185,8 @@ export class Gunplay {
     f.fired++;
     f.shotWait = byThug ? thug!.interval : shot.interval;
     f.aiming = Math.max(f.aiming, COMBAT.aimHold);
+    const aim = byThug ? null : this.fight.focus.shoot(!!shot.auto);
+    if (aim) return this.aimedShot(f, item, aim, power);
     const { angle, distance } = f.toward(foe);
     const close = distance < COMBAT.pointBlank;
     const from = { x: f.x + Math.sin(f.gunYaw) * 0.25, y: f.y + 1.38, z: f.z + Math.cos(f.gunYaw) * 0.25 };
@@ -242,6 +251,16 @@ export class Gunplay {
       if (foe.state === 'guard' && foe.parryLeft > 0 && facing && distance < COMBAT.disarmReach) return this.fight.parried(f, foe, move, angle, at);
     } else if (!close && this.canSlip(foe) && this.fight.mind(foe).readsShot(foe.streak)) return this.slip(foe, angle);
     this.fight.hurt(f, foe, null, move, angle, at);
+  }
+
+  /** In Focus the bullet goes exactly where she looks. Only a shield can still be in the way. */
+  private aimedShot(f: Fighter, item: Item, aim: Aim, power: number) {
+    const foe = aim.foe.fighter, { angle, distance } = f.toward(foe), { part, x, y, z } = aim;
+    this.pointAt(aim);
+    this.fight.emit({ type: 'shot', who: f, item, ends: [{ x, y, z, wall: false }], close: distance < COMBAT.pointBlank, reaches: true, power, at: foe, aimed: true, x: f.x + Math.sin(f.gunYaw) * 0.25, y: f.y + 1.38, z: f.z + Math.cos(f.gunYaw) * 0.25 });
+    const move = aimedMove(shotMove(item.kind, distance, false, power), part);
+    if (this.fight.shieldStops(f, foe, move, angle, { x, y, z })) return;
+    this.fight.hurt(f, foe, null, move, angle, { x, y, z });
   }
 
   /** Other men a straight shot meets on its way, nearest first. */
@@ -457,14 +476,16 @@ export class Gunplay {
       const n = Math.hypot(to.distance, mara.y + CHEST - from.y) || 1;
       dir = { x: (Math.sin(yaw) * to.distance) / n, y: (mara.y + CHEST + 0.12 - from.y) / n, z: (Math.cos(yaw) * to.distance) / n };
     } else if (this.locked) {
-      const d = { x: thug.x - from.x, y: thug.y + 1.45 - from.y, z: thug.z - from.z };
+      const aim = this.fight.focus.shoot(false);
+      item.aimed = aim?.part ?? null;
+      const d = aim ? { x: aim.x - from.x, y: aim.y - from.y, z: aim.z - from.z } : { x: thug.x - from.x, y: thug.y + 1.45 - from.y, z: thug.z - from.z };
       const n = Math.hypot(d.x, d.y, d.z) || 1;
       dir = { x: d.x / n, y: d.y / n + n * 0.006, z: d.z / n };
     }
     const v = (item.weapon.thrown.speed ?? COMBAT.throwSpeed) * (f !== mara ? 0.62 : 1);
     item.release(from, { x: dir.x * v, y: dir.y * v, z: dir.z * v }, 24, f);
     this.fight.emit({ type: 'toss', who: f, item, ...from });
-    if (f === mara && item.weapon.thrown.light && this.locked && this.canSlip(thug)) {
+    if (f === mara && item.weapon.thrown.light && this.locked && !item.aimed && this.canSlip(thug)) {
       const { angle, distance } = f.toward(thug);
       if (distance > COMBAT.pointBlank && this.fight.brain.readsShot(thug.streak)) this.slip(thug, angle);
     }
@@ -550,7 +571,9 @@ export class Gunplay {
       item.v.set(-Math.sin(angle) * 1.5, 4, -Math.cos(angle) * 1.5);
       item.spin.set(-13, 0, 0);
     }
-    this.fight.hurt(f, foe, light ? null : 'toss', { ...MOVES.toss, damage, posture, ...(light ? { reaction: 'body' as const, push: 1.4, stop: 0.035, height: 'mid' as const } : { heavy: true }) }, angle, at);
+    const blow: Move = { ...MOVES.toss, damage, posture, ...(light ? { reaction: 'body' as const, push: 1.4, stop: 0.035, height: 'mid' as const } : { heavy: true }) };
+    this.fight.hurt(f, foe, light ? null : 'toss', item.aimed ? aimedMove(blow, item.aimed) : blow, angle, at);
+    item.aimed = null;
   }
 
   private knock(item: Item, speed: number) {

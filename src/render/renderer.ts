@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { pass, screenUV, vec2, vec3, vec4, float, smoothstep, mix, uniform, luminance, rand, time, max } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Quality } from '../core/settings';
 import type { Mood } from '../world/stageTypes';
@@ -35,6 +36,9 @@ export class Stage3D {
   private pipeline: THREE.RenderPipeline | null = null;
   private readonly tension = uniform(0);
   private occlusion = false;
+  private lens = false;
+  private readonly distance = uniform(3);
+  private readonly depth = uniform(6);
   private post = true;
 
   constructor(canvas: HTMLCanvasElement, forceWebGL: boolean, private readonly mood: Mood = STUDIO) {
@@ -155,6 +159,18 @@ export class Stage3D {
     this.tension.value = value;
   }
 
+  /** A film lens: what is not at the distance of the subject goes soft. Null takes it off. */
+  set focus(distance: number | null) {
+    if (distance !== null) {
+      this.distance.value = distance;
+      // Long shots are sharp nearly all the way, close ones only on the people.
+      this.depth.value = 2.6 + distance * 1.5;
+    }
+    if ((distance !== null) === this.lens) return;
+    this.lens = distance !== null;
+    this.buildPipeline();
+  }
+
   private buildPipeline() {
     this.pipeline?.dispose();
     const scenePass = pass(this.scene, this.camera);
@@ -170,6 +186,7 @@ export class Stage3D {
       // Bright things such as lamps are not shaded.
       lit = lit.mul(mix(open, float(1), smoothstep(float(0.7), float(1.6), luminance(lit))));
     }
+    if (this.lens) lit = vec4(dof(vec4(lit, 1), scenePass.getViewZNode(), this.distance, this.depth, float(2.2)) as unknown as typeof color).rgb;
     const glow = bloom(color, this.mood.bloom, 0.6, 1.0);
     let image = lit.add(glow.rgb);
 

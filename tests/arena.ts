@@ -1,4 +1,5 @@
-import { createWorld, GROUPS, RAPIER, TICK } from '../src/physics/physics';
+import type { Breakables } from '../src/world/breakables';
+import { createWorld, GROUPS, RAPIER, TICK, type World } from '../src/physics/physics';
 import { PlayerController } from '../src/player/playerController';
 import { MOVEMENT } from '../src/player/movementConfig';
 import { createRig } from '../src/anim/skeleton';
@@ -14,17 +15,18 @@ import { seededRandom } from '../src/core/math';
 export const clips = new ClipLibrary();
 
 /** Two fighters on an empty floor. */
-export function arena(o: { seed?: number; gap?: number; rounds?: (WeaponKind | null)[]; items?: ItemSpawn[]; hold?: WeaponKind; men?: number; holds?: (WeaponKind | null)[] } = {}) {
+export function arena(o: { seed?: number; gap?: number; rounds?: (WeaponKind | null)[]; items?: ItemSpawn[]; hold?: WeaponKind; men?: number; holds?: (WeaponKind | null)[]; floor?: number; build?: (world: World) => { breakables?: Breakables; pit?: number } } = {}) {
   const { seed = 3, gap = 1.6 } = o;
   const world = createWorld();
-  world.createCollider(RAPIER.ColliderDesc.cuboid(20, 0.5, 20).setTranslation(0, -0.5, 0).setCollisionGroups(GROUPS.static));
+  world.createCollider(RAPIER.ColliderDesc.cuboid(20, 0.5, o.floor ?? 20).setTranslation(0, -0.5, 0).setCollisionGroups(GROUPS.static));
+  const set = o.build?.(world);
   const make = (name: 'mara' | 'thug', z: number, facing: number, health: number) => {
     const body = new PlayerController(world, { ...MOVEMENT }, { x: 0, y: 0, z, facing });
     return new Fighter(name, body, new Animator(createRig(), clips, () => ({ y: 0, nx: 0, ny: 1, nz: 0 })), clips, health);
   };
   const mara = make('mara', 0, 0, COMBAT.playerHealth), thugs = Array.from({ length: o.men ?? 1 }, () => make('thug', gap, Math.PI, COMBAT.thugHealth)), thug = thugs[0];
   world.step();
-  const fight = new Fight(world, mara, thugs, seededRandom(seed), o);
+  const fight = new Fight(world, mara, thugs, seededRandom(seed), { ...o, ...set });
   // Placed again, because the others take their marks beside the first man.
   fight.reset();
   if (o.hold) fight.guns.armoury.give(o.hold, mara).ammo = WEAPONS[o.hold].ammo;

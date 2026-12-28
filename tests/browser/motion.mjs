@@ -1,6 +1,6 @@
 /**
  * Draws motion strips to .shots/motion-<set>.png, for judging animation by eye.
- * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last`. They can run at the same time.
+ * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last`, `places`, `aims`. They can run at the same time.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ try {
   playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
 }
 const set = process.argv[2] ?? 'move';
-const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends', 'turns', 'enemy', 'katana', 'katana2', 'knife', 'club', 'stars', 'beams', 'armed', 'last'].indexOf(set);
+const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends', 'turns', 'enemy', 'katana', 'katana2', 'knife', 'club', 'stars', 'beams', 'armed', 'last', 'places', 'aims'].indexOf(set);
 mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -186,6 +186,21 @@ const { image, slide } = await page.evaluate(async (want) => {
       ['broken wing', side, 0.12, 0.13, () => duet('lock')],
       ['broken wing, late', side, 0.98, 0.09, () => duet('lock')],
       ['close-up', side, 0.12, 0.17, () => { duet('gun', false, 'pistol'); }],
+    ],
+    places: [
+      ['into the wall', side, 0.1, 0.12, () => duet('wall')],
+      ['into the wall, late', side, 0.8, 0.09, () => duet('wall')],
+      ['through the table', side, 0.1, 0.125, () => duet('table')],
+      ['mind the gap', side, 0.12, 0.09, () => duet('ledge')],
+      ['mind the gap, late', side, 0.84, 0.09, () => duet('ledge')],
+      ['riot act', side, 0.08, 0.1, () => duet('ram', false, 'shield')],
+      ['riot act, late', side, 0.86, 0.09, () => duet('ram', false, 'shield')],
+    ],
+    aims: [
+      ['palm to the chin', side, 0.02, 0.05, () => solo('aimHead')],
+      ['kick to the hand', side, 0.02, 0.05, () => solo('aimHand')],
+      ['kick to the hand, front', front + 2.6, 0.02, 0.05, () => solo('aimHand')],
+      ['heel to the knee', side, 0.02, 0.05, () => solo('aimLeg')],
     ],
     flow: [
       ['string one', side, 0.05, 0.13, () => string('light', 4)],
