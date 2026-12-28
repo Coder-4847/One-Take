@@ -198,6 +198,30 @@ describe('market rooftops', () => {
     expect(new Set(r.done).size).toBeGreaterThanOrEqual(6);
     expect(r.fight.parkour.best).toBeGreaterThanOrEqual(5);
   });
+  it('lets her run right past a man who has seen her', () => {
+    const r = runner(ROOFTOPS);
+    let i = 0, seconds = 0, seen = false;
+    while (i < 6 && seconds < 30) {
+      const t = LINE[i], dx = t.x - r.mara.x, dz = t.z - r.mara.z, d = Math.hypot(dx, dz), there = d < 0.75 && !r.fight.parkour.active;
+      r.mara.health = 100;
+      r.step({ x: dx / d, z: dz / d, sprint: true, jump: there && t.jump, jumpHeld: true });
+      seen ||= r.fight.alert;
+      if (there) i++;
+      seconds += TICK;
+    }
+    expect(seen).toBe(true);
+    expect(i).toBe(6);
+    expect(r.fight.take!.index).toBe(1);
+  });
+  it('lets her leave a man behind and meet the next one', () => {
+    const r = runner(ROOFTOPS);
+    const next = ROOFTOPS.posts![1];
+    for (let k = 0; k < 2; k++) r.mara.body.place(next.at[0], next.at[1], next.at[2] + 5, Math.PI);
+    r.run(4, {}, () => { r.mara.health = 100; });
+    expect(r.fight.take!.index).toBe(1);
+    expect(r.thug.y).toBeCloseTo(next.at[1], 0);
+    expect(r.fight.take!.won).toBe(false);
+  });
   it('keeps every man on his own roof while he fights', () => {
     for (const [i, post] of ROOFTOPS.posts!.entries()) {
       const r = runner(ROOFTOPS, i + 5);

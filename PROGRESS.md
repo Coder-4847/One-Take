@@ -2,9 +2,11 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 6 is ready to test. Phase 7 waits for approval.
+**Now:** Phase 7 is ready to test. Phase 8 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
+
+Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are now 9 to 17.
 
 | Phase | Status |
 |---|---|
@@ -13,8 +15,47 @@ Phase 5 was added after the plan was written, on request. The plan's phases 5 to
 | 3. Melee, parry, hit reactions | Done |
 | 4. Guns, pickups, throws, disarms | Done |
 | 5. Combat flow: fluid motion, combos, takedowns, finishers | Done |
-| 6. Quality gate: one finished room, with the big graphics upgrade | Ready to test |
-| 7 to 16 | Not started |
+| 6. Quality gate: one finished room, with the big graphics upgrade | Done |
+| 7. Parkour, on detailed market rooftops | Ready to test |
+| 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Not started |
+| 9 to 17 | Not started |
+
+## Phase 7: parkour
+
+Done when: a run links five moves smoothly.
+
+### Built
+- **Ten moves:** vault, hurdle, step up, ledge climb, wall run-up, slide, wall run, wall jump, zip line and a landing roll. She can also hang from a ledge. Low things need no button, only speed.
+- **Out of a move into a fight:** a slide that takes his legs, a dive kick from above, and shooting in a slide, on a wall and on the line.
+- **Flow.** Moves that follow each other are counted on screen and make her slightly faster.
+- **Market rooftops.** Seven roofs on two sides of a street, four men, a zip line across, a water tower. Men can be knocked off, or left behind.
+- **A city around it.** Windows with real depth behind them, neon on wet walls, a market street with stalls, lanterns and a moving crowd, washing in the wind, billboards, a skyline and rain.
+- **Real surfaces.** Brick, concrete, plaster, metal, wood, tar and tiles have relief, shine and wear. The noodle bar uses them too.
+- The camera tilts in a wall run, drops low in a slide and slips past posts and beams.
+
+### Measured
+- A simulated runner crosses the level in 19 seconds with 11 moves in one flow.
+- The camera distance never changes by more than 17 cm in one frame on that run, and she is never hidden.
+
+### Decisions
+- The game now opens on the rooftops. The noodle bar and the training stage are in the menu.
+- C slides at speed and switches walking on and off otherwise.
+- Opponents still come one at a time, one per roof.
+- Each place keeps its own best take.
+
+### Still weak
+- One route, with few side paths.
+- Opponents cannot do parkour. They stay on their own roof.
+- Hands do not follow every uneven edge exactly.
+- People in the market are simple shapes, meant to be seen from above.
+- The key hints fill two lines at the start.
+- No music, and bullets still leave no marks on walls.
+
+### Not verified
+- Frame rate on a real graphics card.
+- How a person's timing feels. The runner in the tests is perfect.
+- Controller play, and how the new sounds sound.
+- Everything listed as not verified in Phase 1.
 
 ## Phase 6: one finished room
 

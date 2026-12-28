@@ -67,6 +67,7 @@ export const CLIP_LABELS: Record<string, string> = {
   idle: 'Idle', walk: 'Walk', run: 'Run', sprint: 'Sprint', plant: 'Plant and turn', rise: 'Jump up', fall: 'Falling',
   guard: 'Guard', jab: 'Jab', cross: 'Cross', hook: 'Hook', uppercut: 'Uppercut', roundhouse: 'Roundhouse', spinkick: 'Spin kick', sweep: 'Sweep',
   elbow: 'Elbow', bodyhook: 'Body hook', knee: 'Knee', backfist: 'Spinning backfist', legkick: 'Leg kick', pushkick: 'Push kick', axekick: 'Axe kick',
+  hurdle: 'Hurdle', vault: 'Vault', mount: 'Step up', runup: 'Run up: step', runup2: 'Run up: reach', grabledge: 'Catch a ledge', hang: 'Hang', pullup: 'Pull up', pullup2: 'Climb over', slide: 'Slide', wallrun: 'Wall run', walljump: 'Wall jump', zip: 'Zip line', roll: 'Roll', divekick: 'Dive kick',
   superman: 'Leaping punch', flyingknee: 'Flying knee', flyingkick: 'Flying kick',
   overMara: 'Over the top: Mara', overThug: 'Over the top: thug', hipMara: 'Hip throw: Mara', hipThug: 'Hip throw: thug', kneesMara: 'Clinch: Mara', kneesThug: 'Clinch: thug',
   finaleMara: 'Last word: Mara', finaleThug: 'Last word: thug', lockMara: 'Broken wing: Mara', lockThug: 'Broken wing: thug', gunMara: 'Close-up: Mara', gunThug: 'Close-up: thug',

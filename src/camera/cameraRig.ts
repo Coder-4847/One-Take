@@ -37,6 +37,11 @@ export class CameraRig {
   readonly lookAt: P = { x: 0, y: 0, z: 0 };
   fov = 55;
   roll = 0;
+  /** How far she leans in a wall run, and how much further back the view should be. */
+  lean = 0;
+  /** She is down in a slide: the view drops with her and levels out. */
+  low = false;
+  far = 0;
   /** Distance from the shoulder to the camera after walls are considered. */
   armLength: number;
 
@@ -44,6 +49,8 @@ export class CameraRig {
   private readonly dip = new Spring(3.2, 0.7);
   private readonly probe: RAPIER.Ball;
   private zoom: number;
+  private reachOut = 0;
+  private ducked = 0;
   private idleLook = 0;
   private recentering = false;
   private fovKick = 0;
@@ -82,7 +89,7 @@ export class CameraRig {
     this.pivot.z = t.z;
     this.focus = null;
     this.scene = null;
-    this.staged = this.charge = 0;
+    this.staged = this.charge = this.ducked = 0;
     this.fight = this.mid.x = this.mid.z = 0;
     for (const s of [this.dip, this.kickX, this.kickY, this.kickZ]) s.value = s.velocity = 0;
     this.zoom = this.armLength = this.config.distance;
@@ -152,21 +159,25 @@ export class CameraRig {
 
     const rush = smooth(remap(t.speed, 5.8, 7.6));
     this.zoom = damp(this.zoom, lerp(lerp(c.distance, c.fightDistance, this.fight), c.sprintDistance, rush), c.zoomHalfLife, dt);
+    this.reachOut = damp(this.reachOut, this.far, 0.2, dt);
+    this.roll = damp(this.roll, clamp(this.lean, -0.5, 0.5) * -0.2 * motion, 0.09, dt);
     this.fovKick = damp(this.fovKick, (rush * c.sprintFov + this.charge * 9) * motion, 0.13, dt);
     this.fov = baseFov + this.fovKick;
 
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
-    const sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
+    this.ducked = damp(this.ducked, this.low ? 1 : 0, this.low ? 0.07 : 0.2, dt);
+    const pitch = lerp(this.pitch, clamp(this.pitch, -0.03, 0.2), this.ducked);
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
     const forward = { x: sy * cp, y: sp, z: cy * cp };
     const right = { x: -cy, y: 0, z: sy };
     const dip = this.dip.update(0, dt) * motion;
 
     // First slide out to the shoulder, then back along the arm. Each leg stops at walls.
-    const head = { x: pivot.x, y: pivot.y, z: pivot.z };
+    const head = { x: pivot.x, y: pivot.y - this.ducked * 0.82, z: pivot.z };
     const side = this.sweep(head, right, lerp(c.shoulder, c.fightShoulder, this.fight));
     const shoulder = { x: head.x + right.x * side, y: head.y, z: head.z + right.z * side };
     const back = { x: -forward.x, y: -forward.y, z: -forward.z };
-    const free = this.sweep(shoulder, back, this.zoom);
+    const free = this.sweep(shoulder, back, this.zoom + this.reachOut);
     this.armLength = damp(this.armLength, free, free < this.armLength ? c.pullInHalfLife : c.pushOutHalfLife, dt);
     // Never sit further out than the wall allows, even while easing.
     const arm = Math.min(this.armLength, free + 0.12);
@@ -227,7 +238,7 @@ export class CameraRig {
   }
 
   private sweep(from: P, dir: P, distance: number) {
-    const hit = this.world.castShape(from, UPRIGHT, dir, this.probe, 0, distance, true, undefined, GROUPS.cameraQuery);
+    const hit = this.world.castShape(from, UPRIGHT, dir, this.probe, 0, distance, true, undefined, GROUPS.chaseQuery);
     return hit ? Math.max(hit.time_of_impact - 0.01, 0) : distance;
   }
 }
@@ -239,8 +250,8 @@ export interface Shot {
 }
 
 /** The slow title shot, circling low in front of Mara. */
-export function titleShot(t: CameraTarget, time: number): Shot {
-  const a = t.facing - 0.62 + Math.sin(time * 0.13) * 0.16;
+export function titleShot(t: CameraTarget, time: number, side = -0.62): Shot {
+  const a = t.facing + side + Math.sin(time * 0.13) * 0.16;
   return {
     position: { x: t.x + Math.sin(a) * 2.7, y: t.y + 1.02, z: t.z + Math.cos(a) * 2.7 },
     lookAt: { x: t.x - Math.cos(a) * 0.62, y: t.y + 1.16, z: t.z + Math.sin(a) * 0.62 },

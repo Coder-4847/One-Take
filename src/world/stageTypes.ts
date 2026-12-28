@@ -5,7 +5,7 @@ export type Surface = 'concrete' | 'brick' | 'plaster' | 'metal' | 'wood' | 'tar
 
 /** Boxes and wedges sit on `at`: x and z are the centre, y is the bottom. Rotation is in degrees. */
 export type Piece =
-  | { kind: 'box'; at: Vec3; size: Vec3; color: number; turn?: number; ghost?: boolean; glow?: boolean; noShadow?: boolean; hidden?: boolean; surface?: Surface }
+  | { kind: 'box'; at: Vec3; size: Vec3; color: number; turn?: number; ghost?: boolean; glow?: boolean; noShadow?: boolean; hidden?: boolean; slender?: boolean; surface?: Surface }
   /** Rises toward -z before turning. */
   | { kind: 'wedge'; at: Vec3; size: Vec3; color: number; turn?: number }
   /** Climbs toward -z before turning, starting at `at`. */
@@ -66,6 +66,8 @@ export interface StageData {
   /** Where opponents wait along a route, and the lines she can ride. */
   posts?: { at: Vec3; facing: number; area: [number, number, number, number] }[];
   zips?: { from: Vec3; to: Vec3 }[];
+  /** Where the title picture is taken from, in radians round from her face. */
+  titleSide?: number;
   /** Below this height is the street. Falling there puts her back on the last roof. */
   pit?: number;
   mood?: Mood;

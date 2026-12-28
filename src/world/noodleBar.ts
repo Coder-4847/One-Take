@@ -9,27 +9,27 @@ export const ROOM = { x: 8, z: 6.5, height: 3.9 };
 const COUNTER = { front: -3.35, back: -4.05, right: 2.6, height: 1.06 };
 
 const counter: Piece[] = [
-  { kind: 'box', at: [-2.7, 0, -3.72], size: [10.6, COUNTER.height - 0.06, 0.56], color: C.tile },
-  { kind: 'box', at: [-2.7, COUNTER.height - 0.06, -3.7], size: [10.75, 0.06, 0.78], color: C.woodLight },
-  { kind: 'box', at: [2.32, 0, -5.28], size: [0.56, COUNTER.height - 0.06, 2.6], color: C.tile },
-  { kind: 'box', at: [2.32, COUNTER.height - 0.06, -5.28], size: [0.78, 0.06, 2.6], color: C.woodLight },
-  { kind: 'box', at: [-2.7, 0.12, -3.42], size: [10.4, 0.05, 0.05], color: C.steel, ghost: true },
+  { kind: 'box', at: [-2.7, 0, -3.72], size: [10.6, COUNTER.height - 0.06, 0.56], color: C.tile, surface: 'tile' },
+  { kind: 'box', at: [-2.7, COUNTER.height - 0.06, -3.7], size: [10.75, 0.06, 0.78], color: C.woodLight, surface: 'wood' },
+  { kind: 'box', at: [2.32, 0, -5.28], size: [0.56, COUNTER.height - 0.06, 2.6], color: C.tile, surface: 'tile' },
+  { kind: 'box', at: [2.32, COUNTER.height - 0.06, -5.28], size: [0.78, 0.06, 2.6], color: C.woodLight, surface: 'wood' },
+  { kind: 'box', at: [-2.7, 0.12, -3.42], size: [10.4, 0.05, 0.05], color: C.steel, surface: 'metal', ghost: true },
   // Nobody climbs into the kitchen.
   { kind: 'box', at: [-2.7, COUNTER.height, -3.95], size: [10.6, 3, 0.1], color: 0, hidden: true },
   { kind: 'box', at: [2.2, COUNTER.height, -5.28], size: [0.1, 3, 2.6], color: 0, hidden: true },
   // Beam over the counter that the menu boards hang from.
-  { kind: 'box', at: [-2.7, 3.05, -3.75], size: [10.6, 0.16, 0.14], color: C.woodDark, ghost: true },
-  { kind: 'box', at: [2.55, 0, -3.42], size: [0.16, 3.9, 0.16], color: C.woodDark },
+  { kind: 'box', at: [-2.7, 3.05, -3.75], size: [10.6, 0.16, 0.14], color: C.woodDark, surface: 'wood', ghost: true },
+  { kind: 'box', at: [2.55, 0, -3.42], size: [0.16, 3.9, 0.16], color: C.woodDark, surface: 'wood' },
 ];
 
 const kitchen: Piece[] = [
-  { kind: 'box', at: [-2.7, 0, -6.1], size: [10.4, 0.9, 0.7], color: C.steel },
-  { kind: 'box', at: [-2.7, 0.9, -6.12], size: [10.4, 0.05, 0.74], color: C.steelDark },
+  { kind: 'box', at: [-2.7, 0, -6.1], size: [10.4, 0.9, 0.7], color: C.steel, surface: 'metal' },
+  { kind: 'box', at: [-2.7, 0.9, -6.12], size: [10.4, 0.05, 0.74], color: C.steelDark, surface: 'metal' },
   // Hood and duct.
-  { kind: 'box', at: [-4.6, 2.05, -5.95], size: [3.4, 0.4, 1.0], color: C.steel, ghost: true },
-  { kind: 'box', at: [-4.6, 2.45, -6.1], size: [1.0, 1.5, 0.6], color: C.steelDark, ghost: true },
+  { kind: 'box', at: [-4.6, 2.05, -5.95], size: [3.4, 0.4, 1.0], color: C.steel, surface: 'metal', ghost: true },
+  { kind: 'box', at: [-4.6, 2.45, -6.1], size: [1.0, 1.5, 0.6], color: C.steelDark, surface: 'metal', ghost: true },
   ...[-5.7, -4.6, -3.5].map((x): Piece => ({ kind: 'pillar', at: [x, 0.95, -6.0], radius: 0.24, height: 0.42, color: C.steelDark, sides: 12 })),
-  ...[1.55, 1.95, 2.35].map((y): Piece => ({ kind: 'box', at: [-0.2, y, -6.35], size: [4.2, 0.04, 0.26], color: C.woodDark, ghost: true })),
+  ...[1.55, 1.95, 2.35].map((y): Piece => ({ kind: 'box', at: [-0.2, y, -6.35], size: [4.2, 0.04, 0.26], color: C.woodDark, surface: 'wood', ghost: true })),
 ];
 
 /** A bench against a side wall. */
@@ -46,9 +46,9 @@ const doorway = (side: 1 | -1, z: number): Piece[] => {
     { kind: 'box', at: [x, 0, (ROOM.z + far) / 2], size: [0.2, ROOM.height, ROOM.z - far], color: 0, hidden: true },
     { kind: 'box', at: [x, 2.2, z], size: [0.2, ROOM.height - 2.2, half * 2], color: 0, hidden: true },
     // Frame.
-    { kind: 'box', at: [side * 7.99, 0, near - 0.06], size: [0.26, 2.3, 0.12], color: C.woodDark },
-    { kind: 'box', at: [side * 7.99, 0, far + 0.06], size: [0.26, 2.3, 0.12], color: C.woodDark },
-    { kind: 'box', at: [side * 7.99, 2.18, z], size: [0.28, 0.14, half * 2 + 0.24], color: C.woodDark, ghost: true },
+    { kind: 'box', at: [side * 7.99, 0, near - 0.06], size: [0.26, 2.3, 0.12], color: C.woodDark, surface: 'wood' },
+    { kind: 'box', at: [side * 7.99, 0, far + 0.06], size: [0.26, 2.3, 0.12], color: C.woodDark, surface: 'wood' },
+    { kind: 'box', at: [side * 7.99, 2.18, z], size: [0.28, 0.14, half * 2 + 0.24], color: C.woodDark, surface: 'wood', ghost: true },
     // Passage.
     { kind: 'box', at: [side * 8.8, 0, near - 0.1], size: [1.6, 2.6, 0.2], color: C.black },
     { kind: 'box', at: [side * 8.8, 0, far + 0.1], size: [1.6, 2.6, 0.2], color: C.black },
@@ -103,7 +103,7 @@ export const NOODLE_BAR: StageData = {
     // Ceiling. The camera stays under it.
     { kind: 'box', at: [0, ROOM.height, 0], size: [19, 0.3, 13], color: 0, hidden: true },
     // Fridge by the kitchen door, with bright cans behind glass.
-    { kind: 'box', at: [4.1, 0, -6.05], size: [1.3, 2.1, 0.8], color: C.steelDark },
+    { kind: 'box', at: [4.1, 0, -6.05], size: [1.3, 2.1, 0.8], color: C.steelDark, surface: 'metal' },
     { kind: 'box', at: [4.1, 0.25, -5.64], size: [1.1, 1.65, 0.02], color: 0x2c4644, ghost: true, glow: true, noShadow: true },
     // Crates of bottles.
     { kind: 'box', at: [6.7, 0, -5.75], size: [1.5, 0.36, 0.9], color: C.red },

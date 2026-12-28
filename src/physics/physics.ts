@@ -9,10 +9,14 @@ const STATIC = 1;
 const PLAYER = 2;
 const PROP = 4;
 /** Rapier packs membership in the high 16 bits and the filter in the low 16. */
+const CAMERA = 0x0100;
 const groups = (member: number, filter: number) => (member << 16) | filter;
 
 export const GROUPS = {
   static: groups(STATIC, 0xffff),
+  /** Solid, but the chase camera slips past: posts, pipes and beams she runs between. */
+  slender: groups(STATIC, 0xffff & ~CAMERA),
+  chaseQuery: groups(CAMERA, STATIC),
   player: groups(PLAYER, STATIC | PROP),
   prop: groups(PROP, 0xffff),
   /** The camera passes through loose props, so a tumbling box never yanks the view. */

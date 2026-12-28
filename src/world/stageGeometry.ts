@@ -16,6 +16,8 @@ export interface Solid {
   shadow: boolean;
   /** Solid but not drawn. */
   hidden?: boolean;
+  /** Thin enough for the camera to slip past. */
+  slender?: boolean;
   surface?: Surface;
 }
 
@@ -36,6 +38,7 @@ export function expandPiece(p: Piece): Solid[] {
         ghost: p.kind === 'box' && !!p.ghost,
         glow: p.kind === 'box' && !!p.glow,
         hidden: p.kind === 'box' && !!p.hidden,
+        slender: p.kind === 'box' && !!p.slender,
         surface: p.kind === 'box' ? p.surface : undefined,
         shadow: !(p.kind === 'box' && p.noShadow),
       }];
@@ -74,8 +77,8 @@ export function wedgePoints([w, h, l]: Vec3): Float32Array {
 }
 
 export function buildColliders(world: World, stage: StageData) {
-  const add = (desc: RAPIER.ColliderDesc) =>
-    world.createCollider(desc.setCollisionGroups(GROUPS.static).setFriction(0.8));
+  const add = (desc: RAPIER.ColliderDesc, slender = false) =>
+    world.createCollider(desc.setCollisionGroups(slender ? GROUPS.slender : GROUPS.static).setFriction(0.8));
 
   const { halfX, halfZ, height } = stage.bounds;
   add(RAPIER.ColliderDesc.cuboid(halfX + 1, 0.5, halfZ + 1).setTranslation(0, -0.5, 0));
@@ -96,6 +99,7 @@ export function buildColliders(world: World, stage: StageData) {
       desc
         .setTranslation(...s.center)
         .setRotation({ x: 0, y: Math.sin(s.turn / 2), z: 0, w: Math.cos(s.turn / 2) }),
+      s.slender,
     );
   }
 }

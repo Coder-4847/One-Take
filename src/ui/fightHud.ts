@@ -120,9 +120,9 @@ export interface TakeView { result: () => Result; since: number; won: boolean; c
 
 const BEST = 'one-take/best';
 interface Best { points: number; grade: string; seconds: number }
-const readBest = (): Best | null => {
+const readBest = (key: string): Best | null => {
   try {
-    const b = JSON.parse(localStorage.getItem(BEST) ?? 'null') as Best | null;
+    const b = JSON.parse(localStorage.getItem(key) ?? 'null') as Best | null;
     return b && typeof b.points === 'number' && typeof b.seconds === 'number' && /^[SABCD]$/.test(b.grade) ? b : null;
   } catch {
     return null;
@@ -145,7 +145,11 @@ export class FightHud {
   private readonly thug: Bars;
   private since = 0;
 
-  constructor(parent: HTMLElement) {
+  private readonly bestKey: string;
+
+  /** Every place keeps its own best take. */
+  constructor(parent: HTMLElement, place = '') {
+    this.bestKey = place ? `${BEST}-${place}` : BEST;
     this.root = div('fight', parent);
     this.mara = new Bars(this.root, 'mara', 'Health');
     this.thug = new Bars(this.root, 'thug', 'Opponent health');
@@ -198,10 +202,10 @@ export class FightHud {
         this.grade.hidden = false;
         this.grade.textContent = r.grade;
         this.grade.dataset.grade = r.grade;
-        const best = readBest(), better = !best || r.points > best.points;
+        const best = readBest(this.bestKey), better = !best || r.points > best.points;
         if (better) {
           try {
-            localStorage.setItem(BEST, JSON.stringify({ points: r.points, grade: r.grade, seconds: r.seconds }));
+            localStorage.setItem(this.bestKey, JSON.stringify({ points: r.points, grade: r.grade, seconds: r.seconds }));
           } catch { /* Private windows may refuse. The grade still shows. */ }
         }
         const line = [clockText(r.seconds), r.hits === 1 ? '1 hit taken' : `${r.hits} hits taken`, r.moves === 1 ? '1 move' : `${r.moves} different moves`];

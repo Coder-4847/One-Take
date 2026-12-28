@@ -5,17 +5,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, seededRandom } from '../core/math';
 import { DOORS, ROOM } from '../world/noodleBar';
 import { paint } from './stageMesh';
+import { surfaceMaterial } from './surfaces';
 
 const random = seededRandom(88);
-const flat = (g: THREE.BufferGeometry) => {
+export const flat = (g: THREE.BufferGeometry) => {
   const n = g.index ? g.toNonIndexed() : g;
   n.deleteAttribute('uv');
   return n;
 };
-const box = (at: [number, number, number], size: [number, number, number], hex: number, variation = 0.05, grounded = false) =>
+export const box = (at: [number, number, number], size: [number, number, number], hex: number, variation = 0.05, grounded = false) =>
   paint(flat(new THREE.BoxGeometry(...size, Math.ceil(size[0]), Math.ceil(size[1]), Math.ceil(size[2])).translate(...at)), hex, variation, grounded, 6);
 
-function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
+export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -96,7 +97,7 @@ function windowMaterial() {
   return m;
 }
 
-interface Sign { text: string; at: [number, number, number]; turn: number; height: number; hue: string; flicker?: number }
+export interface Sign { text: string; at: [number, number, number]; turn: number; height: number; hue: string; flicker?: number }
 const SIGNS: Sign[] = [
   { text: 'LUCKY 8', at: [-0.2, 3.35, -6.28], turn: 0, height: 0.6, hue: '#ff3d6e' },
   { text: 'NOODLES', at: [7.9, 2.75, 2.45], turn: -90, height: 0.52, hue: '#ff9a3d' },
@@ -105,7 +106,7 @@ const SIGNS: Sign[] = [
 ];
 
 /** Tubes of light: a hot white core inside a coloured halo. */
-function neon(s: Sign) {
+export function neon(s: Sign) {
   const px = 200, pad = 110;
   const probe = document.createElement('canvas').getContext('2d')!;
   const font = `500 ${px}px "Barlow Condensed", sans-serif`;
@@ -137,7 +138,7 @@ function neon(s: Sign) {
 }
 
 /** Soft smoke that rises, spreads and thins out. One quad each, always facing the camera. */
-function steam(at: [number, number, number], width: number, height: number, amount: number, hue = 0xffd9b0) {
+export function steam(at: [number, number, number], width: number, height: number, amount: number, hue = 0xffd9b0) {
   const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
   const p = uv();
   const n = mx_noise_float(vec3(p.x.mul(2.4), p.y.mul(2.2).sub(time.mul(0.42)), time.mul(0.12).add(at[0]))).add(mx_noise_float(vec3(p.x.mul(5), p.y.mul(5).sub(time.mul(0.8)), at[0])).mul(0.45));
@@ -233,6 +234,8 @@ export interface BarSet {
 /** Everything in the noodle bar that is only there to be seen. */
 export function buildBarSet(): BarSet {
   const group = new THREE.Group();
+  // Real materials: glazed tiles below, old plaster above, wood overhead.
+  const tiled = surfaceMaterial('tile'), plastered = surfaceMaterial('plaster'), planks = surfaceMaterial('wood'), steel = surfaceMaterial('metal');
   const matte = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.62, flatShading: true });
   // Broad brush marks, so big walls are never one flat colour.
   const strokes = mx_noise_float(positionWorld.mul(vec3(1.7, 3.1, 1.7))).mul(0.16).add(mx_noise_float(positionWorld.mul(vec3(7, 2, 7))).mul(0.09)).add(1);
@@ -247,32 +250,39 @@ export function buildBarSet(): BarSet {
   const { x: X, z: Z, height: H } = ROOM;
 
   // Walls: tiles below, plaster above, posts and beams.
-  const walls: THREE.BufferGeometry[] = [];
+  const walls: THREE.BufferGeometry[] = [], lowWalls: THREE.BufferGeometry[] = [], posts: THREE.BufferGeometry[] = [];
   const plaster = 0x4b7c78, low = 0x8a3a2c, post = 0x4d2e22, trim = 0x7a4a30;
   const side = (s: number, from: number, to: number, y0: number, y1: number, hex: number) =>
-    walls.push(box([s * (X + 0.1), (y0 + y1) / 2, (from + to) / 2], [0.2, y1 - y0, to - from], hex, 0.045, y0 === 0));
+    (y0 === 0 ? lowWalls : walls).push(box([s * (X + 0.1), (y0 + y1) / 2, (from + to) / 2], [0.2, y1 - y0, to - from], hex, 0.045, y0 === 0));
   for (const [s, door] of [[-1, DOORS.left], [1, DOORS.right]] as const) {
     const a = door - 0.68, b = door + 0.68;
     for (const [from, to] of [[-Z, a], [b, Z]]) {
       side(s, from, to, 0, 1.15, low);
       side(s, from, to, 1.15, H, plaster);
-      walls.push(box([s * (X - 0.01), 1.17, (from + to) / 2], [0.06, 0.07, to - from], trim));
+      posts.push(box([s * (X - 0.01), 1.17, (from + to) / 2], [0.06, 0.07, to - from], trim));
     }
     side(s, a, b, 2.3, H, plaster);
-    for (const z of [-4.4, 5.2, s < 0 ? 2.05 : -0.15]) walls.push(box([s * (X - 0.02), H / 2, z], [0.14, H, 0.2], post));
+    for (const z of [-4.4, 5.2, s < 0 ? 2.05 : -0.15]) posts.push(box([s * (X - 0.02), H / 2, z], [0.14, H, 0.2], post));
   }
-  walls.push(box([0, 0.58, -Z - 0.1], [X * 2, 1.15, 0.2], low, 0.045, true), box([0, 2.55, -Z - 0.1], [X * 2, 2.8, 0.2], plaster, 0.045));
+  lowWalls.push(box([0, 0.58, -Z - 0.1], [X * 2, 1.15, 0.2], low, 0.045, true));
+  walls.push(box([0, 2.55, -Z - 0.1], [X * 2, 2.8, 0.2], plaster, 0.045));
   // Front: a low wall, posts between the panes, a lintel.
-  walls.push(box([0, 0.4, Z + 0.1], [X * 2, 0.8, 0.2], low, 0.045, true), box([0, 0.83, Z + 0.02], [X * 2, 0.07, 0.34], trim), box([0, 3.45, Z + 0.1], [X * 2, 0.9, 0.2], plaster));
-  for (const x of [-8, -4.8, -1.6, 1.6, 4.8, 8]) walls.push(box([x, 1.95, Z + 0.05], [0.16, 2.3, 0.22], post));
-  walls.push(box([0, 2.45, Z + 0.04], [X * 2, 0.06, 0.1], post));
-  add(walls);
+  lowWalls.push(box([0, 0.4, Z + 0.1], [X * 2, 0.8, 0.2], low, 0.045, true));
+  posts.push(box([0, 0.83, Z + 0.02], [X * 2, 0.07, 0.34], trim));
+  walls.push(box([0, 3.45, Z + 0.1], [X * 2, 0.9, 0.2], plaster));
+  for (const x of [-8, -4.8, -1.6, 1.6, 4.8, 8]) posts.push(box([x, 1.95, Z + 0.05], [0.16, 2.3, 0.22], post));
+  posts.push(box([0, 2.45, Z + 0.04], [X * 2, 0.06, 0.1], post));
+  add(walls, plastered);
+  add(lowWalls, tiled);
+  add(posts, planks);
+  const pipes: THREE.BufferGeometry[] = [];
   const ceiling: THREE.BufferGeometry[] = [box([0, H + 0.1, 0], [X * 2 + 3, 0.2, Z * 2], 0x33231f)];
   for (let x = -7; x <= 7; x += 2.8) ceiling.push(box([x, H - 0.1, 0], [0.16, 0.22, Z * 2], 0x2c1b16));
   // A duct with joints runs the length of the room.
-  ceiling.push(box([0, H - 0.42, 1.2], [X * 2, 0.34, 0.42], 0x4d5558));
-  for (let x = -7.5; x < 8; x += 1.5) ceiling.push(box([x, H - 0.42, 1.2], [0.05, 0.38, 0.46], 0x343b3e));
-  add(ceiling);
+  pipes.push(box([0, H - 0.42, 1.2], [X * 2, 0.34, 0.42], 0x4d5558));
+  for (let x = -7.5; x < 8; x += 1.5) pipes.push(box([x, H - 0.42, 1.2], [0.05, 0.38, 0.46], 0x343b3e));
+  add(ceiling, planks);
+  add(pipes, steel);
 
   const panes = new THREE.Mesh(new THREE.PlaneGeometry(X * 2, 2.24), windowMaterial());
   panes.position.set(0, 1.92, Z + 0.13);

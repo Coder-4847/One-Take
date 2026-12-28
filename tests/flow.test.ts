@@ -106,7 +106,7 @@ describe('strings', () => {
 
   it('never dead-end on a light move, and every strike has a clip and lands', () => {
     for (const [name, m] of Object.entries(MOVES)) {
-      if (name.startsWith('thug') || m.effect) continue;
+      if (name.startsWith('thug') || m.effect || m.clip === 'slide') continue; // The slide lands by touch; see parkour.test.ts.
       if (!m.heavy) expect(m.next.light && m.next.heavy, name).toBeTruthy();
       const a = ready({ gap: 1.25 });
       a.mara.attack(name as MoveName, 0);

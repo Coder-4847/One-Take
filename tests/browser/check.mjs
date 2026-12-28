@@ -18,13 +18,127 @@ try {
 const args = process.argv.slice(2);
 const backends = ['webgl', 'webgpu'].filter((b) => !args.some((a) => a.startsWith('web')) || args.includes(b));
 mkdirSync('.shots', { recursive: true });
-const port = 4170 + (backends.length > 1 ? 0 : backends[0].length) + (args.includes('bar') ? 10 : 0);
+const port = 4170 + (backends.length > 1 ? 0 : backends[0].length) + (args.includes('bar') ? 10 : args.includes('roofs') ? 20 : 0);
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const failures = [];
 const expect = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
   if (!ok) failures.push(what);
 };
+
+/** The rooftops: the first moves on a real keyboard, the whole route by a runner, a fall, four men and the end card. */
+async function checkRoofs(page, backend, shot, expect) {
+  await shot('roofs-title');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const g = window.oneTake;
+    g.view.renderer.setAnimationLoop(null);
+    const draw = window.drawNow ?? g.view.render.bind(g.view);
+    window.step = (seconds, show = true) => {
+      g.view.render = () => {};
+      for (let i = 0; i < Math.round(seconds * 60); i++) g.frame(1 / 60);
+      g.view.render = draw;
+      if (show) draw();
+    };
+    window.step(1.6);
+  });
+  await shot('roofs-start');
+  const where = () => page.evaluate(() => { const g = window.oneTake; return { x: g.player.current.x, y: g.player.current.y, z: g.player.current.z, links: g.fight.parkour.links, best: g.fight.parkour.best }; });
+
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('ShiftLeft');
+  let at = await where();
+  for (let i = 0; i < 90 && at.z > 25; i++) {
+    await page.evaluate(() => window.step(1 / 20, false));
+    at = await where();
+  }
+  await page.keyboard.press('Space');
+  for (let i = 0; i < 30 && at.z > 15; i++) {
+    await page.evaluate(() => window.step(1 / 20, false));
+    at = await where();
+  }
+  await page.keyboard.up('ShiftLeft');
+  await page.keyboard.up('KeyW');
+  expect(at.links >= 2 && at.y > 7 && at.z < 18, `${backend}: W, Shift and Space carry her over the wall, under the duct and across the gap (${JSON.stringify(at)})`);
+
+  const run = await page.evaluate(() => {
+    const g = window.oneTake, f = g.fight, line = [[-11.5, 24.6, 'jump'], [-11.5, 7.6, 'jump'], [-14, 0], [-16.2, -7.3, 'jump'], [-14, -19], [-7.1, -21.9, 'grab'], [11, 8.6, 'jump'], [13.4, 16], [14.9, 20.6, 'jump'], [12, 31], [11, 36]];
+    g.restart();
+    f.active = false;
+    window.step(0.1, false);
+    let i = 0, hidden = 0, frames = 0, jump = 0, far = 0;
+    const tick = f.tick;
+    let was = Math.hypot(g.rig.position.x - g.player.current.x, g.rig.position.y - g.player.current.y, g.rig.position.z - g.player.current.z);
+    f.tick = (dt, c) => {
+      const t = line[Math.min(i, line.length - 1)], dx = t[0] - f.mara.x, dz = t[1] - f.mara.z, d = Math.hypot(dx, dz), there = d < 0.75 && !f.parkour.active;
+      tick.call(f, dt, { ...c, x: dx / d, z: dz / d, sprint: true, jumpHeld: true, jump: there && t[2] === 'jump', grab: there && t[2] === 'grab' });
+      if (there) i++;
+      const turn = Math.atan2(dx, dz) - g.rig.yaw;
+      g.rig.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * 0.03;
+    };
+    while (i < line.length && frames < 2400) {
+      window.step(1 / 60, false);
+      frames++;
+      if (g.rig.armLength <= 0.62) hidden++;
+      const p = g.rig.position;
+      jump = Math.max(jump, Math.abs(Math.hypot(p.x - g.player.current.x, p.y - g.player.current.y, p.z - g.player.current.z) - was));
+      was = Math.hypot(p.x - g.player.current.x, p.y - g.player.current.y, p.z - g.player.current.z);
+      if (![p.x, p.y, p.z].every(Number.isFinite)) far++;
+    }
+    f.tick = tick;
+    return { i, seconds: +(frames / 60).toFixed(1), best: f.parkour.best, hidden, jump: +jump.toFixed(2), far };
+  });
+  expect(run.i >= 11 && run.best >= 5 && !run.far, `${backend}: the whole route runs in one flow (${JSON.stringify(run)})`);
+  expect(run.jump < 0.6, `${backend}: the camera never snaps in or out (at most ${run.jump} m in a frame)`);
+  expect(run.hidden <= 6, `${backend}: she stays in view the whole way (${run.hidden} frames hidden)`);
+
+  await page.evaluate(() => {
+    const g = window.oneTake;
+    g.restart();
+    window.step(0.3, false);
+    for (let i = 0; i < 2; i++) g.fight.mara.body.place(-3, 7, 14, 0);
+    window.step(1.4);
+  });
+  const back = await page.evaluate(() => ({ y: window.oneTake.player.current.y, health: window.oneTake.fight.mara.health }));
+  expect(back.y > 6 && back.health < 100 && back.health > 0, `${backend}: a fall puts her back on a roof for some health (${JSON.stringify(back)})`);
+
+  await page.evaluate(() => { window.oneTake.fight.active = true; window.oneTake.restart(); window.step(0.5, false); });
+  const men = await page.evaluate(() => window.oneTake.take.cast.length);
+  expect(men === 4, `${backend}: four men are waiting on their roofs`);
+  for (let n = 0; n < men; n++) {
+    await page.evaluate(() => {
+      const g = window.oneTake, { mara, thug } = g.fight;
+      const post = g.take.role.post.at;
+      g.fight.brain.consider = () => {};
+      for (let i = 0; i < 2; i++) {
+        thug.body.place(post[0], post[1], post[2], 0);
+        mara.body.place(post[0], post[1], post[2] + 1.1, Math.PI);
+      }
+      g.rig.yaw = Math.PI;
+      window.step(0.4);
+    });
+    if (n === 1 || n === 3) await shot(`roofs-man${n + 1}`);
+    await page.evaluate(() => {
+      const g = window.oneTake;
+      g.fight.thug.health = 1;
+      g.fight.mara.attack('cross', g.fight.mara.toward(g.fight.thug).angle);
+      window.step(3, false);
+    });
+  }
+  await page.evaluate(() => window.step(2.5));
+  await page.waitForTimeout(1100);
+  await shot('roofs-end');
+  const card = await page.evaluate(() => ({ won: window.oneTake.take.won, grade: document.querySelector('.grade').textContent, text: document.querySelector('.cut').innerText, saved: !!localStorage.getItem('one-take/best-roofs') }));
+  expect(card.won && /^[SABCD]$/.test(card.grade) && card.saved, `${backend}: four men down ends the take with a grade (${card.text.replace(/\s+/g, ' ')})`);
+  for (const q of ['low', 'medium', 'high']) {
+    await page.evaluate((v) => { window.oneTake.view.setQuality(v); window.step(0.05); }, q);
+    await page.waitForTimeout(150);
+    await shot(`roofs-${q}`);
+  }
+  const info = await page.evaluate(() => { let n = 0; window.oneTake.view.scene.traverse((o) => (n += o.isMesh || o.isSprite ? 1 : 0)); return n; });
+  console.log(`     ${backend}: ${info} objects in the scene`);
+}
 
 /** The take in the noodle bar: five men, doors, breaking furniture, the end card and a retry. */
 async function checkBar(page, backend, shot, expect) {
@@ -193,9 +307,9 @@ for (const backend of backends) {
     });
   }
   const address = (stage) => `http://localhost:${port}/?${[backend === 'webgl' && 'renderer=webgl', stage && `stage=${stage}`].filter(Boolean).join('&')}`;
-  // `bar` checks only the noodle bar, `stage` only the training stage.
-  const barOnly = args.includes('bar');
-  await page.goto(address(barOnly ? '' : 'sound'));
+  // `roofs` checks only the rooftops, `bar` only the noodle bar, `stage` only the training stage.
+  const barOnly = args.includes('bar'), roofs = args.includes('roofs');
+  await page.goto(address(barOnly ? 'bar' : roofs ? '' : 'sound'));
   await page.waitForFunction(() => window.oneTake || document.querySelector('.failure'), null, { timeout: 120000 });
   expect(await page.evaluate(() => !!window.oneTake), `${backend}: game starts`);
   if (!(await page.evaluate(() => !!window.oneTake))) {
@@ -228,8 +342,8 @@ for (const backend of backends) {
     // A blank frame compresses to almost nothing.
     expect(png.length > 150_000, `${backend}: picture "${n}" is not blank`);
   };
-  if (barOnly) {
-    await checkBar(page, backend, shot, expect);
+  if (barOnly || roofs) {
+    await (roofs ? checkRoofs : checkBar)(page, backend, shot, expect);
     expect(problems.length === 0, `${backend}: no errors or warnings`);
     if (problems.length) console.log([...new Set(problems)].slice(0, 8).join('\n').slice(0, 3000));
     await browser.close();

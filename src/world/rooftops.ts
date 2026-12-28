@@ -27,8 +27,8 @@ export const BUILDINGS: Building[] = [
   // Behind the route.
   { id: 'U1', box: [-23, 10, -17.2, 43], height: 14, wall: 'plaster', color: 0x5c4a4e, lit: 0.36, roof: 'tar' },
   { id: 'U2', box: [-23, -44, -6, -33.5], height: 15, wall: 'concrete', color: 0x4c5358, lit: 0.36, roof: 'tar' },
-  { id: 'U3', box: [6, -44, 23, -3], height: 13, wall: 'brick', color: 0x5d3a33, lit: 0.42, roof: 'tar' },
-  { id: 'U4', box: [17.2, -3, 23, 21], height: 15.5, wall: 'concrete', color: 0x50565c, lit: 0.36, roof: 'tar' },
+  { id: 'U3', box: [6, -44, 23, -9.5], height: 13, wall: 'brick', color: 0x5d3a33, lit: 0.42, roof: 'tar' },
+  { id: 'U4', box: [17.2, -9.5, 23, 21], height: 15.5, wall: 'concrete', color: 0x50565c, lit: 0.36, roof: 'tar' },
 ];
 const roof = (id: string) => BUILDINGS.find((b) => b.id === id)!.height;
 const [A, B, C, D, E, F, G] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(roof);
@@ -53,9 +53,9 @@ const hut = (x: number, y: number, z: number, w: number, l: number, h: number, c
 ];
 /** A big duct across the whole roof with room for a slide below. */
 const duct = (x0: number, x1: number, y: number, z: number): Piece[] => [
-  box([(x0 + x1) / 2, y + 1.08, z], [x1 - x0, 1.35, 1.15], K.steel),
+  box([(x0 + x1) / 2, y + 1.08, z], [x1 - x0, 1.35, 1.15], K.steel, 'metal', { slender: true }),
   ...[0.02, 0.34, 0.66, 0.98].map((t) => box([x0 + (x1 - x0) * t, y + 1.05, z], [0.09, 1.42, 1.22], K.dark, 'metal', { ghost: true })),
-  ...[0.02, 0.24, 0.98].map((t) => box([x0 + (x1 - x0) * t, y, z], [0.14, 1.08, 0.7], K.dark)),
+  ...[0.02, 0.24, 0.98].map((t) => box([x0 + (x1 - x0) * t, y, z], [0.14, 1.08, 0.7], K.dark, 'metal', { slender: true })),
 ];
 
 /** Rows of laundry, tanks and vents sit beside the line, never in it. */
@@ -64,8 +64,8 @@ const pieces: Piece[] = [
 
   // A: warm-up. A wall to vault, a duct to slide under, a jump.
   edge(-6.14, 24.3, -6.14, 43, A), edge(-17, 24.14, -13.6, 24.14, A), edge(-9.4, 24.14, -6, 24.14, A),
-  box([-11.5, A, 36.2], [11, 0.98, 0.42], K.brick, 'brick'),
-  box([-11.5, A + 0.98, 36.2], [11, 0.07, 0.54], K.cap, 'concrete'),
+  box([-11.5, A, 36.2], [11, 0.98, 0.42], K.brick, 'brick', { slender: true }),
+  box([-11.5, A + 0.98, 36.2], [11, 0.07, 0.54], K.cap, 'concrete', { slender: true }),
   ...duct(-17, -6, A, 30.6),
   ...unit(-15.8, A, 40.6), ...unit(-15.8, A, 38.7),
   ...hut(-7.9, A, 40.9, 2.6, 2.8, 2.4, K.brick),
@@ -89,7 +89,7 @@ const pieces: Piece[] = [
   // D: the second fight, and the line down to the market.
   edge(-17, -30.86, -6, -30.86, D), edge(-6.14, -31, -6.14, -24.4, D), edge(-6.14, -20, -6.14, -16, D), edge(-12.6, -16.14, -6, -16.14, D),
   ...unit(-15.9, D, -28.6), ...unit(-14, D, -29.5, 1.1, 1.5), ...hut(-7.7, D, -28.8, 2.6, 2.6, 2.4, K.brick),
-  box([-6.5, D, -22.9], [0.18, 2.5, 0.18], K.dark), box([-6.5, D, -21.1], [0.18, 2.5, 0.18], K.dark), box([-6.5, D + 2.42, -22], [0.2, 0.18, 2], K.dark, 'metal', { ghost: true }),
+  box([-6.5, D, -22.9], [0.18, 2.5, 0.18], K.dark, 'metal', { slender: true }), box([-6.5, D, -21.1], [0.18, 2.5, 0.18], K.dark, 'metal', { slender: true }), box([-6.5, D + 2.42, -22], [0.2, 0.18, 2], K.dark, 'metal', { ghost: true }),
 
   // E: landing.
   edge(6.14, 0, 6.14, 10, E), edge(16.86, 0, 16.86, 10, E),
@@ -103,14 +103,15 @@ const pieces: Piece[] = [
   // G: the last one, under the water tower.
   edge(5.14, 28, 5.14, 43, G), edge(5, 42.86, 15.6, 42.86, G), edge(5, 28.14, 11.2, 28.14, G),
   ...unit(6.4, G, 41.4), ...unit(14.5, G, 41.6, 1.4, 1.4),
-  ...[[6, 30.2], [8, 30.2], [6, 32.2], [8, 32.2]].map(([x, z]) => box([x, G, z], [0.16, 2.6, 0.16], K.dark)),
+  ...[[6, 30.2], [8, 30.2], [6, 32.2], [8, 32.2]].map(([x, z]) => box([x, G, z], [0.16, 2.6, 0.16], K.dark, 'metal', { slender: true })),
   { kind: 'pillar', at: [7, G + 2.6, 31.2], radius: 1.45, height: 2.5, color: K.wood, sides: 18, surface: 'wood' },
 ];
 
 export const ROOFTOPS: StageData = {
   name: 'Market rooftops',
   shell: 'roofs',
-  spawn: { at: [-11.5, A, 41.4], facing: 180 },
+  spawn: { at: [-11.5, A, 39], facing: 180 },
+  titleSide: 1.02,
   opponent: { at: [-11.5, B, 10.6], facing: 0 },
   bounds: { halfX: 23.5, halfZ: 44.5, height: 30 },
   pit: 3.2,
@@ -138,7 +139,7 @@ export const ROOFTOPS: StageData = {
     fog: { color: 0x231f38, near: 16, far: 104 },
     hemi: { sky: 0x7f93c8, ground: 0xb0583a, intensity: 1.25 },
     key: { color: 0xa9c0ff, intensity: 2.6, from: [-13, 24, 15], area: 19, depth: 64 },
-    rim: { color: 0xff6f8e, intensity: 1.35, from: [16, 5, -10] },
+    rim: { color: 0xff7f8e, intensity: 1, from: [16, 5, -10] },
     lamps: [
       { at: [-7.9, A + 2.3, 38.9], color: 0xffb06a, intensity: 16, distance: 9 },
       { at: [-12, A + 3.1, 29.2], color: 0xff3d6e, intensity: 16, distance: 10 },

@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-The game opens in the noodle bar. Add `?stage=sound` for the training stage, or choose it in the menu.
+The game opens on the market rooftops. Choose the noodle bar or the training stage in the menu, or add `?stage=bar` or `?stage=sound`.
 
 Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the address to force WebGL2.
 
@@ -22,6 +22,10 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Look | Mouse | Right stick |
 | Sprint | Hold Shift | Hold or tap B, or L3 |
 | Jump | Space (hold for higher) | A |
+| Slide | C while running | B at full speed |
+| Vault, hurdle, slide under | Just sprint at it | Just sprint at it |
+| Climb, wall run, wall jump | Space at the wall | A at the wall |
+| Zip line | E below the line | RB below the line |
 | Walk | C to switch | Tilt the stick less |
 | Light attack | Left click | X |
 | Heavy attack | Right click | Y |
@@ -68,6 +72,16 @@ Five men, one after another, in a new order each time. The grade at the end coun
 - A fresh man may break your grab. Hit him first, or parry.
 - The two big men swing through light punches. Use heavy ones, or parry.
 
+## Parkour
+
+- Keep moving. Each move started soon after the last adds to the flow counter and makes her a little faster.
+- Sprint at a wall and press Space to climb it, or run up it if it is tall. Jump along a wall to run on it. Space again kicks off it.
+- Hold a direction when you land from high up and she rolls. Stand still and she takes the shock in her legs.
+- Slide into a man to take his legs away. Attack in the air above him for a dive kick.
+- She can shoot in a slide, on a wall and on the zip line.
+- Knock a man off a roof and he is out. Fall yourself and you lose 12 health.
+- You can run past a man. He stays on his roof.
+
 ## Weapons
 
 - Shoot any time: running, dodging, or between punches. The punch string continues after the shot.
@@ -95,7 +109,7 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 |---|---|
 | `npm test` | Movement, camera, animation, fight and editor tests against the real physics |
 | `npm run build` | Type check and production build |
-| `npm run check:browser` | Plays the build in a browser on both graphics backends. Add `-- bar` for the take in the noodle bar (needs Playwright) |
+| `npm run check:browser` | Plays the build in a browser on both graphics backends. Add `-- roofs` for the rooftops or `-- bar` for the noodle bar (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
 | `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy` (needs Playwright) |
 
@@ -107,6 +121,10 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/camera/cameraConfig.ts` | Every number behind how the camera feels |
 | `src/input/bindings.ts` | Controls |
 | `src/world/soundstage.ts` | The test stage, as plain data |
+| `src/world/rooftops.ts` | The rooftops: houses, obstacles, opponents, zip line and light, as plain data |
+| `src/render/roofSet.ts` | The city: windows with rooms behind them, market, crowd, signs, sky, rain |
+| `src/render/surfaces.ts` | Brick, concrete, plaster, metal, wood, tar and tiles, drawn in code |
+| `src/player/parkour.ts` | Every parkour move. Its numbers are in `parkourConfig.ts` |
 | `src/world/noodleBar.ts` | The noodle bar: layout, doors, breakable things and light, as plain data |
 | `src/world/breakables.ts` | What breaks, and when |
 | `src/render/barSet.ts` | Rain, neon, steam, lamps and the wet floor |

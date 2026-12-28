@@ -209,6 +209,41 @@ export class FightSounds {
     for (const [t, f] of [[0, 392], [0.13, 587], [0.26, 784]]) this.later(t, () => this.tone('triangle', f, f * 0.995, 0.22, 0.9));
   }
 
+  /** The first instant of a parkour move: hands, cloth, shoes. */
+  parkour(kind: string) {
+    if (kind === 'slide') return this.hiss('bandpass', this.vary(1500), 480, 0.8, 0.5, 0.5, 0.03);
+    if (kind === 'zip') {
+      this.tone('triangle', 1900, 1350, 0.12, 0.2);
+      return this.hiss('bandpass', 2600, 1700, 4, 0.4, 0.12);
+    }
+    if (kind === 'roll') {
+      this.tone('sine', 105, 40, 0.7, 0.2);
+      this.hiss('lowpass', 900, 200, 0.7, 0.7, 0.34, 0.02);
+      return this.later(0.16, () => this.hiss('lowpass', 700, 160, 0.7, 0.45, 0.2, 0.03));
+    }
+    // A slap of the hand, then the body following.
+    this.hiss('lowpass', this.vary(2300), 320, 0.8, 0.5, 0.06);
+    this.tone('sine', this.vary(150), 62, 0.32, 0.09);
+    this.later(0.05, () => this.hiss('bandpass', 700, 1200, 1.1, 0.26, 0.2, 0.06));
+    if (kind === 'walljump' || kind === 'wallrun') this.leap();
+  }
+  private wait = 0;
+  /** While she slides, runs along a wall or rides a line. */
+  ride(kind: string, speed: number, dt: number) {
+    if ((this.wait -= dt) > 0) return;
+    if (kind === 'slide') {
+      this.wait = 0.06;
+      this.hiss('bandpass', this.vary(700 + speed * 60), 420, 0.9, 0.07 + speed * 0.012, 0.12, 0.03);
+    } else if (kind === 'wallrun') {
+      this.wait = 0.21;
+      this.hiss('lowpass', this.vary(900), 170, 0.8, 0.3, 0.07);
+      this.tone('sine', this.vary(120), 60, 0.22, 0.06);
+    } else if (kind === 'zip') {
+      this.wait = 0.05;
+      this.hiss('bandpass', this.vary(900 + speed * 170), 1000 + speed * 150, 7, 0.1 + speed * 0.012, 0.1, 0.03);
+    }
+  }
+
   step(speed: number) {
     const k = Math.min(speed / 8, 1);
     this.hiss('lowpass', this.vary(420 + k * 300), 110, 0.8, 0.05 + k * 0.1, 0.06);

@@ -101,3 +101,16 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .lil-gui { pointer-events: auto; }
 
 @media (prefers-reduced-motion: reduce) { #ui *, #ui::before, #ui::after { transition-duration: 0.01s !important; animation: none !important; } }
+
+.flow { position: absolute; right: 48px; top: 64px; font-size: 24px; color: var(--paper); opacity: 0; transition: opacity 0.3s; text-shadow: 0 1px 6px rgb(0 0 0 / 0.7); }
+.flow.on { opacity: 1; }
+.flow b { display: inline-block; font-size: 52px; font-weight: 600; line-height: 1; margin-right: 4px; color: var(--accent); }
+.flow.beat b { animation: beat 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes beat { from { transform: scale(1.5); } }
+.blackout { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.blackout.on { animation: blackout 0.75s ease-out; }
+@keyframes blackout { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+.places { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.menu .places button { width: auto; }
+.menu .places button[aria-pressed='true'] { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .flow.beat b { animation: none; } }

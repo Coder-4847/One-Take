@@ -26,13 +26,16 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   return e;
 };
 
+export type Place = 'roofs' | 'bar' | 'sound';
+const PLACES: [Place, string][] = [['roofs', 'Market rooftops'], ['bar', 'Noodle bar'], ['sound', 'Training stage']];
+
 export interface MenuActions {
   start: () => void;
   restart: () => void;
   editor: () => void;
-  /** Changes between the take and the training stage. */
-  stage: () => void;
-  training: boolean;
+  /** Goes to another place. */
+  stage: (to: Place) => void;
+  place: Place;
   settingsChanged: () => void;
 }
 
@@ -43,7 +46,7 @@ export class Menu {
   private readonly startButton = el('button', 'primary', 'Start') as HTMLButtonElement;
   private readonly restartButton = el('button', '', 'New take') as HTMLButtonElement;
   private readonly editorButton = el('button', '', 'Pose editor') as HTMLButtonElement;
-  private readonly stageButton = el('button') as HTMLButtonElement;
+  private readonly places = el('div', 'places');
   private readonly settingsPanel = el('div', 'settings');
   private readonly settingsButton = el('button', '', 'Settings') as HTMLButtonElement;
   private refreshers: (() => void)[] = [];
@@ -57,13 +60,19 @@ export class Menu {
     this.startButton.addEventListener('click', () => actions.start());
     this.restartButton.addEventListener('click', () => actions.restart());
     this.editorButton.addEventListener('click', () => actions.editor());
-    this.stageButton.textContent = actions.training ? 'Go to the noodle bar' : 'Training stage';
-    this.stageButton.addEventListener('click', () => actions.stage());
+    this.places.setAttribute('role', 'group');
+    this.places.setAttribute('aria-label', 'Place');
+    for (const [id, name] of PLACES) {
+      const b = el('button', '', name) as HTMLButtonElement;
+      b.setAttribute('aria-pressed', String(id === actions.place));
+      b.addEventListener('click', () => id !== actions.place && actions.stage(id));
+      this.places.append(b);
+    }
     this.settingsPanel.id = 'settings';
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.stageButton, this.editorButton, this.settingsButton, this.settingsPanel);
+    column.append(this.heading, this.startButton, this.restartButton, this.places, this.editorButton, this.settingsButton, this.settingsPanel);
     this.root.append(column);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {
@@ -83,7 +92,7 @@ export class Menu {
     if (mode === 'hidden') return;
     this.heading.textContent = mode === 'title' ? 'One Take' : 'Paused';
     this.startButton.textContent = mode === 'title' ? 'Start' : 'Resume';
-    if (this.actions.training) this.restartButton.textContent = 'Back to start mark';
+    if (this.actions.place === 'sound') this.restartButton.textContent = 'Back to start mark';
     this.restartButton.hidden = mode === 'title';
     this.toggleSettings(false);
     this.startButton.focus({ preventScroll: true });

@@ -24,10 +24,12 @@ const PRESETS: Record<Quality, { pixelRatio: number; shadow: number; post: boole
   high: { pixelRatio: 1.5, shadow: 4096, post: true, ao: true, mirror: 0.6 },
 };
 
+const NEAR_LAMPS = 7;
+
 /** Owns the renderer, lights and the final image. WebGPU first, WebGL2 when it is missing. */
 export class Stage3D {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(55, 1, 0.08, 120);
+  readonly camera = new THREE.PerspectiveCamera(55, 1, 0.08, 170);
   readonly renderer: THREE.WebGPURenderer;
   private key: THREE.DirectionalLight | null = null;
   private pipeline: THREE.RenderPipeline | null = null;
@@ -50,11 +52,38 @@ export class Stage3D {
     const rim = new THREE.DirectionalLight(mood.rim.color, mood.rim.intensity);
     rim.position.set(...mood.rim.from);
     this.scene.add(rim, rim.target);
-    for (const l of mood.lamps) {
+    // Only the lamps around her are lit, so a long level costs no more than a small room.
+    if (mood.roaming) for (let i = 0; i < NEAR_LAMPS; i++) {
+      const lamp = new THREE.PointLight(0xffffff, 0, 10, 1.7);
+      this.pool.push(lamp);
+      this.scene.add(lamp);
+    }
+    else for (const l of mood.lamps) {
       const lamp = new THREE.PointLight(l.color, l.intensity, l.distance, 1.7);
       lamp.position.set(...l.at);
       this.scene.add(lamp);
     }
+  }
+
+  private readonly pool: THREE.PointLight[] = [];
+  private readonly spot = new THREE.Vector3();
+  /** Keeps light and shadow with her in a big place. */
+  follow(x: number, y: number, z: number) {
+    if (!this.mood.roaming || !this.key) return;
+    const ranked = this.mood.lamps.map((l) => ({ l, d: Math.hypot(l.at[0] - x, (l.at[1] - y) * 0.6, l.at[2] - z) })).sort((a, b) => a.d - b.d);
+    // They fade out before they are swapped for a nearer one.
+    const last = Math.min(ranked[NEAR_LAMPS]?.d ?? 40, 40);
+    this.pool.forEach((lamp, i) => {
+      const { l, d } = ranked[i];
+      lamp.position.set(...l.at);
+      lamp.color.set(l.color);
+      lamp.distance = l.distance;
+      lamp.intensity = l.intensity * Math.min(1, Math.max(0, (last - d) / 5));
+    });
+    const { from, area } = this.mood.key, grid = (area * 2) / this.key.shadow.mapSize.x * 8;
+    this.spot.set(Math.round(x / grid) * grid, Math.round(y / grid) * grid, Math.round(z / grid) * grid);
+    this.key.target.position.copy(this.spot);
+    this.key.position.set(...from).add(this.spot);
   }
 
   /** Told how sharp mirrors should be, from 0 for none. */
