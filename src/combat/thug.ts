@@ -1,7 +1,7 @@
-import { clamp } from '../core/math';
+import { angleDelta, clamp } from '../core/math';
 import type { Temper } from './take';
 import type { Fighter } from './fighter';
-import { ARMED_STRINGS, COMBAT, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
+import { ARMED_STRINGS, COMBAT, SHIELD_STRINGS, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
 
 export interface ThugView {
   me: Fighter;
@@ -18,6 +18,12 @@ export interface ThugView {
   /** He throws stars instead of shooting, or swings something in his hand. */
   star?: boolean;
   blade?: boolean;
+  /** Behind a shield. */
+  shield?: boolean;
+  /** Others are attacking. He waits at this distance and drifts round her, -1 to 1. Null when it is his turn. */
+  hold?: { range: number; drift: number } | null;
+  /** Hitting straight back is allowed. */
+  mayAnswer?: boolean;
   sight: boolean;
   empty: boolean;
   drop: () => void;
@@ -71,6 +77,21 @@ export class ThugBrain {
     this.nerve = 1;
     this.retreat = 0;
     this.lastStrings = [];
+  }
+
+  /** In the middle of a string. */
+  get stringing() {
+    return this.plan.length > 0;
+  }
+  /** It is his turn: he goes within this many seconds. */
+  eager(seconds: number) {
+    this.wait = Math.min(this.wait, seconds);
+  }
+  /** A friend went down next to him. He gets out of reach. */
+  startled() {
+    this.plan = [];
+    this.hop = this.random() < 0.6;
+    this.wait = Math.max(this.wait, 0.5);
   }
 
   get guarding() {
@@ -215,15 +236,16 @@ export class ThugBrain {
     }
 
     // React once to each attack that starts near him.
-    if (foe.state === 'attack' && foe.action && foe.action.id !== this.watching && !foe.move!.effect && distance < 1.5 + foe.move!.lunge * foe.power) {
+    if (foe.state === 'attack' && foe.action && foe.action.id !== this.watching && !foe.move!.effect && distance < 1.5 + foe.move!.lunge * foe.power
+      && Math.abs(angleDelta(foe.aim, angle + Math.PI)) < Math.max(0.8, foe.move!.arc * 0.0087)) {
       this.watching = foe.action.id;
       this.consider(foe, reeling, me.streak);
     }
     if (this.react(v, angle, distance)) return;
     if (this.answer && foe.standing && !reeling && !this.reply) {
       this.answer = false;
-      if (distance < 2.8) {
-        const quick: ThugMove[][] = v.blade ? [['thugSlash', 'thugBackSlash'], ['thugBackSlash'], ['thugLow', 'thugSlash'], ['thugSlash']] : [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
+      if (distance < 2.8 && v.mayAnswer !== false) {
+        const quick: ThugMove[][] = v.shield ? [['thugBash'], ['thugBash', 'thugLow']] : v.blade ? [['thugSlash', 'thugBackSlash'], ['thugBackSlash'], ['thugLow', 'thugSlash'], ['thugSlash']] : [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
         this.start(v, quick[Math.floor(this.random() * quick.length)]);
         return;
       }
@@ -235,7 +257,7 @@ export class ThugBrain {
         // Two blocked in a row: his turn.
         this.blocked = 0;
         this.guardLeft = 0;
-        this.start(v, v.blade ? ['thugBackSlash', 'thugSlash'] : this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
+        this.start(v, v.shield ? ['thugBash'] : v.blade ? ['thugBackSlash', 'thugSlash'] : this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
       }
       return;
     }
@@ -262,18 +284,24 @@ export class ThugBrain {
       }
     }
     if (v.empty) v.drop();
+    if (v.hold) {
+      this.wait = Math.max(this.wait, 0.06);
+      if (!v.armed) return this.linger(v, angle, distance);
+      if (distance > 2.4) this.retreat = Math.min(this.retreat, 0.3);
+    }
+    const strings = v.shield ? SHIELD_STRINGS : v.blade ? ARMED_STRINGS : THUG_STRINGS;
     if (v.armed && this.gunman(v, angle, distance)) return;
 
     if (distance > 3.1) {
-      if (this.wait <= 0.1 && distance < 3.9 && this.random() < 0.02) return this.start(v, this.choose(v.blade ? ARMED_STRINGS : THUG_STRINGS, true));
+      if (this.wait <= 0.1 && distance < 3.9 && this.random() < 0.02) return this.start(v, this.choose(strings, true));
       this.step(intent, angle, distance > 4.5 ? 1 : 0.85);
       if (distance > 4.5) delete intent.face;
       return;
     }
     if (this.wait <= 0 && distance < 2.9) {
       // Against someone who hides behind her guard, the unblockable ones.
-      if (foe.state === 'guard' && this.random() < 0.45) return this.start(v, [this.random() < 0.6 ? 'thugKick' : 'thugSweep']);
-      return this.start(v, this.choose(v.blade ? ARMED_STRINGS : THUG_STRINGS, distance > 2.1));
+      if (foe.state === 'guard' && !v.shield && this.random() < 0.45) return this.start(v, [this.random() < 0.6 ? 'thugKick' : 'thugSweep']);
+      return this.start(v, this.choose(strings, distance > 2.1));
     }
 
     // Circle, in and out, drifting in as the next attack gets close.
@@ -288,6 +316,31 @@ export class ThugBrain {
     intent.x = Math.sin(angle) * inward + Math.sin(around) * 0.55;
     intent.z = Math.cos(angle) * inward + Math.cos(around) * 0.55;
   }
+
+  /** Waits for his turn: on his toes, just out of reach, never quite still. */
+  private linger(v: ThugView, angle: number, distance: number) {
+    const { intent } = v.me, { range, drift } = v.hold!;
+    if (this.sideTime <= 0) {
+      this.side = this.random() < 0.5 ? -1 : 1;
+      this.sideTime = 0.7 + this.random() * 1.6;
+      // A step in, a step out: as if he were about to go.
+      this.range = (this.random() - 0.4) * 0.8;
+      this.lazy = this.random() < 0.4;
+    }
+    if (distance > range + 1.6) {
+      this.step(intent, angle + drift * 0.4, distance > 6 ? 1 : 0.85);
+      if (distance > 5) delete intent.face;
+      return;
+    }
+    const inward = clamp((distance - range - this.range) * 1.2, -1, 1);
+    const around = Math.abs(drift) > 0.08 ? drift * 0.75 : this.lazy ? 0 : this.side * 0.3;
+    // `drift` counts the way angles do, seen from her, which is the other way round for him.
+    const tangent = angle + Math.PI / 2;
+    intent.x = Math.sin(angle) * inward - Math.sin(tangent) * around;
+    intent.z = Math.cos(angle) * inward - Math.cos(tangent) * around;
+    if (Math.hypot(intent.x, intent.z) < 0.18) intent.x = intent.z = 0;
+  }
+  private lazy = false;
 
   /**
    * With a gun he wants distance. Get close and he fights with hands and feet, makes room, and

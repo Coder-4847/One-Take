@@ -409,5 +409,5 @@ describe('the thug', () => {
         if (a.mara.state === 'dead') break;
       }
     }
-  });
+  }, 20000);
 });

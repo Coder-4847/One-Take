@@ -92,6 +92,7 @@ All of them lie on the two tables of the training stage.
 | Knife | The fastest blows |
 | Shock baton | Heavy swings that break his balance |
 | Wok | Same swings. Hold block and it stops bullets |
+| Riot shield | Shoves, a rim swing and a ramming run. Hold block and it stops bullets |
 | Shuriken | F throws one of eight. They stick, and can be parried back, by both of you |
 | Pistol, revolver | Quick shots, or five that knock him over |
 | SMG, rifle, shotgun | Hold, hold, or get close |
@@ -104,6 +105,10 @@ All of them lie on the two tables of the training stage.
 - Q + E with a hand weapon has its own finishers.
 
 - Shoot any time: running, dodging, or between punches. The punch string continues after the shot.
+- Point the stick at someone and attack to switch to him. A parry turns to whoever strikes next by itself.
+- A shield stops everything from the front. Use heavy attacks, go low, get behind him, or take it with E.
+- Arrows show who is out of sight. Yellow means an attack is coming, red means dodge it.
+- On the training stage, the menu sets how many opponents you face.
 - Press E close to an armed thug to take his gun. If his hands are empty, E takes him down, even through a block. There are three takedowns, and they take turns.
 - Parry a close shot and his gun flies up. Press E to catch it.
 - Only the lasers refill. Throw the empty gun, then take another.
@@ -147,7 +152,9 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/world/noodleBar.ts` | The noodle bar: layout, doors, breakable things and light, as plain data |
 | `src/world/breakables.ts` | What breaks, and when |
 | `src/render/barSet.ts` | Rain, neon, steam, lamps and the wet floor |
-| `src/combat/take.ts` | The five opponents, how each one fights, and the grade |
+| `src/combat/take.ts` | Everyone who can turn up, the groups they come in, and the grade |
+| `src/combat/crowd.ts` | Who may attack when, and every number that keeps a group fair |
+| `src/combat/foe.ts` | One opponent and his place in the group |
 | `src/combat/thug.ts` | How the enemy thinks |
 | `src/anim/clips` | Every move, as plain data |
 | `src/anim/` | Skeleton, blending, foot and hand placement |

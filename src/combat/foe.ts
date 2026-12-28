@@ -1,0 +1,44 @@
+import type { Fighter } from './fighter';
+import type { Role } from './take';
+import { ThugBrain } from './thug';
+
+/** One opponent: his body, his head, and his place in the group. */
+export class Foe {
+  readonly brain: ThugBrain;
+  role: Role | null = null;
+  /** On the stage. The others wait to be used again. */
+  present = false;
+  /** Has noticed her. He keeps to his mark until she comes close. */
+  alert = false;
+  /** Walks straight through the door before he starts to think. */
+  entrance: { angle: number; left: number } | null = null;
+  /** Which way round he last went past furniture. */
+  way = 1;
+  /** Allowed to attack right now. */
+  turn = true;
+  /** Seconds since his last turn, and since this one was given to him. */
+  waited = 0;
+  turnTime = 0;
+  /** He used his turn: an attack has begun. */
+  used = false;
+  /** Where he holds while others attack: metres from her, and which way round he drifts. */
+  readonly hold = { range: 3.2, drift: 0 };
+  /** Seconds until he may play to the crowd again. */
+  taunt = 3;
+  /** Outside the picture. */
+  unseen = false;
+  /** People his flying body has already hit. */
+  readonly bowled = new Set<Fighter>();
+
+  constructor(readonly fighter: Fighter, random: () => number) {
+    this.brain = new ThugBrain(random);
+  }
+
+  get living() {
+    return this.present && this.fighter.state !== 'dead';
+  }
+  /** Can be fought: up, or about to be. */
+  get target() {
+    return this.present && this.fighter.standing;
+  }
+}

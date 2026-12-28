@@ -7,7 +7,7 @@ import type { Reaction } from './moves';
 export type WeaponKind =
   | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun'
   | 'laserpistol' | 'laserrifle'
-  | 'knife' | 'katana' | 'baton' | 'wok'
+  | 'knife' | 'katana' | 'baton' | 'wok' | 'shield'
   | 'shuriken' | 'bottle';
 
 export interface Shot {
@@ -40,7 +40,7 @@ export interface Shot {
 }
 
 /** Which set of moves a hand weapon is used with. */
-export type Style = 'katana' | 'knife' | 'club';
+export type Style = 'katana' | 'knife' | 'club' | 'shield';
 
 export interface Melee {
   style: Style;
@@ -143,6 +143,11 @@ export const WEAPONS: Record<WeaponKind, Weapon> = {
     melee: { style: 'club', length: 0.2, force: 1.1, heft: 1.25, edge: [0.2, 0.5], trail: 0xffd9a0, bullets: 'block', sound: 'pan' },
     thrown: { damage: 14, posture: 45 },
   },
+  shield: {
+    name: 'Riot shield', ammo: 30, muzzle: 0.5, bore: 0,
+    melee: { style: 'shield', length: 0.12, force: 1, heft: 1.3, edge: [0.3, 0.46], trail: 0x9fd4ff, bullets: 'block', sound: 'club' },
+    thrown: { damage: 20, posture: 60, speed: 15 },
+  },
   shuriken: {
     name: 'Shuriken', ammo: 8, muzzle: 0.05, bore: 0, stack: true,
     thrown: { damage: 11, posture: 15, sticks: true, light: true, speed: 24 },
@@ -153,5 +158,5 @@ export const WEAPONS: Record<WeaponKind, Weapon> = {
 
 /** What the thug brings, round after round. */
 export const ROUNDS: (WeaponKind | null)[] = [
-  'pistol', null, 'shotgun', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'revolver',
+  'pistol', null, 'shotgun', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'shield', 'revolver',
 ];

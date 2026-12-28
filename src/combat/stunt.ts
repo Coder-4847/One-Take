@@ -152,7 +152,7 @@ export class Stunt {
     this.released = true;
     const [fx, up, fz] = b.fling!;
     const x = this.mirror ? -fx : fx, hs = Math.sin(this.heading), hc = Math.cos(this.heading);
-    const v = { x: hc * x + hs * fz, y: up, z: -hs * x + hc * fz };
+    const v = this.fight.atFriend(thug, { x: hc * x + hs * fz, y: up, z: -hs * x + hc * fz });
     thug.enter('down', null);
     this.fight.guns.pop(thug);
     const r = (thug.ragdoll = new Ragdoll(thug.animator.rig, this.world, v, thug.animator.momentum));

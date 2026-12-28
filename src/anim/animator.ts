@@ -263,7 +263,7 @@ export class Animator {
     applyPose(rig, pose, this.ground);
     if (dt > 1e-5) this.inertia.observe(rig);
     this.trackMotion(dt);
-    this.holding.wrist(rig);
+    this.holding.wrist(rig, pose);
     this.blendCarried(dt);
     this.swingHair(dt, i);
   }

@@ -28,10 +28,11 @@ describe('clips', () => {
       'katanaDash', 'katanaGuard', 'katanaOver', 'katanaParry', 'katanaRise', 'katanaSpin', 'katanaThrust', 'kickup', 'knee', 'kneesMara',
       'kneesThug', 'knifeBack', 'knifeGuard', 'knifeLunge', 'knifeSlash', 'knifeSpin', 'knifeStab', 'legkick', 'lockMara', 'lockThug', 'mount',
       'overMara', 'overThug', 'parry', 'plant', 'pullup', 'pullup2', 'pushkick', 'recoil', 'rise', 'riseBack', 'riseFront', 'roll', 'roundhouse',
-      'run', 'runup', 'runup2', 'slide', 'spinkick', 'sprint', 'stagger', 'stunned', 'superman', 'sweep', 'thugAim', 'thugBack', 'thugBackSlash',
-      'thugBody', 'thugChop', 'thugElbow', 'thugFlick', 'thugHook', 'thugKick', 'thugKnee', 'thugLeap', 'thugLow', 'thugPush', 'thugRound',
-      'thugSlash', 'thugStab', 'thugStraight', 'thugSweep', 'thugSwing', 'thugUpper', 'toss', 'uppercut', 'vault', 'walk', 'walljump', 'wallrun',
-      'zip',
+      'run', 'runup', 'runup2', 'shieldBash', 'shieldBlock', 'shieldEdge', 'shieldGuard', 'shieldParry', 'shieldRush', 'shieldSlam', 'slide',
+      'spinkick', 'sprint', 'stagger', 'stunned', 'superman', 'sweep', 'tauntCome', 'tauntPoint', 'tauntRoll', 'thugAim', 'thugBack', 'thugBackSlash',
+      'thugBash', 'thugBody', 'thugCharge', 'thugChop', 'thugElbow', 'thugFlick', 'thugHook', 'thugKick', 'thugKnee', 'thugLeap', 'thugLow',
+      'thugPush', 'thugRound', 'thugSlash', 'thugStab', 'thugStraight', 'thugSweep', 'thugSwing', 'thugUpper', 'toss', 'uppercut', 'vault', 'walk',
+      'walljump', 'wallrun', 'zip',
     ]);
   });
 

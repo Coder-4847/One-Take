@@ -81,7 +81,7 @@ export class WeaponHud {
     this.mark = div('mark', parent);
   }
 
-  update(playing: boolean, mara: Fighter, choice: { kind: GrabKind; item: { kind: keyof typeof WEAPONS } | null } | null, target: { x: number; y: number; locked: boolean } | null, device: Device) {
+  update(playing: boolean, mara: Fighter, choice: { kind: GrabKind; item: { kind: keyof typeof WEAPONS } | null; /** Worth grabbing this moment. */ now?: boolean } | null, target: { x: number; y: number; locked: boolean } | null, device: Device) {
     const item = playing && mara.state !== 'dead' ? mara.held : null;
     this.root.classList.toggle('on', !!item);
     if (item) {
@@ -114,7 +114,7 @@ export class WeaponHud {
       this.second.textContent = device === 'gamepad' ? 'RB' : 'E';
       this.prompt.classList.toggle('finish', end);
       this.action.textContent = choice.item && choice.kind === 'pick' ? `Pick up ${WEAPONS[choice.item.kind].name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : GRABS[choice.kind];
-      this.prompt.classList.toggle('now', choice.kind === 'catch' || choice.kind === 'disarm');
+      this.prompt.classList.toggle('now', choice.kind === 'catch' || (choice.kind === 'disarm' && !!choice.now));
     }
     this.mark.classList.toggle('on', (!!item?.weapon.shot || !!item?.weapon.stack) && !!target);
     this.mark.classList.toggle('locked', !!target?.locked);
@@ -200,7 +200,7 @@ export class FightHud {
     this.over = true;
     this.grade.hidden = true;
     this.title.textContent = 'Cut';
-    if (!take) this.score.textContent = knockouts === 0 ? 'He is still standing.' : knockouts === 1 ? 'You knocked him out once.' : `You knocked him out ${knockouts} times.`;
+    if (!take) this.score.textContent = knockouts === 0 ? 'Nobody down.' : knockouts === 1 ? 'One knockout.' : `${knockouts} knockouts.`;
     else {
       const r = take.result();
       take.onEnd(r.won);

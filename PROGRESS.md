@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 8 is ready to test. Phase 9 waits for approval.
+**Now:** Phase 9 is ready to test. Phase 10 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -17,8 +17,46 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 5. Combat flow: fluid motion, combos, takedowns, finishers | Done |
 | 6. Quality gate: one finished room, with the big graphics upgrade | Done |
 | 7. Parkour, on detailed market rooftops | Done |
-| 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Ready to test |
-| 9 to 17 | Not started |
+| 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Done |
+| 9. Enemy AI and group behaviour | Ready to test |
+| 10 to 17 | Not started |
+
+## Phase 9: enemy AI and group behaviour
+
+Done when: crowds pressure you fairly.
+
+### Built
+- **Groups.** Up to three men come at once in a take, and up to four on the training stage. The noodle bar and the rooftops now have nine men in four groups: one, two, then three and three in the bar, or two and three on the roofs.
+- **A director for the crowd.** It hands out turns. A pair attacks one at a time, larger groups two at a time. The others circle, spread out around her and play to the crowd.
+- **Fair rules.** Blows from different men are kept apart so each can be answered. Nobody new attacks right after she was hit. Attacks from outside the picture take longer, and nobody starts a shot from there. Gunmen look for a clear line past their friends.
+- **Shield guard.** His shield stops blows and bullets from the front. Wear him down with heavy attacks, go low, get behind him, use the flying kick, take the shield away, or hit him just after he strikes.
+- **Four new people:** porter, sword fighter in hood and coat, gunman in a vest, and the shield guard. Each has his own outline.
+- **Fighting several at once.** The stick picks who she attacks. A parry turns to whoever strikes next. Wide blows hit everyone in reach, a flying body knocks others over, and a full laser rifle beam goes through a line of men.
+- **On screen:** small bars over their heads, and arrows for whoever is out of sight. An arrow turns yellow when he attacks, and red when you must dodge. The camera steps back and frames the group.
+- The shield is also a weapon for her, with four moves, a block and a parry. 12 new animations in all.
+
+### Measured
+- Crowds of two, three and four, 40 seconds each: never more than two attackers at once, and blows from different men at least 0.37 seconds apart.
+- Four men cost about 0.4 ms more game logic per frame than one. This does not include drawing.
+- Whole takes in the noodle bar with a simulated player. Answering 92% of attacks: won 3 of 3. Answering 60%: won 3 of 4. Attacking without defence: 0 of 4. Pressing one button: 0 of 4, with at most one man down.
+
+### Decisions
+- Men in a group have about half the health of the training opponent, so a take lasts about as long as before.
+- One man alone fights as he did in phase 8.
+- The drone, the augmented elite and the Halden machine wait for their chapters, as the plan says: one new enemy per chapter.
+
+### Still weak
+- Men in a group do not talk or shout to each other. The director is only visible in how they move.
+- They do not make way for a friend on purpose, so two can bump shoulders.
+- The shield does not crack or show wear.
+- The coat moves with the legs as one stiff piece.
+- Only one takedown or finisher at a time. The others wait politely until it is over.
+- The shield has no finisher of its own.
+
+### Not verified
+- Frame rate with five characters on a real graphics card.
+- Whether the pressure feels fair to a person. The numbers come from a simulated player.
+- Sounds and controller play.
 
 ## Phase 8: arsenal
 

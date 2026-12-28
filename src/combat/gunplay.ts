@@ -9,6 +9,9 @@ import type { WeaponKind } from './weapons';
 
 const CHEST = 1.18;
 
+/** Who stands beside the first man on the training stage: a sword, a shield, bare hands. */
+const COMPANY: (WeaponKind | null)[] = ['katana', 'shield', null];
+
 /**
  * Guns, pickups, throws and disarms. Shooting is not a state of its own: it runs alongside
  * everything else, which is what lets a punch flow into a shot and back.
@@ -41,15 +44,20 @@ export class Gunplay {
   }
 
   /** The thug got up for another round, with something new in his hand. */
-  nextRound() {
+  nextRound(f: Fighter) {
     this.round++;
     this.armoury.restock();
-    this.arm();
+    this.armTo(f);
+  }
+  /** The first man brings something new every round. The others always play the same part. */
+  private armTo(f: Fighter) {
+    const i = this.fight.foes.findIndex((o) => o.fighter === f);
+    const kind = !this.rounds.length ? null : i > 0 ? COMPANY[(i - 1) % COMPANY.length] : this.rounds[this.round % this.rounds.length];
+    if (kind && !f.held) this.armoury.give(kind, f);
   }
   private arm() {
     if (this.fight.take) return;
-    const kind = this.rounds.length ? this.rounds[this.round % this.rounds.length] : null;
-    if (kind) this.armoury.give(kind, this.fight.thug);
+    this.fight.foes.forEach((f) => f.present && this.armTo(f.fighter));
   }
 
   // ---- shooting
@@ -135,7 +143,8 @@ export class Gunplay {
       }
       if (item.thrower && active) this.hitWithItem(item);
     }
-    if (thug.held && thug.state === 'attack' && thug.move!.effect === 'shoot') {
+    for (const { fighter: thug, present } of this.fight.foes) {
+      if (!present || !thug.held || thug.state !== 'attack' || thug.move!.effect !== 'shoot') continue;
       if (thug.time > 0.14) thug.aiming = 0.2;
       if (thug.time < thug.moment('hit') - COMBAT.aimLock) thug.gunPitch = Math.atan2(mara.y + CHEST - (thug.y + 1.38), Math.max(thug.toward(mara).distance, 0.4));
       thug.gunYaw = thug.aim;
@@ -162,7 +171,7 @@ export class Gunplay {
   fire(f: Fighter, foe: Fighter, power = 1) {
     const item = f.held;
     if (!item?.weapon.shot || item.ammo <= 0) return;
-    const byThug = f === this.fight.thug;
+    const byThug = f !== this.fight.mara;
     const { shot, thug } = item.weapon;
     item.ammo--;
     if (shot.recharge) item.refill = shot.recharge + 0.5;
@@ -185,10 +194,27 @@ export class Gunplay {
       const a = (i / (shot.pellets - 1)) * Math.PI * 2, r = shot.spread * DEG * (i % 2 ? 1 : 0.55);
       ends.push(this.armoury.trace(from, f.gunYaw + Math.sin(a) * r, f.gunPitch + Math.cos(a) * r, 1));
     }
-    this.fight.emit({ type: 'shot', who: f, item, ends, close, reaches, power, ...from });
+    // Whoever else stands in the line takes it instead. A full beam goes through all of them.
+    const line = this.inLine(f, foe, wall.distance);
+    const through = !byThug && shot.charge && power > 0.8;
+    const first = line.find((x) => x.distance < (reaches ? distance : Infinity));
+    if (first && !through) {
+      this.fight.emit({ type: 'shot', who: f, item, ends, close: first.distance < COMBAT.pointBlank, reaches: true, power, at: first.f, ...from });
+      const angle = f.toward(first.f).angle, m = shotMove(item.kind, first.distance, byThug, power);
+      const at = { x: first.f.x - Math.sin(angle) * 0.16, y: first.f.y + CHEST, z: first.f.z - Math.cos(angle) * 0.16 };
+      if (!byThug && this.fight.shieldStops(f, first.f, m, angle, at)) return;
+      this.fight.hurt(f, first.f, null, m, angle, at);
+      return;
+    }
+    this.fight.emit({ type: 'shot', who: f, item, ends, close, reaches, power, at: foe, ...from });
+    if (through) for (const x of line) {
+      const { angle: a } = f.toward(x.f);
+      this.fight.hurt(f, x.f, null, shotMove(item.kind, x.distance, false, power), a, { x: x.f.x, y: x.f.y + CHEST, z: x.f.z });
+    }
     if (!reaches) return;
 
     const at = { x: foe.x - Math.sin(angle) * 0.16, y: foe.y + CHEST, z: foe.z - Math.cos(angle) * 0.16 };
+    if (!byThug && !through && this.fight.shieldStops(f, foe, shotMove(item.kind, distance, false, power), angle, at)) return;
     if (foe.state === 'dodge' && foe.time > COMBAT.dodgeSafeFrom && foe.time < COMBAT.dodgeSafeTo) {
       foe.counter = COMBAT.counterTime;
       this.fight.emit({ type: 'evade', who: foe, strength: 0, ...at });
@@ -214,8 +240,31 @@ export class Gunplay {
       }
       // Close enough to touch the gun: a parry knocks it up and out of his hand.
       if (foe.state === 'guard' && foe.parryLeft > 0 && facing && distance < COMBAT.disarmReach) return this.fight.parried(f, foe, move, angle, at);
-    } else if (!close && this.canSlip(foe) && this.fight.brain.readsShot(foe.streak)) return this.slip(foe, angle);
+    } else if (!close && this.canSlip(foe) && this.fight.mind(foe).readsShot(foe.streak)) return this.slip(foe, angle);
     this.fight.hurt(f, foe, null, move, angle, at);
+  }
+
+  /** Other men a straight shot meets on its way, nearest first. */
+  private inLine(f: Fighter, foe: Fighter, limit: number) {
+    if (!this.fight.active) return [];
+    return this.fight.foes
+      .filter((o) => o.target && o.fighter !== f && o.fighter !== foe)
+      .map((o) => ({ f: o.fighter, ...f.toward(o.fighter) }))
+      .filter((o) => {
+        const off = angleDelta(f.gunYaw, o.angle);
+        return o.distance < limit && Math.abs(off) < 80 * DEG && Math.abs(Math.sin(off)) * o.distance < 0.27 && Math.abs(f.y + 1.38 + Math.tan(f.gunPitch) * o.distance - (o.f.y + 1)) < 0.85 && o.f.state !== 'dodge';
+      })
+      .sort((a, b) => a.distance - b.distance);
+  }
+
+  /** One of his own stands between him and her. */
+  blockedByFriend(f: Fighter) {
+    const { mara } = this.fight, to = f.toward(mara);
+    return this.fight.foes.some((o) => {
+      if (!o.target || o.fighter === f) return false;
+      const t = f.toward(o.fighter), off = angleDelta(to.angle, t.angle);
+      return t.distance < to.distance && Math.abs(off) < 80 * DEG && Math.abs(Math.sin(off)) * t.distance < 0.42;
+    });
   }
 
   /** What she holds stops bullets right now. */
@@ -239,8 +288,8 @@ export class Gunplay {
   }
 
   /** The thug's trigger, which may fire a burst. Returns true once he is done. */
-  thugFire() {
-    const { thug, mara } = this.fight;
+  thugFire(thug: Fighter) {
+    const { mara } = this.fight;
     const t = thug.held?.weapon.thug;
     if (!t || !thug.held!.ammo) return true;
     if (thug.time >= thug.moment('hit') + thug.fired * t.interval) this.fire(thug, mara);
@@ -338,6 +387,7 @@ export class Gunplay {
 
   /** The hand reaches the gun. */
   disarm(f: Fighter, foe: Fighter, move: Move) {
+    const brain = this.fight.mind(foe);
     const { angle, distance } = f.toward(foe);
     const item = foe.held;
     if (!item || !foe.standing || distance > COMBAT.disarmReach || foe.state === 'dodge') return;
@@ -348,7 +398,7 @@ export class Gunplay {
     f.posture = Math.max(0, f.posture - 20);
     foe.slide.x = Math.sin(angle) * move.push;
     foe.slide.z = Math.cos(angle) * move.push;
-    this.fight.brain.shaken(0.9);
+    brain.shaken(0.9);
     this.fight.emit({ type: 'take', who: f, item, how: 'disarm', ...this.fight.spot(foe, 1.35) });
     if (!this.fight.strain(foe, move.posture)) foe.enter('recoil', 'recoil', { fade: 0.03 });
   }
@@ -371,8 +421,8 @@ export class Gunplay {
     f.enter('recoil', 'recoil', { fade: 0.03 });
     f.slide.x -= Math.sin(angle) * 2;
     f.slide.z -= Math.cos(angle) * 2;
-    this.fight.brain.sawHit('grab');
-    this.fight.brain.deflected();
+    this.fight.mind(foe).sawHit('grab');
+    this.fight.mind(foe).deflected();
     this.fight.emit({ type: 'block', who: foe, by: f, move, angle, ...this.fight.spot(foe, 1.3) });
     foe.free();
   }
@@ -401,7 +451,7 @@ export class Gunplay {
       }
     }
     let dir = { x: Math.sin(f.gunYaw) * Math.cos(f.gunPitch), y: Math.sin(f.gunPitch) + 0.03, z: Math.cos(f.gunYaw) * Math.cos(f.gunPitch) };
-    if (f === thug) {
+    if (f !== mara) {
       // He throws where she was a moment ago, unless she has hardly moved.
       const to = f.toward(mara), yaw = Math.abs(angleDelta(f.aim, to.angle)) < 14 * DEG ? to.angle : f.aim;
       const n = Math.hypot(to.distance, mara.y + CHEST - from.y) || 1;
@@ -411,7 +461,7 @@ export class Gunplay {
       const n = Math.hypot(d.x, d.y, d.z) || 1;
       dir = { x: d.x / n, y: d.y / n + n * 0.006, z: d.z / n };
     }
-    const v = (item.weapon.thrown.speed ?? COMBAT.throwSpeed) * (f === thug ? 0.62 : 1);
+    const v = (item.weapon.thrown.speed ?? COMBAT.throwSpeed) * (f !== mara ? 0.62 : 1);
     item.release(from, { x: dir.x * v, y: dir.y * v, z: dir.z * v }, 24, f);
     this.fight.emit({ type: 'toss', who: f, item, ...from });
     if (f === mara && item.weapon.thrown.light && this.locked && this.canSlip(thug)) {
@@ -447,7 +497,12 @@ export class Gunplay {
 
   private hitWithItem(item: Item) {
     const f = item.thrower!;
-    const foe = f === this.fight.mara ? this.fight.thug : this.fight.mara;
+    // Her throws meet anyone. Theirs go past each other.
+    if (f === this.fight.mara) {
+      for (const o of this.fight.foes) if (o.target && item.thrower) this.touch(item, f, o.fighter);
+    } else this.touch(item, f, this.fight.mara);
+  }
+  private touch(item: Item, f: Fighter, foe: Fighter) {
     if (!foe.standing) return;
     // Closest point of this tick's path to the middle of his body.
     const dx = item.p.x - item.last.x, dz = item.p.z - item.last.z;
@@ -458,7 +513,13 @@ export class Gunplay {
     const angle = Math.atan2(item.v.x, item.v.z);
     const facing = Math.abs(angleDelta(foe.body.facing, angle + Math.PI)) < 100 * DEG;
     const light = !!item.weapon.thrown.light;
-    if (facing && (foe.state === 'guard' || foe.state === 'parry') && (foe !== this.fight.thug || light) && (foe.parryLeft > 0 || foe.state === 'guard')) {
+    const herself = foe === this.fight.mara;
+    if (!herself && this.fight.shieldStops(f, foe, { ...MOVES.toss, damage: item.weapon.thrown.damage, posture: item.weapon.thrown.posture }, angle, { x: item.p.x, y: item.p.y, z: item.p.z })) {
+      item.thrower = null;
+      item.v.set(-item.v.x * 0.2, 3, -item.v.z * 0.2);
+      return;
+    }
+    if (facing && (foe.state === 'guard' || foe.state === 'parry') && (herself || light) && (foe.parryLeft > 0 || foe.state === 'guard')) {
       const back = foe.parryLeft > 0;
       this.fight.emit({ type: 'deflect', who: foe, by: f, item, angle: angle + Math.PI, back, x: item.p.x, y: item.p.y, z: item.p.z });
       if (back) {
@@ -479,7 +540,7 @@ export class Gunplay {
     item.thrower = null;
     if (foe.state === 'dodge' && foe.time > COMBAT.dodgeSafeFrom && foe.time < COMBAT.dodgeSafeTo) return;
     const { posture, breaks } = item.weapon.thrown;
-    const damage = f === this.fight.thug ? item.weapon.thug?.damage ?? item.weapon.thrown.damage : item.weapon.thrown.damage;
+    const damage = f !== this.fight.mara ? item.weapon.thug?.damage ?? item.weapon.thrown.damage : item.weapon.thrown.damage;
     const at = { x: foe.x - Math.sin(angle) * 0.16, y: item.p.y, z: foe.z - Math.cos(angle) * 0.16 };
     if (breaks) this.shatter(item);
     else if (light) item.pinTo(foe.animator.rig.joints[y > 1.05 ? 'chest' : 'hips'].bone, item.v);

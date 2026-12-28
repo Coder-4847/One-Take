@@ -27,9 +27,9 @@ export class Falls {
   }
 
   tick(dt: number) {
-    const { mara, thug, take, parkour } = this.fight;
+    const { mara, take, parkour } = this.fight;
     this.wait -= dt;
-    if ((thug.ragdoll?.points.hips.p.y ?? thug.y) < this.pit && !take?.won) this.fight.lost(thug);
+    for (const { fighter, present } of this.fight.foes) if (present && (fighter.ragdoll?.points.hips.p.y ?? fighter.y) < this.pit && !take?.won) this.fight.lost(fighter);
     if (mara.y < this.pit) {
       if (mara.state === 'dead') return;
       this.onFall();

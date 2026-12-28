@@ -65,7 +65,7 @@ export interface StageData {
   /** How the room around the pieces is built. */
   shell?: 'warehouse' | 'bar' | 'roofs';
   /** Where opponents wait along a route, and the lines she can ride. */
-  posts?: { at: Vec3; facing: number; area: [number, number, number, number] }[];
+  posts?: { at: Vec3; facing: number; area: [number, number, number, number]; men?: number }[];
   zips?: { from: Vec3; to: Vec3 }[];
   /** Where the title picture is taken from, in radians round from her face. */
   titleSide?: number;

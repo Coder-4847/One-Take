@@ -58,6 +58,10 @@ function star(points: number, inner: number) {
   return g;
 }
 
+/** Ribbons: Mara, four opponents, and one for charges and stars. Sheets of light: Mara and four opponents. */
+const TRAILS = 6, SLASHES = 5;
+export const EXTRA_TRAIL = 5;
+
 /** Shards, flashes and dust in the same cut-paper style as the bodies. Everything is pooled. */
 export class FightEffects {
   readonly group = new THREE.Group();
@@ -105,7 +109,7 @@ export class FightEffects {
       this.beams.push({ stay: false, color: new THREE.Color(), mesh, material, from: new THREE.Vector3(), to: new THREE.Vector3(), age: 1, life: 0, width: 0 });
       this.group.add(mesh);
     }
-    for (let t = 0; t < 3; t++) {
+    for (let t = 0; t < TRAILS; t++) {
       const g = new THREE.BufferGeometry();
       const position = new THREE.BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3), color = new THREE.BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3);
       position.setUsage(THREE.DynamicDrawUsage);
@@ -118,7 +122,7 @@ export class FightEffects {
       this.trails.push({ thin: false, mesh, points: Array.from({ length: TRAIL }, () => ({ p: new THREE.Vector3(), age: 9, power: 0 })), next: 0, position, color });
       this.group.add(mesh);
     }
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < SLASHES; k++) {
       const n = (SLASH - 1) * FINE + 1, g = new THREE.BufferGeometry();
       const position = new THREE.BufferAttribute(new Float32Array(n * 9), 3), tint = new THREE.BufferAttribute(new Float32Array(n * 9), 3);
       position.setUsage(THREE.DynamicDrawUsage);

@@ -71,6 +71,32 @@ const KATANA_Z = [0.06, 0.2, 0.34, 0.48, 0.62, 0.74, 0.8];
 /** The gentle curve of the sword: the point ends up behind the handle's line. */
 const curve = (z: number) => 0.042 * ((z - 0.06) / 0.74) ** 2;
 
+/** A curved plate standing on z, bent round the arm behind it. Its face looks along -y, away from the knuckles. */
+const plate = (width: number, bottom: number, top: number, off: number, bend: number, thick: number, color: number, taper = 0.72): THREE.BufferGeometry => {
+  const pos: number[] = [], tint: number[] = [], c = new THREE.Color(color), k = new THREE.Color();
+  const h = top - bottom, slope = Math.min(0.09, h * 0.25);
+  const rows = [[bottom, taper], [bottom + slope, 1], [bottom + h * 0.5, 1.02], [top - slope, 1], [top, Math.min(1, taper + 0.1)]], n = 6;
+  const at = (r: number, i: number, back: number): V => {
+    const u = (i / n) * 2 - 1, [z, w] = rows[r];
+    return [u * w * width * 0.5, off + bend * u * u + back * thick, z];
+  };
+  const quad = (a: V, b: V, d: V, e: V, shade: number) => {
+    k.copy(c).multiplyScalar(shade);
+    for (const v of [a, b, d, a, d, e]) (pos.push(...v), tint.push(k.r, k.g, k.b));
+  };
+  for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < n; i++) {
+    const shade = 0.92 + ((r * 7 + i * 5) % 4) * 0.05;
+    quad(at(r, i, 0), at(r, i + 1, 0), at(r + 1, i + 1, 0), at(r + 1, i, 0), shade);
+    quad(at(r, i + 1, 1), at(r, i, 1), at(r + 1, i, 1), at(r + 1, i + 1, 1), 0.6);
+  }
+  for (let r = 0; r < rows.length - 1; r++) (quad(at(r, 0, 1), at(r, 0, 0), at(r + 1, 0, 0), at(r + 1, 0, 1), 0.75), quad(at(r, n, 0), at(r, n, 1), at(r + 1, n, 1), at(r + 1, n, 0), 0.75));
+  for (let i = 0; i < n; i++) (quad(at(0, i, 1), at(0, i + 1, 1), at(0, i + 1, 0), at(0, i, 0), 0.7), quad(at(4, i, 0), at(4, i + 1, 0), at(4, i + 1, 1), at(4, i, 1), 0.9));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
+};
+
 /** The grip is at the origin, the barrel or blade runs along +z and up is +y. */
 const MODELS: Record<WeaponKind, () => Model> = {
   pistol: () => ({ body: [
@@ -212,6 +238,17 @@ const MODELS: Record<WeaponKind, () => Model> = {
       ...[-0.02, 0.02].map((x) => box([0.008, 0.008, 0.02], [x * 0.5, 0.018, 0.192], C.brass)),
     ] };
   },
+  shield: () => ({ body: [
+    plate(0.54, -0.52, 0.5, -0.105, 0.075, 0.016, 0x2c3a47),
+    // A band across the face, a frame round the window, the grip and two brackets.
+    plate(0.5, -0.2, 0.02, -0.114, 0.066, 0.01, 0x18222b, 0.98),
+    plate(0.36, 0.2, 0.42, -0.114, 0.04, 0.01, 0x141b22, 0.9),
+    round([[-0.06, 0.0001], [-0.06, 0.016], [0.06, 0.016], [0.06, 0.0001]], 0, 0, C.grip, 7),
+    ...[-0.07, 0.07].map((z) => box([0.03, 0.1, 0.02], [0, -0.045, z], C.dark)),
+    ...[-0.22, 0.22].flatMap((x) => [-0.36, -0.09, 0.14].map((z) => box([0.02, 0.012, 0.02], [x, -0.105 + 0.05, z], C.bright))),
+  ], steel: [
+    plate(0.56, -0.53, -0.47, -0.108, 0.078, 0.024, C.steel, 0.98), plate(0.5, 0.46, 0.51, -0.108, 0.07, 0.024, C.steel, 0.98),
+  ], glow: [plate(0.3, 0.25, 0.37, -0.122, 0.03, 0.006, 0x3d7f9c, 0.94), plate(0.3, -0.105, -0.085, -0.12, 0.028, 0.006, 0xff9a3c, 1)] }),
   shuriken: () => {
     const pos: number[] = [], tint: number[] = [];
     const dark = new THREE.Color(C.steel), bright = new THREE.Color(C.edge);

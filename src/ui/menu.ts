@@ -36,6 +36,9 @@ export interface MenuActions {
   /** Goes to another place. */
   stage: (to: Place) => void;
   place: Place;
+  /** How many opponents stand on the training stage. Null where the place decides. */
+  opponents: number | null;
+  setOpponents: (n: number) => void;
   settingsChanged: () => void;
 }
 
@@ -47,6 +50,7 @@ export class Menu {
   private readonly restartButton = el('button', '', 'New take') as HTMLButtonElement;
   private readonly editorButton = el('button', '', 'Pose editor') as HTMLButtonElement;
   private readonly places = el('div', 'places');
+  private readonly crowd = el('div', 'places');
   private readonly settingsPanel = el('div', 'settings');
   private readonly settingsButton = el('button', '', 'Settings') as HTMLButtonElement;
   private refreshers: (() => void)[] = [];
@@ -68,11 +72,27 @@ export class Menu {
       b.addEventListener('click', () => id !== actions.place && actions.stage(id));
       this.places.append(b);
     }
+    if (actions.opponents !== null) {
+      this.crowd.setAttribute('role', 'group');
+      this.crowd.setAttribute('aria-label', 'Opponents');
+      const buttons = [1, 2, 3, 4].map((n) => {
+        const b = el('button', '', n === 1 ? '1 opponent' : String(n)) as HTMLButtonElement;
+        if (n > 1) b.setAttribute('aria-label', `${n} opponents`);
+        b.addEventListener('click', () => {
+          actions.setOpponents(n);
+          press(n);
+        });
+        return b;
+      });
+      const press = (count: number) => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i + 1 === count)));
+      press(actions.opponents);
+      this.crowd.append(...buttons);
+    }
     this.settingsPanel.id = 'settings';
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.places, this.editorButton, this.settingsButton, this.settingsPanel);
+    column.append(this.heading, this.startButton, this.restartButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.editorButton, this.settingsButton, this.settingsPanel);
     this.root.append(column);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {

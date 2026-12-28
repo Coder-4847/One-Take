@@ -2,6 +2,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { clamp, damp, lerp, saturate, Spring } from '../core/math';
 import { updateJoint, type Rig } from './skeleton';
 import type { Pose } from './pose';
+import { HILT } from './solver';
 
 export interface HoldInput {
   /** Held with both hands. */
@@ -12,6 +13,8 @@ export interface HoldInput {
   gun: boolean;
   /** A sword: carried low at the right hip, point back and out. */
   low?: boolean;
+  /** A shield: carried upright in front of the body. */
+  shield?: boolean;
   aiming: boolean;
   /** At point-blank range the gun stays at the ribs, out of his reach. */
   close: boolean;
@@ -37,6 +40,7 @@ export class HoldLayer {
   /** How firmly the left hand holds a long gun. */
   private support = 0;
   private hip = 0;
+  private upright = false;
   private readonly kick = new Spring(7, 0.55);
   private readonly direction = new Vector3(0, 0, 1);
 
@@ -57,7 +61,8 @@ export class HoldLayer {
     this.carry = damp(this.carry, carry, 0.045, dt);
     const kick = clamp(this.kick.update(0, dt), -0.4, 1.6);
     if (h) pose.v.gripR[0] = 1;
-    this.hip = damp(this.hip, h?.low ? (1 - saturate(on.busy * 1.4)) * (1 - on.guard * (1 - on.moving)) : 0, 0.05, dt);
+    this.hip = damp(this.hip, h?.low || h?.shield ? (1 - saturate(on.busy * 1.4)) * (1 - on.guard * (1 - on.moving)) : 0, 0.05, dt);
+    this.upright = !!h?.shield;
     if (!h?.gun) {
       this.weight = this.support = 0;
       const k = this.hip;
@@ -65,8 +70,10 @@ export class HoldLayer {
         // Standing, the point is near the floor in front. On the run it trails.
         const m = on.moving, swing = Math.sin(on.phase * Math.PI * 2) * m;
         rest.set(-0.27 - 0.06 * m, 0.93 + pose.v.move[1] + 0.05 * m + on.bob * 0.018, 0.12 - 0.12 * m + swing * 0.07);
-        reach(pose.v.reachR, rest, k, lerp(12, 34, m));
+        if (this.upright) rest.set(-0.17, 1.06 + pose.v.move[1] + on.bob * 0.014, 0.3 + swing * 0.03);
+        reach(pose.v.reachR, rest, k, this.upright ? 46 : lerp(12, 34, m));
         restDir.set(lerp(-0.22, -0.8, m), lerp(-0.62, -0.3, m) + on.bob * 0.04, lerp(0.75, -0.42, m) + swing * 0.1).normalize();
+        if (this.upright) restDir.set(0.06 + on.bob * 0.02, 1, -0.08 + swing * 0.05).normalize();
         reach(pose.v.blade, restDir, k, 0);
         pose.v.both[0] *= 1 - k;
       }
@@ -135,8 +142,25 @@ export class HoldLayer {
     across.crossVectors(d, up).multiplyScalar(0.8).addScaledVector(d, 0.6).normalize();
   }
 
+  /** Turns a shield about its long axis until its face looks ahead, or down when it is held flat. */
+  private face(rig: Rig, weight: number) {
+    const hand = rig.joints.handR;
+    // In the fist: along the weapon, and away from the knuckles.
+    dir.set(0, -Math.sin(HILT), Math.cos(HILT)).applyQuaternion(hand.q);
+    up.set(0, -Math.cos(HILT), -Math.sin(HILT)).applyQuaternion(hand.q);
+    v.set(0, -0.4, 1);
+    v.addScaledVector(dir, -v.dot(dir)).normalize();
+    const angle = Math.atan2(side.crossVectors(up, v).dot(dir), up.dot(v));
+    q.setFromAxisAngle(dir, angle * weight).multiply(hand.q).premultiply(inv.copy(hand.parent!.q).invert());
+    hand.bone.quaternion.copy(q);
+    updateJoint(hand);
+    updateJoint(rig.joints.fingersR);
+    updateJoint(rig.joints.tipsR);
+  }
+
   /** Turns the wrist so the barrel points exactly where it should. */
-  wrist(rig: Rig) {
+  wrist(rig: Rig, pose: Pose) {
+    if (this.upright) return this.face(rig, saturate(pose.v.blade[3]));
     if (this.weight < 0.002) return;
     const hand = rig.joints.handR;
     const y = this.direction;

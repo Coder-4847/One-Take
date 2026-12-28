@@ -26,7 +26,7 @@ const expect = (ok, what) => {
   if (!ok) failures.push(what);
 };
 
-/** The rooftops: the first moves on a real keyboard, the whole route by a runner, a fall, four men and the end card. */
+/** The rooftops: the first moves on a real keyboard, the whole route by a runner, a fall, four groups and the end card. */
 async function checkRoofs(page, backend, shot, expect) {
   await shot('roofs-title');
   await page.keyboard.press('Enter');
@@ -104,33 +104,35 @@ async function checkRoofs(page, backend, shot, expect) {
   expect(back.y > 6 && back.health < 100 && back.health > 0, `${backend}: a fall puts her back on a roof for some health (${JSON.stringify(back)})`);
 
   await page.evaluate(() => { window.oneTake.fight.active = true; window.oneTake.restart(); window.step(0.5, false); });
-  const men = await page.evaluate(() => window.oneTake.take.cast.length);
-  expect(men === 4, `${backend}: four men are waiting on their roofs`);
-  for (let n = 0; n < men; n++) {
-    await page.evaluate(() => {
-      const g = window.oneTake, { mara, thug } = g.fight;
-      const post = g.take.role.post.at;
-      g.fight.brain.consider = () => {};
-      for (let i = 0; i < 2; i++) {
-        thug.body.place(post[0], post[1], post[2], 0);
-        mara.body.place(post[0], post[1], post[2] + 1.1, Math.PI);
-      }
-      g.rig.yaw = Math.PI;
+  const sizes = await page.evaluate(() => window.oneTake.take.groups.map((x) => x.length).join());
+  expect(sizes === '1,2,2,3', `${backend}: a group waits on every roof (${sizes})`);
+  for (let n = 0, group = -1; n < 12 && !(await page.evaluate(() => window.oneTake.take.won)); n++) {
+    const now = await page.evaluate(() => {
+      const g = window.oneTake, { fight } = g, { mara } = fight;
+      for (const f of fight.foes) f.brain.consider = f.brain.tick = () => {};
+      const foe = fight.foes.find((f) => f.target);
+      if (!foe) return -1;
+      const { thug } = Object.assign(fight, { target: foe });
+      for (let i = 0; i < 2; i++) mara.body.place(thug.x + Math.sin(thug.body.facing) * 1.1, thug.y, thug.z + Math.cos(thug.body.facing) * 1.1, thug.body.facing + Math.PI);
+      g.rig.yaw = mara.body.facing;
       window.step(0.4);
+      return g.take.index;
     });
-    if (n === 1 || n === 3) await shot(`roofs-man${n + 1}`);
+    if (now !== group && now > 0) await shot(`roofs-group${now + 1}`);
+    group = now;
     await page.evaluate(() => {
-      const g = window.oneTake;
-      g.fight.thug.health = 1;
-      g.fight.mara.attack('cross', g.fight.mara.toward(g.fight.thug).angle);
-      window.step(3, false);
+      const { fight } = window.oneTake;
+      fight.thug.held = null;
+      fight.thug.health = 1;
+      fight.mara.attack('cross', fight.mara.toward(fight.thug).angle);
+      window.step(2, false);
     });
   }
   await page.evaluate(() => window.step(2.5));
   await page.waitForTimeout(1100);
   await shot('roofs-end');
   const card = await page.evaluate(() => ({ won: window.oneTake.take.won, grade: document.querySelector('.grade').textContent, text: document.querySelector('.cut').innerText, saved: !!localStorage.getItem('one-take/best-roofs') }));
-  expect(card.won && /^[SABCD]$/.test(card.grade) && card.saved, `${backend}: four men down ends the take with a grade (${card.text.replace(/\s+/g, ' ')})`);
+  expect(card.won && /^[SABCD]$/.test(card.grade) && card.saved, `${backend}: everybody down ends the take with a grade (${card.text.replace(/\s+/g, ' ')})`);
   for (const q of ['low', 'medium', 'high']) {
     await page.evaluate((v) => { window.oneTake.view.setQuality(v); window.step(0.05); }, q);
     await page.waitForTimeout(150);
@@ -140,7 +142,7 @@ async function checkRoofs(page, backend, shot, expect) {
   console.log(`     ${backend}: ${info} objects in the scene`);
 }
 
-/** The take in the noodle bar: five men, doors, breaking furniture, the end card and a retry. */
+/** The take in the noodle bar: four groups, doors, breaking furniture, the end card and a retry. */
 async function checkBar(page, backend, shot, expect) {
   await shot('bar-title');
   await page.keyboard.press('Enter');
@@ -156,6 +158,8 @@ async function checkBar(page, backend, shot, expect) {
       draw();
     };
     window.stand = (mx, mz, tx, tz) => {
+      const foe = g.fight.foes.find((f) => f.target);
+      if (foe) g.fight.target = foe;
       const { mara, thug } = g.fight, a = Math.atan2(tx - mx, tz - mz);
       g.fight.alert = true;
       g.fight.brain.shaken(99);
@@ -178,7 +182,7 @@ async function checkBar(page, backend, shot, expect) {
   await step(1.5);
   await shot('bar-start');
   const start = await page.evaluate(() => ({ men: window.oneTake.take.cast.length, health: window.oneTake.fight.thug.maxHealth }));
-  expect(start.men === 5, `${backend}: five opponents are waiting`);
+  expect(start.men === 9, `${backend}: nine opponents in four groups`);
   await page.evaluate(() => {
     const g = window.oneTake;
     window.stand(3.7, 1, 4.8, 1);
@@ -188,31 +192,28 @@ async function checkBar(page, backend, shot, expect) {
   await page.waitForTimeout(150);
   await shot('bar-table');
   expect(await page.evaluate(() => window.oneTake.breakables.list.some((f) => f.kind === 'table' && f.broken)), `${backend}: a thrown man breaks a table`);
-  for (let i = 1; i < 5; i++) {
+  let seenThem = false;
+  for (let n = 0; n < 30 && !(await page.evaluate(() => window.oneTake.take.won)); n++) {
     await page.evaluate(() => {
-      const g = window.oneTake;
-      window.step(2.6);
+      const g = window.oneTake, { fight } = g;
+      if (!fight.foes.some((f) => f.target)) return window.step(0.9);
       window.stand(-0.6, 1.4, 0.4, 1.2);
-      g.fight.thug.health = 1;
-      g.fight.mara.attack('cross', g.fight.mara.toward(g.fight.thug).angle);
+      for (const f of fight.foes) f.brain.consider = () => {};
+      fight.mara.health = 100;
+      fight.thug.held = null;
+      fight.thug.health = 1;
+      fight.mara.attack('cross', fight.mara.toward(fight.thug).angle);
+      window.step(0.9);
     });
-    for (let k = 0; k < 30 && !(await page.evaluate((n) => window.oneTake.take.index === n, i)); k++) await page.evaluate(() => window.step(0.1));
-    if (i === 1) {
-      await step(0.4);
-      await shot('bar-entrance');
-      const seen = await page.evaluate(() => { window.step(0.5); const { fight, rig } = window.oneTake; const a = Math.atan2(fight.thug.x - rig.position.x, fight.thug.z - rig.position.z) - rig.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); });
-      expect(seen < 0.8, `${backend}: the camera has found the man who came in (${((seen * 180) / Math.PI).toFixed(0)}° off centre)`);
-    }
+    if (seenThem || (await page.evaluate(() => window.oneTake.take.index)) !== 1) continue;
+    seenThem = true;
+    await step(0.8);
+    await shot('bar-entrance');
+    const seen = await page.evaluate(() => { window.step(0.7); const { fight, rig } = window.oneTake; return Math.min(...fight.foes.filter((f) => f.living).map((f) => { const a = Math.atan2(f.fighter.x - rig.position.x, f.fighter.z - rig.position.z) - rig.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); })); });
+    expect(seen < 0.8, `${backend}: the camera has found the group that came in (${((seen * 180) / Math.PI).toFixed(0)}° off centre)`);
   }
-  const last = await page.evaluate(() => ({ index: window.oneTake.take.index, bodies: window.oneTake.fight.remains.length, shown: [...window.oneTake.view.scene.children].filter((c) => c.visible && c.children.some((m) => m.isSkinnedMesh)).length }));
-  expect(last.index === 4 && last.bodies === 4, `${backend}: the fifth man is in, four are on the floor (${JSON.stringify(last)})`);
-  for (let k = 0; k < 4 && !(await page.evaluate(() => window.oneTake.take.won)); k++) await page.evaluate(() => {
-    const g = window.oneTake;
-    window.stand(-0.6, 1.4, 0.4, 1.2);
-    g.fight.thug.health = 1;
-    g.fight.mara.attack('cross', g.fight.mara.toward(g.fight.thug).angle);
-    window.step(1);
-  });
+  const last = await page.evaluate(() => ({ index: window.oneTake.take.index, down: window.oneTake.fight.knockouts, shown: [...window.oneTake.view.scene.children].filter((c) => c.visible && c.children.some((m) => m.isSkinnedMesh)).length }));
+  expect(last.index === 3 && last.down === 9 && last.shown === 10, `${backend}: all nine are on the floor and still drawn (${JSON.stringify(last)})`);
   await page.evaluate(() => window.step(4));
   await page.waitForTimeout(1100);
   await shot('bar-end');
@@ -685,6 +686,23 @@ for (const backend of backends) {
   expect(f.mara === 'free' && f.health === 100, `${backend}: a click starts again`);
   await page.evaluate(() => (window.oneTake.fight.active = false));
 
+  // A crowd on the training stage: chosen in the menu, spread out, seen or pointed at.
+  await page.evaluate(() => { document.querySelector('[aria-label="4 opponents"]').click(); window.oneTake.fight.active = true; window.oneTake.fight.alert = true; });
+  await step(2.5);
+  await shot('crowd');
+  const group = await page.evaluate(() => {
+    const { fight } = window.oneTake, tags = document.querySelectorAll('.crowd .on').length;
+    const drawn = [...window.oneTake.view.scene.children].filter((c) => c.visible && c.children.some((m) => m.isSkinnedMesh)).length;
+    let most = 0;
+    for (let i = 0; i < 600; i++) { fight.mara.health = 100; window.step(1 / 60, false); most = Math.max(most, fight.foes.filter((f) => f.fighter.state === 'attack' && !f.fighter.struck).length); }
+    return { men: fight.living, tags, drawn, most };
+  });
+  await shot('crowd-later');
+  expect(group.men === 4 && group.tags === 4 && group.drawn === 5, `${backend}: four men at once, each with a bar or an arrow (${JSON.stringify(group)})`);
+  expect(group.most >= 1 && group.most <= 3, `${backend}: they take turns (at most ${group.most} at a time)`);
+  await page.evaluate(() => { [...document.querySelectorAll('.places button')].find((b) => b.textContent === '1 opponent').click(); });
+  await page.evaluate(() => (window.oneTake.fight.active = false));
+
   // Controller only: walk, sprint with a tap, pause, change a setting, resume.
   await place(0, 0, 9, Math.PI);
   await page.evaluate(() => window.setPad([0, -0.45, 0, 0]));
@@ -705,7 +723,7 @@ for (const backend of backends) {
   };
   await press(9);
   expect((await state()).mode === 'paused', `${backend}: Start pauses`);
-  for (let i = 0; i < 6 && (await page.evaluate(() => document.activeElement.textContent)) !== 'Settings'; i++) await press(13);
+  for (let i = 0; i < 12 && (await page.evaluate(() => document.activeElement.textContent)) !== 'Settings'; i++) await press(13);
   await press(0);
   await press(13);
   const before = await page.evaluate(() => document.querySelector('.settings output').textContent);

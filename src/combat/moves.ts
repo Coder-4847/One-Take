@@ -49,11 +49,12 @@ export type MoveName =
   | 'katanaCut' | 'katanaBack' | 'katanaRise' | 'katanaSpin' | 'katanaOver' | 'katanaThrust' | 'katanaDash'
   | 'knifeSlash' | 'knifeBack' | 'knifeStab' | 'knifeSpin' | 'knifeLunge'
   | 'clubSwing' | 'clubBack' | 'clubLow' | 'clubUp' | 'clubOver'
+  | 'shieldBash' | 'shieldEdge' | 'shieldSlam' | 'shieldRush'
   | ThugMove;
 export type ThugMove =
   | 'thugStraight' | 'thugSwing' | 'thugKick' | 'thugShoot' | 'thugHook' | 'thugElbow' | 'thugBody' | 'thugKnee' | 'thugUpper'
   | 'thugBack' | 'thugLow' | 'thugPush' | 'thugRound' | 'thugLeap' | 'thugSweep'
-  | 'thugSlash' | 'thugBackSlash' | 'thugChop' | 'thugStab' | 'thugFlick';
+  | 'thugSlash' | 'thugBackSlash' | 'thugChop' | 'thugStab' | 'thugFlick' | 'thugBash' | 'thugCharge';
 
 /**
  * How a string can begin, by where the stick points compared with the opponent. The first one that
@@ -79,9 +80,13 @@ export const ARMED_OPENERS: Record<Style, Openers> = {
     light: { none: ['clubSwing', 'clubLow'], toward: ['clubSwing', 'clubBack'], side: ['clubBack', 'clubLow'], away: ['clubLow', 'clubSwing'] },
     heavy: { none: ['clubOver', 'clubUp'], toward: ['clubOver', 'clubUp'], side: ['clubUp', 'roundhouse'], away: ['pushkick', 'clubOver'] },
   },
+  shield: {
+    light: { none: ['shieldBash', 'shieldEdge'], toward: ['shieldBash', 'shieldEdge'], side: ['shieldEdge', 'shieldBash'], away: ['shieldEdge', 'shieldBash'] },
+    heavy: { none: ['shieldSlam', 'pushkick'], toward: ['shieldSlam', 'pushkick'], side: ['legkick', 'shieldSlam'], away: ['pushkick', 'shieldSlam'] },
+  },
 };
 /** Out of a sprint. Without an entry she leaps as she does with empty hands. */
-export const ARMED_RUN: Partial<Record<Style, MoveName>> = { katana: 'katanaDash' };
+export const ARMED_RUN: Partial<Record<Style, MoveName>> = { katana: 'katanaDash', shield: 'shieldRush' };
 
 /**
  * What the thug strings together. `far` ones start outside arm's length and close the distance.
@@ -132,6 +137,15 @@ export const ARMED_STRINGS: ThugString[] = [
   { moves: ['thugStab'], far: true, weight: 1.4 },
   { moves: ['thugChop'], far: true },
   { moves: ['thugPush', 'thugSlash'], far: true },
+];
+
+/** Behind a shield he shoves and rams. Each one opens him for a moment. */
+export const SHIELD_STRINGS: ThugString[] = [
+  { moves: ['thugBash'], weight: 1.6 },
+  { moves: ['thugBash', 'thugLow'] },
+  { moves: ['thugLow', 'thugBash'] },
+  { moves: ['thugCharge'], far: true, weight: 1.5 },
+  { moves: ['thugBash'], far: true },
 ];
 
 export const MOVES: Record<MoveName, Move> = {
@@ -192,6 +206,12 @@ export const MOVES: Record<MoveName, Move> = {
   clubUp: { clip: 'clubUp', armed: true, damage: 15, posture: 24, range: 0.84, reach: 1.4, arc: 80, lunge: 1.6, reaction: 'down', push: 2.6, lift: 5, side: 1, height: 'high', stop: 0.15, heavy: true, next: {} },
   clubOver: { clip: 'clubOver', armed: true, damage: 18, posture: 32, range: 0.92, reach: 1.5, arc: 70, lunge: 2, reaction: 'down', push: 1.8, lift: 0.8, side: 1, height: 'high', stop: 0.16, heavy: true, next: {} },
 
+  // Shield: the face of it, its rim, and all of her weight behind it.
+  shieldBash: { clip: 'shieldBash', armed: true, damage: 9, posture: 22, range: 0.94, reach: 1.42, arc: 90, lunge: 1.8, reaction: 'stagger', push: 4.6, lift: 0, side: 1, height: 'mid', stop: 0.1, next: { light: 'shieldEdge', heavy: 'pushkick' } },
+  shieldEdge: { clip: 'shieldEdge', armed: true, damage: 11, posture: 18, range: 0.9, reach: 1.42, arc: 140, lunge: 1.5, reaction: 'turn', push: 3, lift: 0, side: -1, height: 'high', stop: 0.1, next: { light: 'shieldSlam', heavy: 'spinkick' } },
+  shieldSlam: { clip: 'shieldSlam', armed: true, damage: 17, posture: 32, range: 0.86, reach: 1.4, arc: 80, lunge: 1.8, reaction: 'down', push: 2, lift: 1, side: 1, height: 'high', stop: 0.16, heavy: true, next: {} },
+  shieldRush: { clip: 'shieldRush', armed: true, damage: 14, posture: 40, range: 0.86, reach: 1.6, arc: 150, lunge: 4, reaction: 'down', push: 8, lift: 2.4, side: 1, height: 'mid', stop: 0.15, heavy: true, leap: true, next: { light: 'shieldEdge', heavy: 'shieldSlam' } },
+
   // The thug. Slow wind-ups that can be read, then a fast strike.
   thugStraight: { clip: 'thugStraight', damage: 9, posture: 24, range: 1.08, reach: 1.5, arc: 60, lunge: 1.5, reaction: 'head', push: 2.8, lift: 0, side: -1, height: 'high', stop: 0.07, limb: 'handR', next: {} },
   thugSwing: { clip: 'thugSwing', damage: 14, posture: 36, range: 0.9, reach: 1.45, arc: 120, lunge: 1.5, reaction: 'stagger', push: 3.8, lift: 0, side: -1, height: 'high', stop: 0.09, limb: 'handL', heavy: true, next: {} },
@@ -212,6 +232,9 @@ export const MOVES: Record<MoveName, Move> = {
   thugBackSlash: { clip: 'thugBackSlash', armed: true, damage: 11, posture: 26, range: 0.92, reach: 1.38, arc: 120, lunge: 1.6, reaction: 'body', push: 2.8, lift: 0, side: -1, height: 'mid', stop: 0.09, next: {} },
   thugChop: { clip: 'thugChop', armed: true, damage: 17, posture: 42, range: 0.98, reach: 1.42, arc: 50, lunge: 1.9, reaction: 'stagger', push: 3.4, lift: 0, side: 1, height: 'high', stop: 0.12, heavy: true, next: {} },
   thugStab: { clip: 'thugStab', armed: true, damage: 14, posture: 30, range: 1.02, reach: 1.5, arc: 44, lunge: 2.4, reaction: 'stagger', push: 3.6, lift: 0, side: 1, height: 'mid', stop: 0.1, heavy: true, next: {} },
+  // From behind a shield. The charge cannot be blocked.
+  thugBash: { clip: 'thugBash', armed: true, damage: 9, posture: 34, range: 0.96, reach: 1.42, arc: 80, lunge: 1.8, reaction: 'stagger', push: 5.2, lift: 0, side: 1, height: 'mid', stop: 0.1, heavy: true, next: {} },
+  thugCharge: { clip: 'thugCharge', armed: true, damage: 14, posture: 0, range: 0.9, reach: 1.5, arc: 70, lunge: 4.2, reaction: 'down', push: 6.5, lift: 2, side: 1, height: 'mid', stop: 0.13, heavy: true, leap: true, unblockable: true, next: {} },
   thugFlick: { clip: 'thugFlick', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 1.6, lift: 0, side: 1, height: 'mid', stop: 0.05, effect: 'toss', next: {} },
   thugShoot: { clip: 'thugAim', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 2.4, lift: 0, side: 1, height: 'mid', stop: 0.06, effect: 'shoot', next: {} },
 };
@@ -254,6 +277,19 @@ export const COMBAT = {
   /** Fighters face each other and step sideways inside this distance. */
   engageDistance: 4.2,
   minDistance: 0.74,
+  /** Opponents keep this far from each other. */
+  elbowRoom: 0.8,
+  /** Blows this wide, in degrees, go through everyone in reach. The others take this share. */
+  wideArc: 110,
+  wideShare: 0.75,
+  /** A shield covers this much to each side, in degrees, and lets heavy blows wear its bearer down faster. */
+  shieldArc: 62,
+  shieldHeavy: 1.5,
+  /** A flying body this fast, in m/s, knocks over who it meets. Slower, it only makes him stumble. */
+  bowlSpeed: 3.6,
+  bowlDamage: 12,
+  /** Seconds before she looks at someone else by herself. */
+  switchDelay: 0.45,
 
   /** Guns. Inside `pointBlank` metres she shoots from the hip and cannot miss. */
   pointBlank: 1.65,

@@ -48,7 +48,7 @@ export class Ragdoll {
   private time = 0;
 
   constructor(
-    private readonly rig: Rig,
+    readonly rig: Rig,
     private readonly world: World,
     velocity: { x: number; y: number; z: number },
     /** Speed every part had in the last moment of the animation, in m/s. It is carried into the fall. */

@@ -12,31 +12,46 @@ export interface Temper {
   tough?: boolean;
   /** Multiplies the damage of his strikes. */
   force?: number;
+  /** Lets the others go first, as long as there are others. */
+  patient?: number;
 }
-export type LookName = 'cook' | 'runner' | 'shooter' | 'bruiser' | 'boss';
+export type LookName = 'cook' | 'porter' | 'runner' | 'blade' | 'shooter' | 'spotter' | 'bruiser' | 'guard' | 'boss';
 /** A place on the way where one of them waits. `area` is the roof he stays on: x and z from, x and z to. */
-export interface Post { at: [number, number, number]; facing: number; area: [number, number, number, number] }
+export interface Post { at: [number, number, number]; facing: number; area: [number, number, number, number]; /** How many wait here. */ men?: number }
 export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post; /** One of these is picked for every take. */ brings?: (WeaponKind | null)[] }
 
 export interface Door { at: [number, number, number]; facing: number }
 
-const CREW: Role[] = [
-  { look: 'cook', health: 72, hold: null, brings: ['wok', 'knife', null], temper: { calm: 0.9, nimble: 0.75, force: 1.15 } },
-  { look: 'runner', health: 64, hold: null, brings: ['shuriken', 'knife', null], temper: { calm: 0.55, nimble: 1.35, force: 1.1 } },
-  { look: 'shooter', health: 70, hold: 'pistol', brings: ['pistol', 'revolver', 'laserpistol'], temper: { calm: 0.8, nimble: 0.9, force: 1.15 } },
-  { look: 'bruiser', health: 122, hold: null, brings: ['baton', null], temper: { calm: 0.95, nimble: 0.6, tough: true, force: 1.45 } },
-];
-const BOSS: Role = { look: 'boss', health: 140, hold: 'smg', brings: ['katana', 'smg', 'laserrifle', 'shotgun', 'rifle'], temper: { calm: 0.6, nimble: 1.25, tough: true, force: 1.35 } };
+/** Everyone who can turn up, by what he adds to a group. */
+const CREW: Record<Exclude<LookName, 'boss'>, Role> = {
+  // Plain fighters.
+  cook: { look: 'cook', health: 62, hold: null, brings: ['wok', 'knife', null], temper: { calm: 0.9, nimble: 0.75, force: 1.05 } },
+  porter: { look: 'porter', health: 60, hold: null, brings: ['bottle', null], temper: { calm: 0.8, nimble: 0.8 } },
+  // Quick, hard to pin down.
+  runner: { look: 'runner', health: 52, hold: null, brings: ['shuriken', 'knife', null], temper: { calm: 0.55, nimble: 1.35 } },
+  blade: { look: 'blade', health: 64, hold: 'katana', brings: ['katana'], temper: { calm: 0.7, nimble: 1.25, force: 1.05 } },
+  // Shoot from the back.
+  shooter: { look: 'shooter', health: 56, hold: 'pistol', brings: ['pistol', 'revolver', 'laserpistol'], temper: { calm: 0.8, nimble: 0.9 } },
+  spotter: { look: 'spotter', health: 52, hold: 'smg', brings: ['smg', 'rifle'], temper: { calm: 0.9, nimble: 0.8 } },
+  // Hard to move.
+  bruiser: { look: 'bruiser', health: 108, hold: null, brings: ['baton', null], temper: { calm: 0.95, nimble: 0.6, tough: true, force: 1.35 } },
+  guard: { look: 'guard', health: 66, hold: 'shield', brings: ['shield'], temper: { calm: 1, nimble: 0.45, force: 1.05 } },
+};
+const BOSS: Role = { look: 'boss', health: 135, hold: 'smg', brings: ['katana', 'smg', 'laserrifle', 'shotgun', 'rifle'], temper: { calm: 0.6, nimble: 1.25, tough: true, force: 1.3, patient: 0.8 } };
+
+/** How many come together, one number for each group. The boss is the last man of the last one. */
+const ROOM_GROUPS = [1, 2, 3, 3];
 
 export type Grade = 'D' | 'C' | 'B' | 'A' | 'S';
 export interface Result { won: boolean; down: number; of: number; seconds: number; hits: number; moves: number; points: number; grade: Grade; flow?: number }
 
 /**
- * One take: a line of opponents who come in one after the other, in a new order every time.
- * Keeps count of what the end card shows.
+ * One take: groups of opponents, one after the other, in a new order every time. Keeps count of
+ * what the end card shows.
  */
 export class Take {
-  cast: Role[] = [];
+  groups: Role[][] = [];
+  /** The group she is fighting. */
   index = 0;
   seconds = 0;
   hits = 0;
@@ -56,43 +71,56 @@ export class Take {
   constructor(
     readonly doors: readonly Door[],
     private readonly random: () => number,
-    /** With posts they wait along a route, one each, and the boss at the end of it. */
+    /** With posts they wait along a route, one group each, and the boss at the end of it. */
     private readonly posts: readonly Post[] = [],
   ) {
     this.reset();
   }
 
+  /** Everyone, in order. */
+  get cast() {
+    return this.groups.flat();
+  }
+  get group() {
+    return this.groups[this.index];
+  }
+  get last() {
+    return this.index === this.groups.length - 1;
+  }
+
   reset() {
-    const crew = [...CREW];
-    for (let i = crew.length - 1; i > 0; i--) {
-      const j = Math.floor(this.random() * (i + 1));
-      [crew[i], crew[j]] = [crew[j], crew[i]];
+    const sizes = this.posts.length ? this.posts.map((p) => p.men ?? 1) : ROOM_GROUPS;
+    const pick = <T>(list: T[]) => list.splice(Math.floor(this.random() * list.length), 1)[0];
+    const { cook, porter, runner, blade, shooter, spotter, bruiser, guard } = CREW;
+    // Every group mixes: never two guns, two swords or two heavy men side by side.
+    const kinds = [[cook, porter], [runner, blade], [shooter, spotter], [bruiser, guard]];
+    const line: Role[][] = [];
+    let opening = true;
+    for (const [g, size] of sizes.entries()) {
+      const group: Role[] = [];
+      const open = kinds.filter((k) => k.length), boss = g === sizes.length - 1;
+      for (let i = 0; i < size - (boss ? 1 : 0); i++) {
+        // The first man is a plain one with empty hands, so the take opens with fists.
+        const from = opening ? kinds[0] : open.length ? pick(open) : kinds.find((k) => k.length);
+        opening = false;
+        if (from?.length) group.push(pick(from));
+      }
+      if (boss) group.push(BOSS);
+      line.push(group);
     }
-    // The first man comes with empty hands, so the take opens with fists.
-    if (crew[0].hold) [crew[0], crew[1]] = [crew[1], crew[0]];
-    this.cast = [...crew, BOSS].map((r, i) => ({ ...r, hold: i && r.brings ? r.brings[Math.floor(this.random() * r.brings.length)] : null }));
-    if (this.posts.length) {
-      const line = [...this.cast.slice(0, this.posts.length - 1), this.cast[this.cast.length - 1]];
-      this.cast = line.map((r, i) => ({ ...r, post: this.posts[i] }));
-    }
+    this.groups = line.map((group, g) => group.map((r) => ({ ...r, post: this.posts[g], hold: g && r.brings ? r.brings[Math.floor(this.random() * r.brings.length)] : null })));
     this.passed = this.flow = this.falls = 0;
     this.index = this.seconds = this.hits = this.lost = this.reads = this.since = 0;
     this.moves.clear();
     this.won = false;
   }
 
-  get role() {
-    return this.cast[this.index];
-  }
-  get last() {
-    return this.index === this.cast.length - 1;
-  }
-
-  /** The way in that is not right next to her. */
-  door(from: { x: number; z: number }) {
-    const far = this.doors.filter((d) => Math.hypot(d.at[0] - from.x, d.at[2] - from.z) > 3.4);
-    const list = far.length ? far : this.doors;
-    return list[Math.floor(this.random() * list.length)];
+  /** A way in that is not right next to her, and that nobody is walking through. */
+  door(from: { x: number; z: number }, busy: readonly { x: number; z: number }[] = []) {
+    const free = this.doors.filter((d) => !busy.some((b) => Math.hypot(d.at[0] - b.x, d.at[2] - b.z) < 1.3));
+    const far = free.filter((d) => Math.hypot(d.at[0] - from.x, d.at[2] - from.z) > 3.4);
+    const list = far.length ? far : free;
+    return list.length ? list[Math.floor(this.random() * list.length)] : null;
   }
 
   tick(dt: number, fight: Fight) {
@@ -116,20 +144,19 @@ export class Take {
   }
 
   result(fight: Fight): Result {
-    const down = Math.min(this.index + (this.won ? 1 : 0), this.cast.length);
-    const run = this.posts.length > 0;
+        const run = this.posts.length > 0;
     // On a route the way counts too: links in one flow, and staying out of the street.
     const points = this.won ? Math.max(0, score(this.seconds, this.lost, this.moves.size, this.reads + (run ? this.flow * 1.4 : 0), run ? ROUTE : ROOM) - this.passed * 14 - this.falls * 5) : 0;
-    return { won: this.won, down: this.won ? down : fight.knockouts, of: this.cast.length, seconds: this.seconds, hits: this.hits, moves: this.moves.size, points, grade: grade(points), flow: run ? this.flow : undefined };
+    return { won: this.won, down: fight.knockouts, of: this.cast.length, seconds: this.seconds, hits: this.hits, moves: this.moves.size, points, grade: grade(points), flow: run ? this.flow : undefined };
   }
 }
 
 /** 0 to 100. Not getting hit and not repeating yourself count most, then pace and reading him. */
 interface Par { moves: number; quick: number; slow: number; reads: number }
-const ROOM: Par = { moves: 19, quick: 70, slow: 180, reads: 22 };
-const ROUTE: Par = { moves: 19, quick: 75, slow: 200, reads: 22 };
+const ROOM: Par = { moves: 22, quick: 90, slow: 230, reads: 26 };
+const ROUTE: Par = { moves: 22, quick: 95, slow: 240, reads: 26 };
 export function score(seconds: number, lost: number, moves: number, reads: number, par: Par = ROOM) {
-  return Math.round(36 * clamp(1 - lost / 120, 0, 1) + 32 * clamp(moves / par.moves, 0, 1) + 16 * clamp(1 - (seconds - par.quick) / (par.slow - par.quick), 0, 1) + 16 * clamp(reads / par.reads, 0, 1));
+  return Math.round(36 * clamp(1 - lost / 150, 0, 1) + 32 * clamp(moves / par.moves, 0, 1) + 16 * clamp(1 - (seconds - par.quick) / (par.slow - par.quick), 0, 1) + 16 * clamp(reads / par.reads, 0, 1));
 }
 export function grade(points: number): Grade {
   return points >= 86 ? 'S' : points >= 70 ? 'A' : points >= 52 ? 'B' : points >= 34 ? 'C' : 'D';

@@ -110,6 +110,13 @@ export class Fighter {
     this.enter('free', null);
   }
 
+  /** Plays a clip while he stays free to do anything. */
+  perform(clip: string) {
+    this.action = { id: nextId++, clip, mirror: false, time: 0, fade: 0.2 };
+    this.time = 0;
+    this.flourish = this.duration;
+  }
+
   attack(name: MoveName, aim: number, power = 1) {
     this.enter('attack', MOVES[name].clip, { fade: name.startsWith('thug') ? 0.14 : 0.07 });
     this.moveName = name;
@@ -154,7 +161,13 @@ export class Fighter {
   defence(clip: 'block' | 'parry' | 'blockHit') {
     const style = this.melee?.style;
     if (!style) return clip;
+    if (style === 'shield') return clip === 'parry' ? 'shieldParry' : 'shieldBlock';
     return `${style === 'katana' ? 'katana' : 'club'}${clip === 'parry' ? 'Parry' : 'Block'}`;
+  }
+
+  /** Behind a shield that is up. It is not while he strikes, or when he has lost his balance. */
+  get shielded() {
+    return this.melee?.style === 'shield' && (['free', 'guard', 'parry'].includes(this.state) || (this.state === 'attack' && this.time < this.moment('hit') - 0.12));
   }
 
   /** Still points the gun for a moment after the last round. */
