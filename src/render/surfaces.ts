@@ -131,6 +131,22 @@ function baked(kind: Surface) {
   return made;
 }
 
+/** Built again when the player changes how fine surfaces are. */
+let detail: 0 | 1 | 2 = 1;
+const dressed = new Set<() => void>();
+export function surfaceDetail(level: 0 | 1 | 2) {
+  if (level === detail) return;
+  detail = level;
+  for (const again of dressed) again();
+}
+/** Runs now, and again after each change of detail. */
+export function whenDetailed(dress: () => void) {
+  dressed.add(dress);
+  dress();
+}
+/** How deep the hollows look, in metres. */
+const DEPTH: Record<Surface, number> = { brick: 0.022, concrete: 0.012, plaster: 0.01, metal: 0.008, wood: 0.014, tar: 0.012, tile: 0.01 };
+
 /** The true flat direction of the face, whatever the vertex normals say. */
 const faceNormal = () => normalize(dFdx(positionWorld).cross(dFdy(positionWorld)));
 
@@ -143,13 +159,32 @@ export function surfaceNodes(kind: Surface, strength = 1): SurfaceNodes {
   const raw = faceNormal(), n = raw.mul(raw.dot(cameraRay()).greaterThan(0).select(float(-1), float(1)));
   const a = n.abs(), p = positionWorld.div(metres);
   const up = a.y.greaterThan(0.6), sideways = a.x.greaterThan(a.z);
-  const at = up.select(p.xz, sideways.select(p.zy, p.xy)) as unknown as Node<'vec2'>;
-  const map = texture(look, at), bump = texture(relief, at).xy.mul(2).sub(1).mul(strength);
+  let at = up.select(p.xz, sideways.select(p.zy, p.xy)) as unknown as Node<'vec2'>;
+  if (detail === 2) {
+    // Hollows shift behind their edges as she walks past: two steps down the line of sight.
+    const eye = normalize(cameraRay()), slide = up.select(eye.xz, sideways.select(eye.zy, eye.xy)).div(eye.dot(n).abs().max(0.32)).mul(DEPTH[kind] / metres);
+    const near = smoothstep(float(13), float(6), cameraRay().length());
+    const first = texture(look, at).b.oneMinus();
+    const second = texture(look, at.add(slide.mul(first).mul(near)) as never).b.oneMinus();
+    at = at.add(slide.mul(first.add(second).mul(0.5)).mul(near)) as unknown as Node<'vec2'>;
+  }
+  const map = texture(look, at);
+  let bump: Node<'vec2'> = (detail ? texture(relief, at).xy.mul(2).sub(1).mul(strength) : vec3(0).xy) as unknown as Node<'vec2'>;
+  let light: Node<'float'> = map.r.mul(1.6) as unknown as Node<'float'>, rough: Node<'float'> = map.g as unknown as Node<'float'>;
+  if (detail === 2) {
+    // The same material again, much smaller and turned, so there is grain to see from close by.
+    const close = smoothstep(float(7), float(1.5), cameraRay().length()), small = at.yx.mul(vec3(5.3, -5.3, 0).xy).add(0.37) as unknown as Node<'vec2'>;
+    bump = bump.add(texture(relief, small).xy.mul(2).sub(1).mul(0.34 * strength).mul(close)) as unknown as Node<'vec2'>;
+    const fine = texture(look, small);
+    light = light.mul(fine.r.mul(1.6).sub(0.9).mul(0.3).mul(close).add(1)).mul(map.b.mul(0.5).add(0.62).min(1)) as unknown as Node<'float'>;
+    // Greasy and dusty patches: no wall shines the same all over.
+    const patch = mx_noise_float(positionWorld.mul(0.9)).mul(0.13).add(mx_noise_float(positionWorld.mul(3.7)).mul(0.07));
+    rough = rough.add(patch).add(fine.g.sub(0.6).mul(0.22).mul(close)).clamp(0.05, 1) as unknown as Node<'float'>;
+  }
   const lean = up.select(vec3(bump.x, 0, bump.y), sideways.select(vec3(0, bump.y, bump.x), vec3(bump.x, bump.y, 0))) as unknown as Node<'vec3'>;
   const world = normalize(n.add(lean));
   return {
-    light: map.r.mul(1.6) as unknown as Node<'float'>,
-    rough: map.g as unknown as Node<'float'>,
+    light, rough,
     normal: normalize(cameraViewMatrix.transformDirection(world)) as unknown as Node<'vec3'>,
     up: smoothstep(float(0.6), float(0.9), n.y) as unknown as Node<'float'>,
   };
@@ -158,7 +193,8 @@ const cameraRay = () => positionWorld.sub(cameraPosition);
 
 /** Painted vertex colour with the relief of a real material, and rain on it when it is outside. */
 export function surfaceMaterial(kind: Surface, o: { wet?: number; strength?: number; metal?: number } = {}) {
-  const m = new THREE.MeshStandardNodeMaterial({ vertexColors: false, metalness: o.metal ?? (kind === 'metal' ? 0.35 : 0) });
+  const m = new THREE.MeshStandardNodeMaterial({ vertexColors: false, metalness: o.metal ?? (kind === 'metal' ? 0.45 : 0) });
+  whenDetailed(() => {
   const s = surfaceNodes(kind, o.strength ?? 0.75);
   const dirt = mx_noise_float(positionWorld.mul(vec3(0.55, 0.9, 0.55))).mul(0.14).add(1);
   let tint: Node<'vec3'> = attribute<'vec3'>('color', 'vec3').mul(s.light).mul(dirt) as unknown as Node<'vec3'>;
@@ -174,5 +210,7 @@ export function surfaceMaterial(kind: Surface, o: { wet?: number; strength?: num
   m.colorNode = tint;
   m.roughnessNode = rough;
   m.normalNode = normal;
+  m.needsUpdate = true;
+  });
   return m;
 }

@@ -1,10 +1,10 @@
 import type { MenuCommand } from '../input/input';
 import type { Settings } from '../core/settings';
+import { GraphicsPage, type GraphicsHost } from './graphicsPage';
 
 type Row =
   | { kind: 'range'; key: 'mouseSensitivity' | 'stickSensitivity' | 'fieldOfView' | 'cameraMotion' | 'volume'; label: string; min: number; max: number; step: number; show: (v: number) => string }
-  | { kind: 'toggle'; key: 'invertY' | 'rumble'; label: string }
-  | { kind: 'choice'; key: 'quality'; label: string; options: [Settings['quality'], string][] };
+  | { kind: 'toggle'; key: 'invertY' | 'rumble'; label: string };
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -16,7 +16,6 @@ const ROWS: Row[] = [
   { kind: 'range', key: 'cameraMotion', label: 'Camera motion', min: 0, max: 1, step: 0.1, show: percent },
   { kind: 'range', key: 'volume', label: 'Sound', min: 0, max: 1, step: 0.1, show: percent },
   { kind: 'toggle', key: 'rumble', label: 'Controller rumble' },
-  { kind: 'choice', key: 'quality', label: 'Graphics quality', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
 ];
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') => {
@@ -49,6 +48,8 @@ export interface MenuActions {
   opponents: number | null;
   setOpponents: (n: number) => void;
   settingsChanged: () => void;
+  graphicsChanged: () => void;
+  report: GraphicsHost['report'];
 }
 
 /** Title and pause screens. Native controls, so mouse, keyboard and controller all work. */
@@ -64,6 +65,9 @@ export class Menu {
   private readonly crowd = el('div', 'places');
   private readonly settingsPanel = el('div', 'settings');
   private readonly settingsButton = el('button', '', 'Settings') as HTMLButtonElement;
+  private readonly graphicsButton = el('button', '', 'Graphics') as HTMLButtonElement;
+  private readonly page: GraphicsPage;
+  private readonly column = el('div', 'column');
   private refreshers: (() => void)[] = [];
 
   constructor(
@@ -71,7 +75,9 @@ export class Menu {
     private readonly settings: Settings,
     private readonly actions: MenuActions,
   ) {
-    const column = el('div', 'column');
+    const { column } = this;
+    this.page = new GraphicsPage(settings.graphics, { changed: actions.graphicsChanged, report: actions.report, close: () => this.openGraphics(false) });
+    this.graphicsButton.addEventListener('click', () => this.openGraphics(true));
     this.startButton.addEventListener('click', () => actions.start());
     this.restartButton.addEventListener('click', () => actions.restart());
     this.filmButton.addEventListener('click', () => actions.film());
@@ -107,8 +113,8 @@ export class Menu {
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.filmButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.levelButton, this.editorButton, this.settingsButton, this.settingsPanel);
-    this.root.append(column);
+    column.append(this.heading, this.startButton, this.restartButton, this.filmButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.levelButton, this.editorButton, this.graphicsButton, this.settingsButton, this.settingsPanel);
+    this.root.append(column, this.page.root);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {
       const map: Record<string, MenuCommand> = { ArrowUp: 'up', ArrowDown: 'down' };
@@ -121,8 +127,16 @@ export class Menu {
     this.show('title');
   }
 
+  private openGraphics(open: boolean) {
+    this.column.hidden = open;
+    this.page.show(open);
+    if (!open) this.graphicsButton.focus({ preventScroll: true });
+  }
+
   show(mode: 'title' | 'paused' | 'hidden') {
     this.root.dataset.mode = mode;
+    this.column.hidden = false;
+    this.page.show(false);
     this.root.inert = mode === 'hidden';
     if (mode === 'hidden') return;
     this.heading.textContent = mode === 'title' ? 'One Take' : 'Paused';
@@ -145,7 +159,8 @@ export class Menu {
       if (current && index >= 0 && !(current instanceof HTMLSelectElement)) current.click();
       else if (index < 0) this.startButton.click();
     } else if (command === 'back') {
-      if (!this.settingsPanel.hidden) {
+      if (!this.page.root.hidden) this.openGraphics(false);
+      else if (!this.settingsPanel.hidden) {
         this.toggleSettings(false);
         this.settingsButton.focus();
       } else if (this.root.dataset.mode === 'paused') this.actions.start();
@@ -189,7 +204,7 @@ export class Menu {
         });
         this.refreshers.push(refresh);
         line.append(input, value);
-      } else if (row.kind === 'toggle') {
+      } else {
         const input = el('input');
         input.type = 'checkbox';
         this.refreshers.push(() => (input.checked = this.settings[row.key]));
@@ -198,15 +213,6 @@ export class Menu {
           this.actions.settingsChanged();
         });
         line.append(input);
-      } else {
-        const select = el('select');
-        for (const [value, text] of row.options) select.add(new Option(text, value));
-        this.refreshers.push(() => (select.value = this.settings.quality));
-        select.addEventListener('change', () => {
-          this.settings.quality = select.value as Settings['quality'];
-          this.actions.settingsChanged();
-        });
-        line.append(select);
       }
       this.settingsPanel.append(line);
     }

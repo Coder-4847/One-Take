@@ -1,9 +1,9 @@
-import type { Mood, Vec3 } from '../world/stageTypes';
+import type { Mood } from '../world/stageTypes';
 
 /** The light of a place, without its own lamps. One mood per chapter keeps a chapter in one colour. */
 export type MoodName = 'neon' | 'lantern' | 'cold' | 'moon' | 'dusk' | 'fog';
 type Light = Omit<Mood, 'lamps' | 'roaming'> & { label: string };
-const NIGHT = { low: [0.115, 0.075, 0.125], high: [0.012, 0.02, 0.048], cloudLow: [0.3, 0.125, 0.15], cloudHigh: [0.035, 0.045, 0.085] } satisfies Record<string, Vec3>;
+const NIGHT = { low: [0.115, 0.075, 0.125], high: [0.012, 0.02, 0.048], cloudLow: [0.3, 0.125, 0.15], cloudHigh: [0.035, 0.045, 0.085], moon: { at: [-0.42, 0.62, -0.66], size: 0.045, hue: [0.85, 0.92, 1] } } satisfies Mood['sky'];
 
 export const MOODS: Record<MoodName, Light> = {
   neon: {
@@ -24,12 +24,12 @@ export const MOODS: Record<MoodName, Light> = {
   moon: {
     label: 'Moonlight', background: 0x070c18, fog: { color: 0x141c30, near: 14, far: 84 },
     hemi: { sky: 0x6f8cc4, ground: 0x2c3a4c, intensity: 1.35 }, key: { color: 0xbcd2ff, intensity: 3.3, from: [-12, 18, -7], area: 16, depth: 54 }, rim: { color: 0xffa45e, intensity: 0.8, from: [12, 4, 8] },
-    exposure: 1.16, shadows: [0.78, 0.92, 1.22], lights: [0.98, 1, 1.05], bloom: 0.4, sky: { low: [0.05, 0.075, 0.14], high: [0.008, 0.014, 0.04], cloudLow: [0.13, 0.16, 0.26], cloudHigh: [0.03, 0.045, 0.1] },
+    exposure: 1.16, shadows: [0.78, 0.92, 1.22], lights: [0.98, 1, 1.05], bloom: 0.4, sky: { low: [0.05, 0.075, 0.14], high: [0.008, 0.014, 0.04], cloudLow: [0.13, 0.16, 0.26], cloudHigh: [0.03, 0.045, 0.1], moon: { at: [-0.5, 0.75, -0.45], size: 0.06, hue: [0.9, 0.96, 1] } },
   },
   dusk: {
     label: 'Last sun', background: 0x3a2430, fog: { color: 0x6b4038, near: 18, far: 100 },
     hemi: { sky: 0x9a86b4, ground: 0x9c5a3a, intensity: 1.45 }, key: { color: 0xffa860, intensity: 4.4, from: [-17, 9, 9], area: 16, depth: 54 }, rim: { color: 0x7fa0ff, intensity: 1.2, from: [14, 7, -9] },
-    exposure: 1.02, shadows: [0.92, 0.88, 1.16], lights: [1.1, 0.99, 0.84], bloom: 0.34, sky: { low: [0.95, 0.42, 0.18], high: [0.12, 0.14, 0.34], cloudLow: [1, 0.5, 0.3], cloudHigh: [0.42, 0.22, 0.32] },
+    exposure: 1.02, shadows: [0.92, 0.88, 1.16], lights: [1.1, 0.99, 0.84], bloom: 0.34, sky: { low: [0.95, 0.42, 0.18], high: [0.12, 0.14, 0.34], cloudLow: [1, 0.5, 0.3], cloudHigh: [0.42, 0.22, 0.32], moon: { at: [-0.85, 0.2, 0.45], size: 0.055, hue: [1.6, 0.75, 0.3] } },
   },
   fog: {
     label: 'Grey fog', background: 0x5c666b, fog: { color: 0x5c666b, near: 5, far: 34 },

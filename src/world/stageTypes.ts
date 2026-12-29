@@ -71,9 +71,13 @@ export interface Mood {
   shadows: Vec3;
   lights: Vec3;
   bloom: number;
+  /** How much of the light shows in the air. 1 when not given. */
+  haze?: number;
+  /** Strength of the light that comes from the surroundings. 1 when not given. */
+  surroundings?: number;
   /** The key light and its shadows travel with her, for places too big for one shadow map. */
   roaming?: boolean;
-  sky?: { low: Vec3; high: Vec3; cloudLow: Vec3; cloudHigh: Vec3 };
+  sky?: { low: Vec3; high: Vec3; cloudLow: Vec3; cloudHigh: Vec3; moon?: { at: Vec3; size: number; hue: Vec3 } };
 }
 
 export interface StageData {

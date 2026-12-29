@@ -151,7 +151,7 @@ export class LevelScene {
       discard(this.shell.group);
     }
     this.shell = next;
-    next.setQuality(this.view.mirror);
+    next.setQuality(this.view.mirror, this.view.particles);
     this.view.scene.add(next.group);
     const [w, d] = level.size, lines: number[] = [];
     for (let x = -Math.floor(w / 2); x <= w / 2; x++) lines.push(x, 0, -d / 2, x, 0, d / 2);
@@ -285,7 +285,7 @@ export class LevelScene {
     this.shell?.update(dt, []);
     this.shell?.cutaway(this.view.camera.position);
   }
-  setQuality(mirror: number) {
-    this.shell?.setQuality(mirror);
+  setQuality(mirror: number, particles = 1) {
+    this.shell?.setQuality(mirror, particles);
   }
 }

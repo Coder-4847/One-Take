@@ -539,7 +539,7 @@ function litter(b: ShellBuilder) {
 
 export interface ShellSet {
   group: THREE.Group;
-  setQuality: (reflections: number) => void;
+  setQuality: (reflections: number, particles?: number) => void;
   update: (dt: number, bodies: readonly { x: number; z: number; speed: number; facing: number }[]) => void;
   jolt: Dressing['jolt'];
   /** Hides walls the camera looks through from outside, and what is between it and the ground. */
@@ -633,10 +633,10 @@ export function buildShell(stage: StageData): ShellSet {
   return {
     group,
     jolt: extra.jolt,
-    setQuality: (mirror) => {
+    setQuality: (mirror, amount = 1) => {
       floor.setQuality(mirror);
-      if (!s.rain || mirror === level) return;
-      level = mirror;
+      if (!s.rain || amount === level) return;
+      level = amount;
       for (const old of [rain, drops]) if (old) {
         group.remove(old);
         old.geometry.dispose();
@@ -644,8 +644,8 @@ export function buildShell(stage: StageData): ShellSet {
         old.dispose();
       }
       const size = (s.size[0] * s.size[1]) / 320;
-      rain = rainfall(mirror === 0 ? 500 : mirror < 0.5 ? 1100 : 1900);
-      drops = splashes(Math.round(Math.min(2400, (mirror === 0 ? 300 : mirror < 0.5 ? 700 : 1300) * size)), [{ box: [-s.size[0] / 2, -s.size[1] / 2, s.size[0] / 2, s.size[1] / 2], height: 0 }]);
+      rain = rainfall([600, 1700, 3400][amount]);
+      drops = splashes(Math.round(Math.min(4000, [300, 1100, 2200][amount] * size)), [{ box: [-s.size[0] / 2, -s.size[1] / 2, s.size[0] / 2, s.size[1] / 2], height: 0 }]);
       group.add(rain, drops);
     },
     update: (dt, bodies) => {

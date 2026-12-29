@@ -7,7 +7,7 @@ import { BUILDINGS, ROOFTOPS, type Building } from '../world/rooftops';
 import type { Mood } from '../world/stageTypes';
 import { box, canvasTexture, flat, neon, steam, type BarSet, type Sign } from './barSet';
 import { paint } from './stageMesh';
-import { surfaceMaterial, surfaceNodes } from './surfaces';
+import { surfaceMaterial, surfaceNodes, whenDetailed } from './surfaces';
 
 type V3 = [number, number, number];
 const random = seededRandom(4847);
@@ -21,6 +21,7 @@ const cylinder = (at: V3, r0: number, r1: number, h: number, hex: number, sides 
 /** A room behind every window: walls, floor and a lamp with true depth, worked out per pixel without any geometry. */
 export function facadeMaterial(kind: Building['wall']) {
   const m = new THREE.MeshStandardNodeMaterial();
+  whenDetailed(() => {
   const s = surfaceNodes(kind, 0.8), info = attribute<'vec4'>('info', 'vec4'), n = normalWorldGeometry;
   const seed = info.z, lit = info.w;
   const tangent = vec3(n.z, 0, n.x.negate());
@@ -79,6 +80,8 @@ export function facadeMaterial(kind: Building['wall']) {
   m.roughnessNode = mix(mix(s.rough.mul(0.72), float(0.45), rim), float(0.08), glass);
   m.normalNode = s.normal;
   m.emissiveNode = room.mul(glass).mul(power).mul(1.25);
+  m.needsUpdate = true;
+  });
   return m;
 }
 
@@ -112,7 +115,16 @@ export function sky(o: NonNullable<Mood['sky']> = { low: [0.115, 0.075, 0.125], 
   const cloud = smoothstep(float(-0.15), float(0.55), mx_noise_float(vec3(flow, 1)).add(mx_noise_float(vec3(flow.mul(2.6), 5)).mul(0.45)).add(mx_noise_float(vec3(flow.mul(6.1), 8)).mul(0.2)));
   const night = mix(vec3(...o.low), vec3(...o.high), smoothstep(float(-0.02), float(0.5), h));
   const lit = mix(vec3(...o.cloudLow), vec3(...o.cloudHigh), smoothstep(float(0), float(0.6), h));
-  m.colorNode = mix(night, lit, cloud.mul(0.85));
+  // Stars where the clouds leave room, and a moon that lights the clouds around it far more brightly than any lamp.
+  const grid = d.mul(85), cell = grid.floor(), star = hash(cell.x.mul(17.1).add(cell.y.mul(311.7)).add(cell.z.mul(74.3)).add(9000));
+  const twinkle = sin(time.mul(star.mul(5).add(1)).add(star.mul(700))).mul(0.3).add(0.7);
+  const stars = step(0.986, star).mul(smoothstep(float(0.34), float(0.05), grid.fract().sub(0.5).length())).mul(smoothstep(float(0.05), float(0.4), h)).mul(twinkle).mul(cloud.oneMinus().pow(2)).mul(1.5);
+  const at = normalize(vec3(...(o.moon?.at ?? [0, -1, 0]))), size = o.moon?.size ?? 0.05, toMoon = d.dot(at).clamp(-1, 1).acos();
+  const face = mx_noise_float(d.mul(60)).mul(0.14).add(mx_noise_float(d.mul(150)).mul(0.07)).add(0.95);
+  const thin = cloud.mul(0.82).oneMinus(), hue = vec3(...(o.moon?.hue ?? [0, 0, 0]));
+  const disc = smoothstep(float(size), float(size * 0.93), toMoon).mul(face).mul(thin).mul(9);
+  const halo = float(0.012).div(toMoon.mul(toMoon).mul(3).add(0.03)).mul(cloud.mul(1.5).add(0.35));
+  m.colorNode = mix(night.add(stars), lit, cloud.mul(0.85)).add(hue.mul(disc.add(halo)));
   // It travels with the camera, so it is never cut off by the far limit.
   m.positionNode = positionLocal.add(cameraPosition);
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 20), m);
@@ -582,17 +594,17 @@ export function buildRoofSet(): BarSet {
     jolt: (_x, _z, power) => {
       gust = Math.max(gust, power);
     },
-    setQuality: (mirror) => {
-      if (mirror === level) return;
-      level = mirror;
+    setQuality: (_, amount = 1) => {
+      if (amount === level) return;
+      level = amount;
       for (const old of [rain, drops]) if (old) {
         group.remove(old);
         old.dispose();
         old.geometry.dispose();
         (old.material as THREE.Material).dispose();
       }
-      rain = rainfall(mirror === 0 ? 500 : mirror < 0.5 ? 1100 : 1900);
-      drops = splashes(mirror === 0 ? 350 : mirror < 0.5 ? 900 : 1700);
+      rain = rainfall([600, 1700, 3400][amount]);
+      drops = splashes([350, 1500, 3000][amount]);
       group.add(rain, drops);
     },
     update: (dt) => {

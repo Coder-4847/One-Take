@@ -15,6 +15,7 @@ import { FixedStep } from './core/fixedStep';
 import { TimeFlow } from './core/timeFlow';
 import { angleDelta, clamp, damp, lerp, lerpAngle, smooth } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
+import { guessPreset, SteadyRate, usePreset } from './core/graphics';
 import { Input } from './input/input';
 import { createFloorProbe, createWorld, TICK } from './physics/physics';
 import { SOUNDSTAGE } from './world/soundstage';
@@ -40,7 +41,8 @@ import { Animator, type AnimatorInput } from './anim/animator';
 import { ClipLibrary } from './anim/library';
 import { CAMERA } from './camera/cameraConfig';
 import { blendShots, CameraRig, titleShot, type Shot } from './camera/cameraRig';
-import { Vector3 } from 'three/webgpu';
+import { Color, type Material, Vector3 } from 'three/webgpu';
+import { floating } from './render/air';
 import { Stage3D } from './render/renderer';
 import { Recorder } from './film/recorder';
 import { FilmPlayer } from './film/player';
@@ -76,7 +78,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const training = place === 'sound';
   const stage = level ? buildLevel(level) : training ? SOUNDSTAGE : place === 'bar' ? NOODLE_BAR : ROOFTOPS;
   const view = new Stage3D(canvas, params.get('renderer') === 'webgl', stage.mood);
-  await view.init(settings.quality);
+  await view.init(settings.graphics);
+  if (!settings.chosen) {
+    // The first visit: a look at the graphics card decides, until the player does.
+    usePreset(settings.graphics, guessPreset(view.card, matchMedia('(pointer: coarse)').matches));
+    view.setGraphics(settings.graphics);
+  }
   view.onLost = () => {
     // WebGL2 is the safer choice after a WebGPU failure. If that fails too, say so.
     if (view.backend === 'WebGPU') {
@@ -130,8 +137,6 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const wetNight = !!bar && (level ? level.rain && level.roof === 'open' : true);
   const room = stage.room ?? ROOM;
   if (bar) {
-    bar.setQuality(view.mirror);
-    view.onMirror = (scale) => bar.setQuality(scale);
     view.scene.add(bar.group);
   }
   const fragile = breakables && new FragileMeshes(breakables.list, breakables.list.filter((f) => f.kind === 'table').length * 9);
@@ -152,6 +157,28 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   sounds.volume = settings.volume;
   view.scene.add(buildStageMesh(stage), body.root, ...(take ? [] : thugs.map((t) => t.animator.rig.root)), effects.group, weapons.group, ...propMeshes);
 
+  effects.wet = wetNight;
+  const speck = new Color(stage.mood?.key.color ?? 0xffe2bd).getHex();
+  let floats: ReturnType<typeof floating> | null = null;
+  const detail = () => {
+    bar?.setQuality(view.mirror, view.particles);
+    effects.particles = view.particles;
+    if (floats) {
+      view.scene.remove(floats);
+      floats.geometry.dispose();
+      (floats.material as Material).dispose();
+    }
+    floats = view.particles ? floating(view.particles, { hue: speck, embers: (stage.decor?.fires.length ?? 0) || stage.shell === 'bar' ? 0.16 : 0 }) : null;
+    if (floats) view.scene.add(floats);
+  };
+  let known = -1;
+  view.onDetail = () => {
+    if (known !== view.particles) detail();
+    else bar?.setQuality(view.mirror, view.particles);
+    known = view.particles;
+  };
+  view.onDetail(view.mirror, view.particles);
+
   const input = new Input(canvas);
   const hud = new Hud(ui);
   const fightHud = new FightHud(ui, stage.shell === 'roofs' ? 'roofs' : '');
@@ -171,12 +198,17 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   let sprintLatch = false;
   let jumpArmed = false;
   let fps = 60;
+  const steady = new SteadyRate();
+  let lastFrame = 0;
   let frames: number[] = [];
 
   const flow = new TimeFlow();
   let shaken: Fighter | null = null;
   let hum = 0;
   let drama = 0;
+  const rateText = document.createElement('div');
+  rateText.className = 'rate';
+  ui.append(rateText);
   const bars = document.createElement('div');
   bars.className = 'letterbox';
   ui.prepend(bars);
@@ -691,8 +723,17 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     fromEditor: params.get('from') === 'edit',
     settingsChanged: () => {
       saveSettings(settings);
-      view.setQuality(settings.quality);
       sounds.volume = settings.volume;
+    },
+    graphicsChanged: () => {
+      saveSettings(settings);
+      steady.reset();
+      view.setShare(1);
+      view.setGraphics(settings.graphics);
+    },
+    report: () => {
+      const { width, height } = view.renderer.domElement;
+      return { card: view.card, backend: view.backend, rate: fps, width, height };
     },
   });
   input.onDeviceChange = (d) => hud.setDevice(d);
@@ -1084,9 +1125,13 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     flowHud.update(dt, mode === 'playing' && !fightHud.over, fight.parkour.links);
     if (mode === 'playing' && fight.parkour.kind) sounds.ride(fight.parkour.kind, player.speed, dt);
     hud.update(dt, mode === 'playing' && !fightHud.over, input.device === 'keyboard' && !input.locked && !tuning.open);
-    frames.push(dt * 1000);
+    const now = performance.now(), real = (now - lastFrame) / 1000;
+    lastFrame = now;
+    if (settings.graphics.steady && steady.update(real)) view.setShare(steady.share);
+    frames.push(Math.min(real, 1) * 1000);
     if (frames.length >= 30) {
       fps = 1000 / (frames.reduce((s, f) => s + f, 0) / frames.length);
+      rateText.textContent = settings.graphics.showRate ? `${Math.round(fps)}` : '';
       tuning.update({ fps, worstFrame: Math.max(...frames), state: `${player.state} / ${mara.state}`, speed: player.speed, height: player.current.y, backend: view.backend, animation: animator.describe() });
       frames = [];
     }
@@ -1100,7 +1145,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     m.quaternion.copy(props[i].rotation());
   });
 
-  return { recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
+  // The place without its people is what metal and puddles mirror.
+  if (settings.graphics.surroundings || settings.graphics.reflections) view.photograph({ x: spawn.x, y: spawn.y + 1.7, z: spawn.z }, [body.root, effects.group, weapons.group, ...[...crew.values()].map((a) => a.rig.root)]);
+
+  return { settings, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;

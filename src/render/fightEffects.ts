@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { seededRandom } from '../core/math';
+import { Puffs } from './air';
 
 interface Bit {
   p: THREE.Vector3;
@@ -12,17 +13,20 @@ interface Bit {
   life: number;
   gravity: number;
   drag: number;
+  /** Glows as it flies and cools down. Such bits are drawn out along their way. */
+  hot: number;
 }
 interface Flash { mesh: THREE.Mesh; age: number; life: number; from: number; to: number; material: THREE.MeshBasicMaterial; follow?: () => THREE.Vector3; spin: number }
 
 /** A bright line that shoots along its path and is gone. `stay` makes it a ray of light that thins out where it is. */
 interface Beam { stay: boolean; color: THREE.Color; mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; from: THREE.Vector3; to: THREE.Vector3; age: number; life: number; width: number }
 
-const BITS = 420;
+const BITS = 560;
 const HIT = new THREE.Color(0xfff0d2), PARRY = new THREE.Color(0xffc65a), DUST = new THREE.Color(0x8d8478), DANGER = new THREE.Color(0xff3b1f);
 const MUZZLE = new THREE.Color(0xffd08a), BRASS = new THREE.Color(0xd9a441), GLASS = new THREE.Color(0x6fae7a), SIGHT = new THREE.Color(0x7fe3ff), LOCKED = new THREE.Color(0xffffff);
 const VOLT = new THREE.Color(0x6fd0ff);
 const TIMBER = new THREE.Color(0x8a5632), tint = new THREE.Color();
+const DROP = new THREE.Color(0x9fb4c8);
 const SHOCK = new THREE.Color(0x6d6252);
 const tmp = new THREE.Vector3(), across = new THREE.Vector3(), along = new THREE.Vector3(), eye = new THREE.Vector3();
 
@@ -78,6 +82,15 @@ export class FightEffects {
   private readonly light = new THREE.PointLight(0xffb765, 0, 7, 1.6);
   private readonly trails: Trail[] = [];
   private next = 0;
+  private readonly puffs = new Puffs(this.random);
+  private many: 0 | 1 | 2 = 1;
+  /** How many bits and how much smoke, from 0 for few to 2 for most. */
+  set particles(amount: 0 | 1 | 2) {
+    this.many = this.puffs.amount = amount;
+  }
+  /** Smoke and dust in the colour of the place they rise in, and drops where the ground is wet. */
+  smoke = 0x4a4844;
+  wet = false;
 
   constructor() {
     const material = new THREE.MeshBasicMaterial({ vertexColors: false });
@@ -86,11 +99,11 @@ export class FightEffects {
     for (let i = 0; i < BITS; i++) {
       this.bits.push({
         p: new THREE.Vector3(), v: new THREE.Vector3(), spin: new THREE.Vector3(), turn: new THREE.Euler(), size: new THREE.Vector3(),
-        color: new THREE.Color(), age: 1, life: 0, gravity: 0, drag: 0,
+        color: new THREE.Color(), age: 1, life: 0, gravity: 0, drag: 0, hot: 0,
       });
       this.shards.setColorAt(i, HIT);
     }
-    this.group.add(this.shards);
+    this.group.add(this.shards, this.puffs.mesh);
     for (let i = 0; i < 14; i++) {
       const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false });
       const mesh = new THREE.Mesh(this.shapes.hit, m);
@@ -144,7 +157,8 @@ export class FightEffects {
     this.write();
   }
 
-  private burst(n: number, at: { x: number; y: number; z: number }, angle: number, o: { speed: number; spread: number; up: number; size: number; life: number; color: THREE.Color; gravity: number; drag: number }) {
+  private burst(n: number, at: { x: number; y: number; z: number }, angle: number, o: { speed: number; spread: number; up: number; size: number; life: number; color: THREE.Color; gravity: number; drag: number; hot?: number }) {
+    n = Math.round(n * [0.7, 1, 1.5][this.many]);
     const r = () => this.random() * 2 - 1;
     for (let i = 0; i < n; i++) {
       const b = this.bits[this.next++ % BITS];
@@ -160,6 +174,7 @@ export class FightEffects {
       b.life = o.life * (0.6 + this.random() * 0.6);
       b.gravity = o.gravity;
       b.drag = o.drag;
+      b.hot = o.hot ?? 0;
     }
   }
 
@@ -174,13 +189,15 @@ export class FightEffects {
 
   hit(at: { x: number; y: number; z: number }, angle: number, power: number) {
     this.flash('hit', at, HIT, 0.08 + power * 0.06, 0.16 + power * 0.2, 0.09 + power * 0.04);
-    this.burst(6 + Math.round(power * 12), at, angle, { speed: 3 + power * 4, spread: 0.7, up: 0.25, size: 0.014 + power * 0.008, life: 0.32, color: HIT, gravity: 9, drag: 3 });
+    this.burst(6 + Math.round(power * 12), at, angle, { speed: 3 + power * 4, spread: 0.7, up: 0.25, size: 0.014 + power * 0.008, life: 0.32, color: HIT, gravity: 9, drag: 3, hot: 0.5 });
+    // Sweat and rain knocked out of hair and clothes.
+    if (power > 0.35) this.puffs.add(1 + power * 2, at, { angle, speed: 1.6 + power * 2, spread: 0.6, up: 0.25, from: 0.08, to: 0.35 + power * 0.3, life: 0.4, thick: this.wet ? 0.3 : 0.16, hue: this.wet ? 0x8b98a8 : 0x8f8478, rise: -0.2 });
   }
   /** A cut: a line of light across him, and sparks along the way the blade went. */
   cut(at: { x: number; y: number; z: number }, angle: number, power: number, tilt: number) {
     this.flash('cut', at, HIT, 0.25 + power * 0.2, 0.45 + power * 0.35, 0.1 + power * 0.04, undefined, tilt);
     this.flash('hit', at, HIT, 0.05, 0.1 + power * 0.1, 0.07);
-    this.burst(8 + Math.round(power * 12), at, angle + Math.cos(tilt) * 0.9, { speed: 5 + power * 4, spread: 0.35, up: Math.sin(tilt) * 0.6 + 0.2, size: 0.011 + power * 0.005, life: 0.34, color: HIT, gravity: 10, drag: 2.4 });
+    this.burst(8 + Math.round(power * 12), at, angle + Math.cos(tilt) * 0.9, { speed: 5 + power * 4, spread: 0.35, up: Math.sin(tilt) * 0.6 + 0.2, size: 0.011 + power * 0.005, life: 0.34, color: HIT, gravity: 10, drag: 2.4, hot: 1 });
   }
   /** Electricity jumping over the body. */
   volt(at: { x: number; y: number; z: number }, power: number) {
@@ -195,13 +212,13 @@ export class FightEffects {
       }
     }
     this.flash('ring', at, VOLT, 0.08, 0.34, 0.12);
-    this.burst(10, at, 0, { speed: 4, spread: 2, up: 0.5, size: 0.008, life: 0.3, color: VOLT, gravity: 6, drag: 3 });
+    this.burst(10, at, 0, { speed: 4, spread: 2, up: 0.5, size: 0.008, life: 0.3, color: VOLT, gravity: 6, drag: 3, hot: 1.4 });
   }
   /** A bullet meets steel. */
   deflect(at: { x: number; y: number; z: number }, angle: number, back: boolean) {
     this.flash('parry', at, PARRY, 0.16, back ? 0.62 : 0.34, 0.14);
     if (back) this.flash('wave', at, PARRY, 0.08, 0.42, 0.16);
-    this.burst(back ? 20 : 9, at, angle, { speed: 7, spread: 0.8, up: 0.5, size: 0.011, life: 0.36, color: PARRY, gravity: 13, drag: 1.6 });
+    this.burst(back ? 20 : 9, at, angle, { speed: 7, spread: 0.8, up: 0.5, size: 0.011, life: 0.36, color: PARRY, gravity: 13, drag: 1.6, hot: 1.6 });
   }
 
   block(at: { x: number; y: number; z: number }, angle: number) {
@@ -211,7 +228,7 @@ export class FightEffects {
   parry(at: { x: number; y: number; z: number }, angle: number) {
     this.flash('parry', at, PARRY, 0.3, 0.75, 0.16);
     this.flash('wave', at, PARRY, 0.1, 0.55, 0.2);
-    this.burst(22, at, angle, { speed: 7, spread: 1.1, up: 0.5, size: 0.012, life: 0.42, color: PARRY, gravity: 13, drag: 1.5 });
+    this.burst(22, at, angle, { speed: 7, spread: 1.1, up: 0.5, size: 0.012, life: 0.42, color: PARRY, gravity: 13, drag: 1.5, hot: 1.6 });
   }
   /** Star: parry it. Ring in red: get out of the way. */
   warn(at: () => THREE.Vector3, unblockable: boolean, seconds: number) {
@@ -227,12 +244,14 @@ export class FightEffects {
     this.light.color.set(0xffb765);
     this.light.position.copy(muzzle);
     this.light.intensity = 10 + kick * 9;
-    this.burst(2 + Math.round(kick * 3), muzzle, yaw, { speed: 5, spread: 0.35, up: 0.1, size: 0.009, life: 0.12, color: MUZZLE, gravity: 0, drag: 6 });
+    this.burst(2 + Math.round(kick * 3), muzzle, yaw, { speed: 5, spread: 0.35, up: 0.1, size: 0.009, life: 0.12, color: MUZZLE, gravity: 0, drag: 6, hot: 1.6 });
+    this.puffs.add(1 + kick * 2, muzzle, { angle: yaw, speed: 1.1 + kick, spread: 0.3, up: 0.1, from: 0.07, to: 0.5 + kick * 0.35, life: 0.9, thick: 0.2, hue: this.smoke, rise: 0.25 });
     this.burst(1, { x: muzzle.x - Math.sin(yaw) * 0.16, y: muzzle.y + 0.02, z: muzzle.z - Math.cos(yaw) * 0.16 }, yaw - 1.7, { speed: 2.3, spread: 0.2, up: 1.1, size: 0.012, life: 0.9, color: BRASS, gravity: 11, drag: 0.4 });
     ends.forEach((e, i) => {
       this.beam(muzzle, e, i ? 0.006 : 0.012);
       if (e.wall && !(body && i === 0)) {
-        this.burst(ends.length > 1 ? 3 : 7, e, yaw + Math.PI, { speed: 3, spread: 0.9, up: 0.5, size: 0.011, life: 0.35, color: i % 2 ? DUST : HIT, gravity: 9, drag: 2 });
+        this.burst(ends.length > 1 ? 3 : 7, e, yaw + Math.PI, { speed: 3, spread: 0.9, up: 0.5, size: 0.011, life: 0.35, color: i % 2 ? DUST : HIT, gravity: 9, drag: 2, hot: i % 2 ? 0 : 1.2 });
+        if (i < 3) this.puffs.add(2, e, { angle: yaw + Math.PI, speed: 1.4, spread: 0.6, up: 0.3, from: 0.06, to: 0.5, life: 0.8, thick: 0.34, hue: this.smoke });
       }
     });
   }
@@ -404,13 +423,17 @@ export class FightEffects {
   }
   /** Embers drawn along with a charging run. */
   charge(at: { x: number; y: number; z: number }, angle: number, amount: number) {
-    if (this.random() < 0.25 + amount * 0.6) this.burst(1, at, angle + Math.PI, { speed: 2 + amount * 3, spread: 0.6, up: 0.35, size: 0.008 + amount * 0.008, life: 0.35, color: PARRY, gravity: -1, drag: 2 });
+    if (this.random() < 0.25 + amount * 0.6) this.burst(1, at, angle + Math.PI, { speed: 2 + amount * 3, spread: 0.6, up: 0.35, size: 0.008 + amount * 0.008, life: 0.35, color: PARRY, gravity: -1, drag: 2, hot: 1.2 });
   }
 
   dust(at: { x: number; y: number; z: number }, power: number) {
     for (let i = 0; i < 6; i++) {
       this.burst(2 + Math.round(power * 2), { x: at.x, y: 0.05 + Math.max(0, at.y - 0.12), z: at.z }, (i / 6) * Math.PI * 2, { speed: 1.4 + power * 1.8, spread: 0.35, up: 0.3, size: 0.018, life: 0.5, color: DUST, gravity: 2.5, drag: 4 });
     }
+    const low = { x: at.x, y: Math.max(0.1, at.y), z: at.z };
+    this.puffs.add(3 + power * 5, low, { speed: 1.5 + power * 1.6, spread: 0.3, up: 0.08, from: 0.16, to: 0.6 + power * 0.5, life: 0.8 + power * 0.4, thick: this.wet ? 0.16 : 0.32, hue: this.wet ? 0x77808e : this.smoke, rise: 0.12 });
+    // Water thrown up from wet ground.
+    if (this.wet) this.burst(10 + Math.round(power * 16), low, 0, { speed: 2 + power * 2, spread: 2, up: 1.5, size: 0.007, life: 0.5, color: DROP, gravity: 11, drag: 0.6 });
   }
 
   update(dt: number, camera: THREE.Camera) {
@@ -427,6 +450,7 @@ export class FightEffects {
       b.turn.x += b.spin.x * dt;
       b.turn.y += b.spin.y * dt;
     }
+    this.puffs.update(dt);
     this.write();
     this.drawTrails(dt, camera);
     this.drawSlashes(dt);
@@ -473,6 +497,7 @@ export class FightEffects {
   }
 
   clear() {
+    this.puffs.clear();
     for (const b of this.bits) b.age = b.life;
     for (const f of this.flashes) f.mesh.visible = false;
     for (const b of this.beams) b.mesh.visible = false;
@@ -488,10 +513,15 @@ export class FightEffects {
       const left = b.life > 0 ? Math.max(0, 1 - b.age / b.life) : 0;
       this.dummy.position.copy(b.p);
       this.dummy.rotation.copy(b.turn);
-      this.dummy.scale.copy(b.size).multiplyScalar(Math.max(left ** 0.5, 1e-5));
+      const speed = b.v.length();
+      if (b.hot && speed > 0.6) {
+        // A spark is a streak: it points where it flies and is as long as it is fast.
+        this.dummy.lookAt(tmp.copy(b.p).add(b.v));
+        this.dummy.scale.set(b.size.x * 0.32, b.size.x * 0.32, b.size.x * (1 + speed * 0.75)).multiplyScalar(Math.max(left ** 0.5, 1e-5));
+      } else this.dummy.scale.copy(b.size).multiplyScalar(Math.max(left ** 0.5, 1e-5));
       this.dummy.updateMatrix();
       this.shards.setMatrixAt(i, this.dummy.matrix);
-      this.shards.setColorAt(i, b.color);
+      this.shards.setColorAt(i, b.hot ? tint.copy(b.color).multiplyScalar(1 + b.hot * 2.6 * left) : b.color);
     });
     this.shards.instanceMatrix.needsUpdate = true;
     if (this.shards.instanceColor) this.shards.instanceColor.needsUpdate = true;

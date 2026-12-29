@@ -272,7 +272,8 @@ export interface BarSet {
   /** The hot food at this spot is gone. Without a spot everything is served again. */
   spill: (x?: number, z?: number) => void;
   update: (dt: number, bodies: { x: number; z: number; speed: number; facing: number }[]) => void;
-  setQuality: (reflections: number) => void;
+  /** `particles` from 0 for few to 2 for most. */
+  setQuality: (reflections: number, particles?: number) => void;
 }
 
 /** Everything in the noodle bar that is only there to be seen. */

@@ -1,6 +1,5 @@
+import { graphicsOf, PRESET_NAMES, sanitizeGraphics, type Graphics, type Preset } from './graphics';
 import { clamp } from './math';
-
-export type Quality = 'low' | 'medium' | 'high';
 
 export interface Settings {
   mouseSensitivity: number;
@@ -10,7 +9,7 @@ export interface Settings {
   cameraMotion: number;
   rumble: boolean;
   volume: number;
-  quality: Quality;
+  graphics: Graphics;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,7 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraMotion: 1,
   rumble: true,
   volume: 0.7,
-  quality: 'high',
+  graphics: graphicsOf('high'),
 };
 
 const KEY = 'one-take/settings';
@@ -40,15 +39,18 @@ export function sanitizeSettings(raw: unknown): Settings {
     cameraMotion: num(r.cameraMotion, d.cameraMotion, 0, 1),
     rumble: typeof r.rumble === 'boolean' ? r.rumble : d.rumble,
     volume: num(r.volume, d.volume, 0, 1),
-    quality: r.quality === 'low' || r.quality === 'medium' || r.quality === 'high' ? r.quality : d.quality,
+    // Older saves only knew one word for all of it.
+    graphics: sanitizeGraphics(r.graphics, graphicsOf(PRESET_NAMES.includes(r.quality as Preset) ? (r.quality as Preset) : d.graphics.preset as Preset)),
   };
 }
 
-export function loadSettings(): Settings {
+/** `chosen` is false until the player, or a first look at the graphics card, has decided how much to draw. */
+export function loadSettings(): Settings & { chosen: boolean } {
   try {
-    return sanitizeSettings(JSON.parse(localStorage.getItem(KEY) ?? '{}'));
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    return { ...sanitizeSettings(raw), chosen: !!(raw?.graphics || raw?.quality) };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...sanitizeSettings({}), chosen: false };
   }
 }
 

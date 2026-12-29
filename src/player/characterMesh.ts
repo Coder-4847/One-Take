@@ -1,4 +1,3 @@
-import { normalView, normalWorld, positionViewDirection, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BONE_NAMES, createRig, updateJoint, type BoneName, type Rig } from '../anim/skeleton';
@@ -55,6 +54,7 @@ export interface Build {
   pads?: number;
   coat?: number;
 }
+import { bodyMaterial, MATTER } from '../render/cloth';
 import type { LookName } from '../combat/take';
 export interface Look { palette: Palette; build: Build }
 
@@ -120,6 +120,8 @@ class BodyBuilder {
   constructor(
     private readonly rig: Rig,
     private readonly build: Build,
+    /** What a part is made of, by its colour. */
+    private readonly matter: (color: number) => number = () => 0,
   ) {}
 
   private thickness(bone: BoneName) {
@@ -183,6 +185,7 @@ class BodyBuilder {
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
     g.computeVertexNormals();
+    g.setAttribute('matter', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(this.matter(color)), 1));
     this.parts.push(paint(g, color, variation, false));
   }
 
@@ -597,17 +600,15 @@ export function createFighter({ palette, build }: Look): { rig: Rig; mesh: THREE
   for (const name of BONE_NAMES) updateJoint(rig.joints[name]);
   rig.root.updateMatrixWorld(true);
 
-  const b = new BodyBuilder(rig, build);
+  const hard = new Set([palette.shoe, palette.belt, palette.sole, build.pads, build.hair === 'helmet' ? build.hat : undefined]);
+  const b = new BodyBuilder(rig, build, (c) => (c === palette.skin || c === palette.lips ? MATTER.skin : c === palette.hair ? MATTER.hair : hard.has(c) ? MATTER.hard : c === 0xe9e2d8 || c === 0x2a1c16 ? MATTER.eye : MATTER.cloth));
   buildTorso(b, palette);
   buildLegs(b, palette);
   buildArms(b, palette);
   buildHead(b, palette, build);
   buildGear(b, build);
 
-  const material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.74, flatShading: true });
-  // A thin cool edge, strongest from above, keeps the silhouette clear in every light.
-  const rim = positionViewDirection.dot(normalView).saturate().oneMinus().pow(3.2);
-  material.emissiveNode = vec3(0.34, 0.46, 0.6).mul(rim).mul(normalWorld.y.mul(0.5).add(0.6).saturate()).mul(0.55);
+  const material = bodyMaterial();
   const mesh = new THREE.SkinnedMesh(b.merge(), material);
   mesh.castShadow = mesh.receiveShadow = true;
   // The mesh follows the bones, so its own bounds say nothing about where it is.

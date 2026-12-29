@@ -44,7 +44,9 @@ export async function createLevelEditor(canvas: HTMLCanvasElement, ui: HTMLEleme
   let id = found && !shared && asked.startsWith('my-') ? asked : null;
 
   const view = new Stage3D(canvas, params.get('renderer') === 'webgl', { ...MOODS[doc.level.mood], lamps: [], roaming: true });
-  await view.init(loadSettings().quality);
+  const { graphics } = loadSettings();
+  // Things are moved about here, so nothing may trail behind them.
+  await view.init({ ...graphics, smoothing: graphics.smoothing === 'full' ? 'edges' : graphics.smoothing, motionBlur: 0, surroundings: false });
   view.onLost = () => {
     save();
     if (view.backend !== 'WebGPU') return onFatal('The graphics card stopped responding. Your level is saved. Reload the page to continue.');
