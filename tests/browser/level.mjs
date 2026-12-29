@@ -122,7 +122,7 @@ async function desk(backend) {
   await panel.getByRole('button', { name: 'Level', exact: true }).click();
   await panel.getByLabel('Width').evaluate((e) => { for (const v of [15, 16, 18]) { e.value = v; e.dispatchEvent(new Event('input')); } });
   l = await level(page);
-  expect(l.size[0] === 18 && l.parts[1].at[0] === 9, `${backend}: doors stay in the wall when the room grows`);
+  expect(l.size[0] === 18 && l.parts[1].at[0] === 9, `${backend}: doors stay in the wall when the room grows (${l.size} ${JSON.stringify(l.parts.slice(0, 3))})`);
   await page.getByRole('button', { name: 'Undo' }).click();
   expect((await level(page)).size[0] === 14, `${backend}: a whole slider move is one undo`);
   await panel.getByRole('button', { name: 'Last sun' }).click();
@@ -250,18 +250,23 @@ async function play(backend) {
       }
       next = g.take.index;
       window.step(1);
+      // Whoever has a gun keeps his distance, and has found her when he shoots.
+      let shots = 0;
+      const on = f.onEvent;
+      f.onEvent = (e) => { if (e.type === 'shot' && e.who !== f.mara) shots++; on(e); };
       f.alert = true;
       for (let i = 0; i < 24; i++) {
         f.mara.health = 100;
         window.step(0.5);
         for (const x of f.foes) if (x.living) near = Math.min(near, f.mara.toward(x.fighter).distance);
       }
+      f.onEvent = on;
       g.view.render();
-      return { next, near, backend: g.view.backend, outside: Math.abs(f.mara.x) > 40 };
+      return { next, near, shots, backend: g.view.backend, outside: Math.abs(f.mara.x) > 40 };
     });
     await shot(`${id}`);
     expect(r.next === 1, `${backend}, ${id}: the second group comes when the first man is beaten`);
-    expect(r.near < 3, `${backend}, ${id}: and finds her (${r.near.toFixed(1)} m)`);
+    expect(r.near < 3 || r.shots > 0, `${backend}, ${id}: and finds her (${r.near.toFixed(1)} m, ${r.shots} shots)`);
     await page.evaluate(() => { window.oneTake.openFilm(); window.step(2); window.oneTake.view.render(); });
     expect(await page.evaluate(() => window.oneTake.getMode() === 'film'), `${backend}, ${id}: the film of it plays`);
     await shot(`${id}-film`);

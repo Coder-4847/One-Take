@@ -52,17 +52,19 @@ describe('a level file', () => {
 
 describe('every part', () => {
   const all = Object.keys(PARTS) as PartName[];
+  /** Stones lie partly in the ground, and the sides of a train hang down from its roof. */
+  const UNDER: Partial<Record<PartName, number>> = { boulder: -0.6, creek: -0.3, carroof: -4, gangway: -3 };
   it.each(all)('%s builds in every kind, size and direction', (name) => {
     const def = PARTS[name];
     for (const kind of Object.keys(def.kinds ?? { '': '' })) for (const pick of [0, 1, 2]) for (const turn of [0, 90, 215]) {
       const p: PartData = { part: name, at: [1, def.wall ?? def.hangs ?? 0, 2], turn, kind: kind || undefined, size: def.size && (def.size.map((s) => s?.[pick] ?? 0) as [number, number, number]) };
       const out = buildPart(p, 5), solids = out.pieces.flatMap(expandPiece);
-      const things = solids.length + out.props.length + out.breakables.length + out.items.length + out.doors.length + out.decor.signs.length + out.decor.posters.length + out.decor.hanging.length;
+      const things = solids.length + out.props.length + out.breakables.length + out.items.length + out.doors.length + out.decor.signs.length + out.decor.posters.length + out.decor.hanging.length + out.traps.length + out.chase.length + out.decor.trees.length + out.decor.waters.length;
       expect(things).toBeGreaterThan(0);
       for (const s of solids) {
         expect(s.size.every((v) => v > 0 && Number.isFinite(v)), `${name} ${JSON.stringify(s)}`).toBe(true);
         expect(s.center.every(Number.isFinite)).toBe(true);
-        expect(s.center[1] - (s.q ? 0 : s.size[1] / 2), `${name} is not in the ground ${JSON.stringify(s)}`).toBeGreaterThan(-0.06);
+        expect(s.center[1] - (s.q ? 0 : s.size[1] / 2), `${name} is not in the ground ${JSON.stringify(s)}`).toBeGreaterThan(UNDER[name] ?? -0.06);
       }
       // The same part looks the same every time.
       expect(buildPart(p, 5)).toEqual(out);
@@ -123,7 +125,7 @@ describe('fights between walls', () => {
         const stuck = pushing && Math.hypot(f.x - was.x, f.z - was.z) / TICK < 0.25 ? was.stuck + TICK : 0;
         worst = Math.max(worst, stuck);
         last.set(f, { x: f.x, z: f.z, stuck });
-        if (Math.abs(f.x) > stage.bounds.halfX || Math.abs(f.z) > stage.bounds.halfZ || f.y < -0.3) outside++;
+        if (Math.abs(f.x) > stage.bounds.halfX || Math.abs(f.z) > stage.bounds.halfZ || (f.y < -0.3 && !stage.ride?.beams)) outside++; // From a train they may fall.
       }
     }
     console.log(l.name, seed, take.won, `${fight.knockouts}/${take.cast.length}`, `${take.seconds.toFixed(0)} s, stuck ${worst.toFixed(2)}`);

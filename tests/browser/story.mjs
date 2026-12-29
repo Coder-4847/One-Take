@@ -1,6 +1,6 @@
 /**
  * Goes through the story as a new player: slate, lessons, a won scene, the next one, the kitchen and its way out, and the boss.
- * Run `npm run build` first. Add `flow`, `places`, `later` or `phone` for one part, and `webgpu` or `webgl` for one backend.
+ * Run `npm run build` first. Add `flow`, `places`, `moments`, `later` or `phone` for one part, and `webgpu` or `webgl` for one backend.
  */
 import { expect, open, run } from './page.mjs';
 
@@ -75,6 +75,11 @@ async function places(backend) {
     await shot(`story-${id}`);
     expect(await page.evaluate(() => window.oneTake.getMode() === 'playing' && window.oneTake.fight.foes.some((f) => f.living)), `${backend}: ${id} plays`);
   }
+  await browser.close();
+}
+
+async function moments(backend) {
+  const { browser, page, ready, step, shot } = await open(backend, { width: 960, height: 540 }, { quality: 'high' });
   await ready('&scene=1-4');
   await page.click('.column .primary');
   await step(1);
@@ -142,6 +147,13 @@ async function later(backend) {
     await shot(`story-${what}`);
     expect(s[what], `${backend}: ${scene} is a ${what} (${JSON.stringify(s)})`);
   }
+  for (const [stage, name] of [['the-neighbour', 'The Neighbour'], ['the-conductor', 'The Conductor'], ['the-hunter', 'The Hunter']]) {
+    await ready(`&stage=${stage}`);
+    await page.click('.column .primary');
+    await step(2);
+    const shown = await page.evaluate(() => document.querySelector('.bars.thug .name').textContent);
+    expect(shown === name, `${backend}: the bar names the boss (${shown})`);
+  }
   await browser.close();
 }
 
@@ -164,4 +176,4 @@ async function phone(backend) {
   await browser.close();
 }
 
-await run({ flow, places, later, phone });
+await run({ flow, places, moments, later, phone });

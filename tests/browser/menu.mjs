@@ -14,7 +14,7 @@ const key = async (page, step, code) => {
   await step(0.05);
 };
 
-const LAST = 4, SCENES = LAST * 10;
+const LAST = 4;
 /** One chapter from its first scene to its end. The ones before are won already. */
 async function chapter(backend, c) {
   const { browser, page, ready, step, shot, press } = await open(backend, { width: 960, height: 540 });
@@ -66,7 +66,7 @@ async function chapter(backend, c) {
   await step(4);
   const roll = await page.evaluate(() => ({ on: !document.querySelector('.credits').hidden, mode: window.oneTake.getMode(), tune: window.oneTake.soundtrack.now, text: document.querySelector('.credits').innerText }));
   await shot(`menu-credits-${c}`);
-  expect(roll.on && roll.mode === 'film' && roll.tune === 'credits' && (c < LAST ? roll.text.includes(`Chapter ${c + 1}`) : new RegExp(`${SCENES} of ${SCENES} scenes`).test(roll.text)), `${backend}: after the tenth scene the credits run over her own film, with their tune (${roll.tune})`);
+  expect(roll.on && roll.mode === 'film' && roll.tune === 'credits' && (c < LAST ? roll.text.includes(`Chapter ${c + 1}`) : /10 of 10 scenes/.test(roll.text) && /will return/i.test(roll.text)), `${backend}: after the tenth scene the credits run over her own film, with their tune (${roll.tune})`);
   expect(new Set(heard).size === 10 && !heard.includes(null), `${backend}: every scene has its own music (${heard.join(' ')})`);
   await Promise.all([page.waitForURL(/stage=safehouse/, { timeout: 60000 }), step(120).catch(() => {})]);
   await ready();

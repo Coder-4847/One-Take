@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 13 is ready to test. Phase 14 waits for approval.
+**Now:** Phase 14 is ready to test. Phase 15 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -22,8 +22,67 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 10. Focus, finishers, replay camera | Done |
 | 11. Level format and editor | Done |
 | 12. Graphics upgrade, graphics settings, Chapter 1 with its boss | Done |
-| 13. UI, saves, progression, audio | Ready to test |
-| 14 to 17 | Not started |
+| 13. UI, saves, progression, audio | Done |
+| 14. Chapters 2 to 4 | Ready to test |
+| 15 to 17 | Not started |
+
+## Phase 14: Suburbia, Last Stop, Deadwood
+
+Done when: each plays differently.
+
+### Built: 30 scenes in 30 new places
+Each chapter has seven fights, two set pieces and a boss.
+
+| | Suburbia | Last Stop | Deadwood |
+|---|---|---|---|
+| **Place** | Lawns, houses, pools in evening sun | Station, tunnels, moving train | Pine forest and logging camp in fog |
+| **New rule** | Fences, glass and thin walls break when somebody goes through them | The train brakes and leans. On the roof, beams pass over | Bear traps, and men who hide until they strike |
+| **New weapon** | Baseball bat | Fire extinguisher that blinds | Crossbow and felling axe |
+| **New people** | Dad, jogger, gardener, slugger, Halden agent | Commuter, skater, transit officer, cleaner | Logger, trapper, stalker |
+| **Set pieces** | A chase over the fences, a block party to get out of | The last train, the roof between tunnels | Ambush in fog, a burning camp |
+| **Boss** | The Neighbour | The Conductor, on a train roof | The Hunter |
+
+- **Bosses** change twice, call for help, and bring another weapon each time.
+- **Story** for every scene: a lead, a goal, lines, and an ending for each chapter. Twelve new lessons teach what is new.
+- **A map for each chapter:** a housing estate from above, a line map, and a walking map with pencil marks.
+- **Music:** twelve new pieces. Every scene plays one its own way, so no two of the 40 sound the same.
+- **Surroundings:** sprinklers, birds and dogs, rail joints and station chimes, owls and twigs, a burning camp. Steps on grass and forest floor sound soft.
+- **Light and colour** of its own for each chapter, with trees, grass and water that move.
+- **Three jackets** for the three bosses, six new entries in the move list.
+- **Level editor:** all new walls, grounds, parts and people, "Special" for train, chase and ambush, and three new empty levels.
+
+### Measured
+- A simulated player wins all 30 scenes twice each, in roughly 40 to 90 seconds. A person will need longer.
+- The bosses last 38 to 65 seconds against that player.
+- Each chapter runs from its first scene to its end in the browser, with the fights skipped.
+- No chapter shares its people, its light or its special rule with another.
+
+### Fixed on the way
+- The health bar called every boss "The Collector".
+- A broken weapon went on clattering for ever.
+- A boss who fell off the train lost at once. Now he climbs back up, and it costs him 70 health.
+- Leaves close to the camera give way, so they do not hide the fight.
+- Beside a stair, people could walk against its side for ever. They go to its foot now.
+- The editor's width slider made odd widths such as 18.4 metres.
+
+### Decisions
+- After each chapter come its ending and what follows. The full credits run after the last chapter that exists.
+- The men know where their traps lie. They only step into one when somebody pushes them.
+- Q holds on when the train brakes, the same button as the block.
+
+### Still weak
+- The simulated player is quick. The plan asks for 2 to 5 minutes per scene, and most will probably be nearer to 2.
+- The Conductor is the shortest boss.
+- The people of a chapter share a few faces. Clothes and weapons tell them apart, faces do not.
+- With 40 scenes there are far more style points than the upgrades cost. Phase 17 balances that.
+- Dense pine branches can still cover part of the picture when the camera stands inside a tree.
+- The twelve pieces of music are varied for 30 scenes, so related scenes sound related.
+
+### Not verified
+- **Fluid motion of the new weapons and people** in real time. Only still pictures and simulated fights were checked.
+- **Frame rate on a real graphics card.** The forest and the gardens draw more than anything before.
+- **How it sounds.** Nobody has listened to the new music or surroundings.
+- **Difficulty for a person**, above all the beams on the roof, the fog and the bosses.
 
 ## Phase 13: UI, saves, progression, audio
 

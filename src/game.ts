@@ -7,6 +7,7 @@ import { buildRoofSet } from './render/roofSet';
 import { ROOFTOPS } from './world/rooftops';
 import { buildLevelSet } from './render/levelSet';
 import { buildLevel } from './level/build';
+import { MEN } from './level/format';
 import type { LevelData } from './level/format';
 import { BUILT_IN, findLevel, LevelStore } from './level/store';
 import { Nav } from './combat/nav';
@@ -1511,7 +1512,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
     // Sparks fly a little even while the bodies are frozen.
     effects.update(mode === 'playing' ? Math.max(gameDt, dt * 0.35) : 0, cam);
-    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: closes(scene) ? null : sceneAfter(scene)!.title, ending: chapterOf(scene).ending, home: !closes(scene) } : undefined, onEnd: (won, result) => {
+    const leader = boss();
+    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: leader ? { fighter: leader.fighter, name: MEN[leader.role!.look] } : undefined, story: scene ? { next: closes(scene) ? null : sceneAfter(scene)!.title, ending: chapterOf(scene).ending, home: !closes(scene) } : undefined, onEnd: (won, result) => {
       if (!scene) return 0;
       progress.count({ takes: 1, knockouts: fight.knockouts, seconds: result.seconds });
       return won ? progress.finish(scene, { grade: result.grade, points: result.points }) : 0;

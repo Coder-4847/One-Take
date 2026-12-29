@@ -179,6 +179,8 @@ export class Nav {
       this.each(n, false, (m) => {
         if (this.cost[m] < this.cost[best]) best = m;
       });
+      // Nobody cuts across the side of a stair. He goes to its foot first, and then up.
+      if (k && this.height[best] - this.height[n] > 0.12) break;
       n = best;
     }
     const to = this.spot(n);

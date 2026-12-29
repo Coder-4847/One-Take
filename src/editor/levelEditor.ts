@@ -478,7 +478,7 @@ export async function createLevelEditor(canvas: HTMLCanvasElement, ui: HTMLEleme
       el('h2', '', 'Level'),
       chips('Light', Object.fromEntries(Object.entries(MOODS).map(([k, m]) => [k, m.label])), l.mood, (v) => set('mood', v as LevelData['mood'])),
       slider('Brightness', l.light, [0.5, 1.8], 0.05, (v) => `${Math.round(v * 100)}%`, (v) => set('light', v, 'light')),
-      slider('Width', l.size[0], LIMITS.width, 1, metres, wide(0)),
+      slider('Width', l.size[0], LIMITS.width, 0.2, metres, wide(0)),
       slider('Length', l.size[1], LIMITS.depth, 1, metres, wide(1)),
       chips('Above', ROOFS, l.roof, (v) => (set('roof', v as LevelData['roof']), inspect())),
       ...(open ? [] : [slider('Ceiling', l.height, LIMITS.height, 0.1, metres, (v) => doc.change((x) => {

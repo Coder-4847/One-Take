@@ -77,7 +77,12 @@ Four groups of men, in a new order each time. The grade at the end counts, from 
 
 ## The story
 
-Chapter 1, Cold Open, has ten scenes: seven fights, two set pieces and a boss. Winning opens the next one.
+Four chapters have ten scenes each: seven fights, two set pieces and a boss. Winning opens the next one.
+
+1. **Cold Open:** a night market in the rain.
+2. **Suburbia:** gardens and houses. Fences, glass and thin walls break.
+3. **Last Stop:** a station and a moving train. Hold Q when the brakes scream, and duck (Shift) or slide (C) when the lamps on the roof turn red.
+4. **Deadwood:** a forest in fog. Watch the ground for traps, and the bushes for movement.
 
 - New controls are taught one at a time in the first scenes. All of them are on the pause screen.
 - After a defeat the scene starts again, a little kinder each time. **Options** has easy, normal and hard. Hard never gets kinder.
@@ -95,7 +100,7 @@ The safehouse opens after the first scene you win. Walk up to a place in it and 
 
 There are three saves, in that browser only. **Saved games** can write one to a file and read it again somewhere else.
 
-After the tenth scene the credits run over the film of your last fight.
+After the tenth scene of a chapter its ending runs over the film of your last fight. After the fourth chapter the full credits follow.
 
 ## Options
 
@@ -203,8 +208,8 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `npm run check:browser` | Plays the build in a browser on both graphics backends. Add `-- roofs` for the rooftops or `-- bar` for the noodle bar (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
 | `npm run check:level` | Builds, shares and plays levels with real clicks and touches. Add `-- desk`, `-- phone` or `-- play` for one part (needs Playwright) |
-| `npm run check:story` | Goes through the story from the slate to the boss. Add `-- flow`, `-- places` or `-- phone` for one part (needs Playwright) |
-| `npm run check:menu` | Goes from the title through all ten scenes to the credits, and uses the safehouse, saves and options. Add `-- credits`, `-- home` or `-- options` for one part (needs Playwright) |
+| `npm run check:story` | Goes through the story from the slate to the boss. Add `-- flow`, `-- places`, `-- moments`, `-- later` or `-- phone` for one part (needs Playwright) |
+| `npm run check:menu` | Goes from the title through every chapter to its end, and uses the safehouse, saves and options. Add `-- credits` (chapter 1), `-- chapter2` to `-- chapter4`, `-- home` or `-- options` for one part (needs Playwright) |
 | `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last` (needs Playwright) |
 
 ## Where things are
@@ -256,7 +261,9 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/story/moveList.ts` | The move list and how each move is practised, as plain data |
 | `src/story/safehouse.json` | The safehouse, a level like any other |
 | `src/player/characterMesh.ts` | Bodies, faces and clothes of Mara and the thug |
-| `src/story/chapters.ts` | Chapters and scenes: place, opponents, lines and lessons, as plain data |
+| `src/story/chapters.ts` | Chapters and scenes: place, opponents, lines and lessons, as plain data. Later chapters are in `src/story/script/` |
+| `src/ui/chapterMaps.ts` | The drawn map of each chapter |
+| `src/audio/chapterTunes.ts` | Music of the later chapters |
 | `src/story/` | What is kept between scenes, lessons, captions and goals |
 | `src/combat/heat.ts` | Fire and boiling soup |
 | `src/core/graphics.ts` | Graphics presets, the first guess, and what holds the frame rate |

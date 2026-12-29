@@ -136,7 +136,7 @@ export class WeaponHud {
 /** What the end card needs to know about a take. */
 /** Where the story goes from the end card. `next` is null after the last scene of a chapter. */
 export interface StoryEnd { next: string | null; ending: string; /** The safehouse can be reached from here. */ home: boolean }
-export interface TakeView { story?: StoryEnd; boss?: Fighter; result: () => Result; since: number; won: boolean; count: [number, number]; /** Returns the style points it added. */ onEnd: (won: boolean, result: Result) => number }
+export interface TakeView { story?: StoryEnd; boss?: { fighter: Fighter; name: string }; result: () => Result; since: number; won: boolean; count: [number, number]; /** Returns the style points it added. */ onEnd: (won: boolean, result: Result) => number }
 
 const BEST = 'one-take/best';
 interface Best { points: number; grade: string; seconds: number }
@@ -210,8 +210,8 @@ export class FightHud {
     }
     this.root.classList.toggle('on', playing && !dead && (fighting || mara.health < mara.maxHealth));
     this.mara.update(dt, mara);
-    this.thug.title(take?.boss ? 'The Collector' : null);
-    this.thug.update(dt, take?.boss ?? thug);
+    this.thug.title(take?.boss?.name ?? null);
+    this.thug.update(dt, take?.boss?.fighter ?? thug);
     if (!(dead || take?.won) || !playing) return;
     this.since += dt;
     if (this.since < (take?.won ? 2.6 : 1.6) || this.over) return;
