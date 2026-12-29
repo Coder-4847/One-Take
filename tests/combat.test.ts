@@ -249,7 +249,7 @@ describe('falling', () => {
 
 describe('the thug', () => {
   it('always shows an attack at least 0.45 s before it lands', () => {
-    for (const m of (Object.keys(MOVES) as MoveName[]).filter((n) => /^(thug|pole)/.test(n))) expect(clips.get(MOVES[m].clip).events!.hit).toBeGreaterThanOrEqual(0.45);
+    for (const m of (Object.keys(MOVES) as MoveName[]).filter((n) => /^(thug|pole|copy)/.test(n))) expect(clips.get(MOVES[m].clip).events!.hit).toBeGreaterThanOrEqual(0.45);
   });
 
   it('beats someone who does nothing, but not at once', () => {

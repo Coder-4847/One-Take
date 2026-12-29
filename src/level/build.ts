@@ -72,14 +72,15 @@ export function buildLevel(level: LevelData): StageData {
   }
   if (level.roof !== 'open') walls.push({ kind: 'box', at: [0, height, 0], size: [size[0] + 3, 0.3, size[1] + 3], color: 0, hidden: true });
 
-  const roof = level.twist === 'roof';
+  const roof = level.twist === 'roof', { twist } = level, hanging = twist === 'swing';
   const { label: _, ...mood } = MOODS[level.mood], big = Math.max(...size) > 26;
   const room: [number, number, number, number] = [-X + 0.4, -Z + 0.4, X - 0.4, Z - 0.4];
   // On a train everyone stays on the car he stands on.
-  const cars = roof ? level.parts.filter((p) => p.part === 'carroof') : [];
+  const cars = roof || hanging ? level.parts.filter((p) => p.part === 'carroof' || p.part === 'hungbox') : [];
   const areaOf = ([x, , z]: Vec3): [number, number, number, number] => {
-    for (const { at, size: s } of cars) {
-      const w = (s?.[0] ?? 3) / 2, l = (s?.[2] ?? 16) / 2;
+    for (const car of cars) {
+      const { at, turn } = car, s = sizeOf(car);
+      const across = turn === 90 || turn === 270, w = (across ? s![2] : s![0]) / 2, l = (across ? s![0] : s![2]) / 2;
       if (Math.abs(x - at[0]) < w && Math.abs(z - at[2]) < l) return [at[0] - w + 0.35, at[2] - l + 0.35, at[0] + w - 0.35, at[2] + l - 0.35];
     }
     return room;
@@ -106,11 +107,12 @@ export function buildLevel(level: LevelData): StageData {
     zips: out.zips,
     hot: out.hot,
     traps: out.traps,
-    ride: roof || level.twist === 'ride' ? { scenery: level.walls === 'forest' ? 'forest' : 'tunnel', speed: 21, beams: roof } : undefined,
+    loads: out.loads,
+    ride: twist === 'storm' || twist === 'ship' || hanging ? { scenery: 'sea', speed: 0, beams: false, wind: true, sway: twist === 'storm' ? 0 : twist === 'ship' ? 0.7 : 1 } : roof || twist === 'ride' ? { scenery: level.walls === 'forest' ? 'forest' : 'tunnel', speed: 21, beams: roof } : undefined,
     ambush: level.twist === 'ambush',
     chase: level.twist === 'chase' && out.chase.length > 1 ? out.chase : undefined,
     // Beside the train there is nothing to stand on.
-    ...(roof && { floating: true, pit: -1.5 }),
+    ...((roof || hanging) && { floating: true, pit: hanging ? -2.6 : -1.5 }),
     exit: out.exit ?? undefined,
     doors: openings.map((o) => {
       const [x, z] = onWall(o, 0.75, size);
@@ -130,7 +132,7 @@ export function buildLevel(level: LevelData): StageData {
       shell: {
         size, height, walls: level.walls, wallColor: hex(level.wallColor), ground: level.ground, groundColor: hex(level.groundColor),
         roof: level.roof, rain: level.rain && level.roof === 'open', clutter: level.clutter, lanterns: level.lanterns, seed: level.seed,
-        prints: ({ golden: 'suburb', parlor: 'suburb', underground: 'transit', express: 'transit', pines: 'forest', cabin: 'forest' } as Partial<Record<string, PrintName>>)[level.mood] ?? 'market',
+        prints: ({ golden: 'suburb', parlor: 'suburb', underground: 'transit', express: 'transit', pines: 'forest', cabin: 'forest', storm: 'port', hold: 'port' } as Partial<Record<string, PrintName>>)[level.mood] ?? 'market',
       },
       openings,
       ...out.decor,

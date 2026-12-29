@@ -30,7 +30,6 @@ export class ChaptersPage implements Page {
     });
     p.head.append(this.sum);
     p.body.append(tabs, ...this.sheets.map((s) => s.map), this.card);
-    p.foot.append(el('span', 'later', 'Chapters 5 to 10 are being filmed.'));
   }
 
   private sheet(chapter: Chapter) {

@@ -22,7 +22,7 @@ export const RIDE = {
 };
 
 /**
- * A moving train. It sways, it brakes, and on its roof low beams come along the line. All of it
+ * A moving train, a ship in a storm, or only the storm. It sways, it brakes, and on its roof low beams come along the line. All of it
  * can be heard before it happens, and all of it hits her opponents as well.
  */
 export class Ride {
@@ -33,6 +33,8 @@ export class Ride {
   beam: number | null = null;
   /** Faster in the last part of a boss fight. */
   haste = 1;
+  /** How much a gust still rocks what hangs or floats, from 1 down to 0. */
+  swell = 0;
   private wait = 0;
   private beamWait = 0;
   private side = 0;
@@ -46,6 +48,7 @@ export class Ride {
     this.clock = this.lean = 0;
     this.beam = null;
     this.haste = 1;
+    this.swell = 0;
     this.wait = RIDE.pause[0] * 0.8;
     this.beamWait = 6;
     this.warned = false;
@@ -60,7 +63,8 @@ export class Ride {
   tick(dt: number) {
     const { fight } = this;
     this.clock += dt;
-    this.lean = Math.sin(this.clock * 0.9) * 0.5 + Math.sin(this.clock * 2.3) * 0.2;
+    this.swell = Math.max(0, this.swell - dt * 0.4);
+    this.lean = this.data.wind ? (this.data.sway ?? 0) * (Math.sin(this.clock * 0.62) * 0.75 + Math.sin(this.clock * 1.37) * 0.25) + Math.sin(this.clock * 1.9) * this.swell * (this.data.sway ? 1.1 : 0.25) : Math.sin(this.clock * 0.9) * 0.5 + Math.sin(this.clock * 2.3) * 0.2;
     // Not while somebody is held in a planned move, and only once it has begun.
     if (!fight.active || (fight.take && !fight.take.seconds)) return;
     if (!this.data.beams) this.brake(dt);
@@ -77,14 +81,15 @@ export class Ride {
     if (!this.warned && this.wait <= RIDE.notice) {
       this.warned = true;
       // Braking throws everyone forward, a bend to one side.
-      this.side = fight.random() < 0.55 ? 0 : fight.random() < 0.5 ? 1 : -1;
+      this.side = !this.data.wind && fight.random() < 0.55 ? 0 : fight.random() < 0.5 ? 1 : -1;
       fight.emit({ type: 'brake', who: fight.mara, strength: 0, side: this.side, ...fight.spot(fight.mara, 1) });
     }
     if (this.wait > 0) return;
     if (fight.stunt.name) return void (this.wait = 0.05);
     this.warned = false;
     this.wait = RIDE.pause[0] + fight.random() * RIDE.pause[1];
-    const x = this.side * 0.85, z = this.side ? 0 : -1;
+    const x = this.side * (this.data.wind ? 0.72 : 0.85), z = this.side ? 0 : -1;
+    this.swell = 1;
     fight.emit({ type: 'brake', who: fight.mara, strength: 1, side: this.side, ...fight.spot(fight.mara, 1) });
     for (const f of this.men) {
       if (f.limp) {

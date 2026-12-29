@@ -53,8 +53,8 @@ export interface LevelData {
   parts: PartData[];
 }
 
-export type TwistName = 'none' | 'ride' | 'roof' | 'ambush' | 'chase';
-export const TWISTS: Record<TwistName, string> = { none: 'Nothing special', ride: 'Moving train', roof: 'On top of a moving train', ambush: 'Ambush in the fog', chase: 'Chase along the marks' };
+export type TwistName = 'none' | 'ride' | 'roof' | 'ambush' | 'chase' | 'storm' | 'ship' | 'swing';
+export const TWISTS: Record<TwistName, string> = { none: 'Nothing special', ride: 'Moving train', roof: 'On top of a moving train', ambush: 'Ambush in the fog', chase: 'Chase along the marks', storm: 'Storm with gusts of wind', ship: 'Inside a ship at sea', swing: 'Hanging from a crane over the sea' };
 
 export const LIMITS = { width: [3.4, 44], depth: [8, 44], height: [3, 9], groups: 6, men: 4, all: 14, parts: 400, name: 40 } as const;
 export const MEN: Record<ManName, string> = {
@@ -62,8 +62,9 @@ export const MEN: Record<ManName, string> = {
   dad: 'Dad with an apron', jogger: 'Jogger', gardener: 'Gardener', slugger: 'Slugger', agent: 'Halden agent', neighbour: 'The Neighbour',
   commuter: 'Commuter', skater: 'Skater', officer: 'Transit officer', cleaner: 'Cleaner with an extinguisher', conductor: 'The Conductor',
   logger: 'Logger with an axe', trapper: 'Trapper', stalker: 'Stalker with a crossbow', hunter: 'The Hunter',
+  docker: 'Docker with a wrench', lasher: 'Lasher with a hook', welder: 'Welder with a flare gun', machine: 'Halden machine', foreman: 'The Foreman',
 };
-export const WALLS: Record<WallName, string> = { houses: 'Houses', tiles: 'Tiles and plaster', brick: 'Brick', concrete: 'Concrete', panels: 'Wood panels', fences: 'Garden fences', station: 'Station tiles', car: 'Train car', forest: 'Forest', logs: 'Log cabin' };
+export const WALLS: Record<WallName, string> = { houses: 'Houses', tiles: 'Tiles and plaster', brick: 'Brick', concrete: 'Concrete', panels: 'Wood panels', fences: 'Garden fences', station: 'Station tiles', car: 'Train car', forest: 'Forest', logs: 'Log cabin', containers: 'Stacked containers', hull: 'Ship steel' };
 export const GROUNDS: Record<GroundName, string> = { asphalt: 'Asphalt', paving: 'Paving stones', tiles: 'Tiles', planks: 'Floorboards', concrete: 'Concrete', grass: 'Lawn', carpet: 'Carpet', gravel: 'Gravel', steel: 'Steel plates', needles: 'Forest floor' };
 export const ROOFS: Record<RoofName, string> = { open: 'Open sky', beams: 'Wood beams', slab: 'Concrete', trusses: 'Steel trusses', car: 'Train car', ceiling: 'Plaster ceiling' };
 

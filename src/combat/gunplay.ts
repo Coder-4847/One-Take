@@ -7,7 +7,7 @@ import type { Fighter } from './fighter';
 import type { Item, ItemSpawn } from './items';
 import { aimedMove } from './focus';
 import { COMBAT, MOVES, type Move } from './moves';
-import type { WeaponKind } from './weapons';
+import { MISSILES, type WeaponKind } from './weapons';
 
 const CHEST = 1.18;
 
@@ -276,7 +276,7 @@ export class Gunplay {
 
   /** One bolt. It takes a moment to arrive, so it can be dodged, or knocked back. */
   private loose(f: Fighter, item: Item, foe: Fighter, aim: Aim | null) {
-    const bolt = this.armoury.single('bolt'), from = { x: f.x + Math.sin(f.gunYaw) * 0.6, y: f.y + 1.4, z: f.z + Math.cos(f.gunYaw) * 0.6 };
+    const bolt = this.armoury.single(item.weapon.shot!.missile ?? 'bolt'), from = { x: f.x + Math.sin(f.gunYaw) * 0.6, y: f.y + 1.4, z: f.z + Math.cos(f.gunYaw) * 0.6 };
     const to = aim ?? (f !== this.fight.mara || this.locked ? { x: foe.x, y: foe.y + 1.24, z: foe.z } : null);
     let d = to ? { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z } : { x: Math.sin(f.gunYaw) * Math.cos(f.gunPitch), y: Math.sin(f.gunPitch), z: Math.cos(f.gunYaw) * Math.cos(f.gunPitch) };
     // His aim stopped following her a moment ago.
@@ -611,7 +611,7 @@ export class Gunplay {
       item.v.set(-Math.sin(angle) * 1.5, 4, -Math.cos(angle) * 1.5);
       item.spin.set(-13, 0, 0);
     }
-    const blow: Move = { ...MOVES.toss, damage, posture, ...(item.kind === 'bolt' ? { heavy: true, reaction: 'stagger' as const, push: 5, stop: 0.1 } : light ? { reaction: 'body' as const, push: 1.4, stop: 0.035, height: 'mid' as const } : { heavy: true }) };
+    const blow: Move = { ...MOVES.toss, damage, posture, ...(MISSILES.has(item.kind) ? { heavy: true, reaction: 'stagger' as const, push: 5, stop: 0.1 } : light ? { reaction: 'body' as const, push: 1.4, stop: 0.035, height: 'mid' as const } : { heavy: true }) };
     this.fight.hurt(f, foe, light ? null : 'toss', item.aimed ? aimedMove(blow, item.aimed) : blow, angle, at);
     item.aimed = null;
   }

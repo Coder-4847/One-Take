@@ -21,7 +21,7 @@ export interface Entry {
   /** What the partner has to do so it can be practised. Entries without one are only read. */
   drill?: PartnerNeed;
   /** Puts something in her hand first, or brings him close to the end. */
-  setup?: 'katana' | 'knife' | 'weak' | 'pistol' | 'bat' | 'axe' | 'extinguisher' | 'crossbow';
+  setup?: 'katana' | 'knife' | 'weak' | 'pistol' | 'bat' | 'axe' | 'extinguisher' | 'crossbow' | 'cargohook' | 'flaregun';
 }
 export interface MoveGroup { name: string; entries: readonly Entry[] }
 
@@ -81,6 +81,8 @@ export const MOVE_LIST: readonly MoveGroup[] = [
       { id: 'axe-over', name: 'Timber', text: 'Slow, from high above, and he goes down.', drill: 'still', setup: 'axe', steps: [H(['batOver', 'batHome'])] },
       { id: 'spray', name: 'White out', text: 'The extinguisher blinds whoever stands in front of it. Thrown, it bursts.', drill: 'still', setup: 'extinguisher', steps: [{ press: ['shoot'], hold: true, event: did('spray') }] },
       { id: 'bolt', name: 'One bolt', text: 'Hits hard, loads slowly.', drill: 'still', setup: 'crossbow', steps: [{ press: ['shoot'], event: (e, f) => (e.type === 'shot' || e.type === 'toss') && e.who === f.mara }] },
+      { id: 'hook', name: 'Longshore', text: 'The cargo hook is short and quick, and it bites.', drill: 'still', setup: 'cargohook', steps: [{ press: ['light'], event: (e, f) => e.type === 'hit' && e.by === f.mara && !!e.move.armed }, { press: ['light'], event: (e, f) => e.type === 'hit' && e.by === f.mara && !!e.move.armed }] },
+      { id: 'flare', name: 'Light him up', text: 'One flare. It burns him and everybody next to him.', drill: 'still', setup: 'flaregun', steps: [{ press: ['shoot'], event: (e, f) => (e.type === 'shot' || e.type === 'toss') && e.who === f.mara }] },
       { id: 'return', name: 'Send it back', text: 'Parry a bullet with a blade in her hand.', steps: [{ press: ['parry'] }] },
     ],
   },

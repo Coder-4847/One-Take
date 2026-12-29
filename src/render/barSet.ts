@@ -326,6 +326,10 @@ const PRINTS: Record<PrintName, Sheet[]> = {
     ['#c9a23c', '#2c2822', 'BEARS', 'HERE'], ['#ddd6bf', '#7a2f1c', 'MISSING', 'HIKER'], ['#4a5a3c', '#e8dcb0', 'PINE', 'FEST'], ['#b8542a', '#f0e0bc', 'NO', 'FIRES'],
     ['#e0dac6', '#33473a', 'SAW', 'CREW'], ['#3a4a50', '#e0d0a0', 'NIGHT', 'SHIFT'], ['#d0c8b0', '#a3391c', 'KEEP', 'OUT'], ['#6a4a2c', '#f0dcb0', 'DEAD', 'WOOD'],
   ],
+  port: [
+    ['#d8a32c', '#1f2628', 'LOOK', 'UP'], ['#d9d6c8', '#a3391c', 'HARD HAT', 'AREA'], ['#1f4a58', '#f0c65a', 'SAILS AT', 'DAWN'], ['#b5431f', '#f2e6c0', 'NO', 'SMOKING'],
+    ['#dfe0d6', '#1f3f52', 'HOLD', 'THE RAIL'], ['#22302f', '#e8b04a', 'UNION', 'HALL'], ['#c9c2a8', '#2f4a52', 'TIDE', 'TABLE'], ['#7a2f26', '#f0dcb0', '900 KG', 'LIMIT'],
+  ],
 };
 export const posterPrints = (of: PrintName = 'market') => canvasTexture(1024, 512, (c) => {
   const sheets = PRINTS[of];
@@ -374,6 +378,10 @@ export interface BarSet {
   /** The hot food at this spot is gone. Without a spot everything is served again. */
   spill: (x?: number, z?: number) => void;
   update: (dt: number, bodies: { x: number; z: number; speed: number; facing: number }[]) => void;
+  /** How far a ship or something that hangs leans, -1 to 1. The world outside moves the other way. */
+  rock?: (lean: number) => void;
+  /** Told when lightning strikes, with the seconds until it can be heard. */
+  onThunder?: (tell: (after: number) => void) => void;
   /** `particles` from 0 for few to 2 for most. */
   setQuality: (reflections: number, particles?: number) => void;
 }

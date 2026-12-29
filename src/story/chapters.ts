@@ -1,6 +1,7 @@
 import type { LookName } from '../combat/take';
 import type { LessonName } from './lessons';
 import { DEADWOOD } from './script/deadwood';
+import { FREIGHT } from './script/freight';
 import { LAST_STOP } from './script/lastStop';
 import { SUBURBIA } from './script/suburbia';
 
@@ -115,6 +116,7 @@ export const CHAPTERS: readonly Chapter[] = [
   SUBURBIA,
   LAST_STOP,
   DEADWOOD,
+  FREIGHT,
 ];
 
 export const SCENES = CHAPTERS.flatMap((c) => c.scenes);

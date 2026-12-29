@@ -7,6 +7,7 @@ export const SPOTS: Record<string, Spot> = {
   '1-1': [90, 730], '1-2': [205, 560], '1-3': [150, 330], '1-4': [285, 215], '1-5': [410, 380], '1-6': [500, 640], '1-7': [625, 500], '1-8': [700, 270], '1-9': [835, 440], '1-10': [905, 200],
   '2-1': [80, 620], '2-2': [185, 380], '2-3': [285, 200], '2-4': [420, 250], '2-5': [540, 420], '2-6': [655, 200], '2-7': [760, 370], '2-8': [650, 640], '2-9': [815, 700], '2-10': [915, 440],
   '3-1': [80, 250], '3-2': [180, 440], '3-3': [285, 640], '3-4': [405, 640], '3-5': [505, 440], '3-6': [600, 230], '3-7': [705, 330], '3-8': [785, 530], '3-9': [860, 730], '3-10': [925, 420],
+  '5-1': [70, 300], '5-2': [170, 520], '5-3': [280, 700], '5-4': [385, 500], '5-5': [480, 270], '5-6': [570, 480], '5-7': [660, 700], '5-8': [760, 500], '5-9': [850, 290], '5-10': [930, 520],
   '4-1': [75, 700], '4-2': [185, 500], '4-3': [290, 280], '4-4': [410, 460], '4-5': [500, 700], '4-6': [600, 480], '4-7': [690, 230], '4-8': [780, 480], '4-9': [860, 720], '4-10': [925, 330],
 };
 const W = 1000, H = 440, NS = 'http://www.w3.org/2000/svg';
@@ -154,7 +155,46 @@ function forest(root: Element, nodes: readonly Spot[]) {
   root.append(svg('ellipse', { cx: 780, cy: 211, rx: 44, ry: 34, fill: '#d8562a22', stroke: '#e07a4a', 'stroke-width': 2, 'stroke-dasharray': '7 5' }));
   for (let i = 0; i < 5; i++) root.append(svg('path', { d: `M-20 ${60 + i * 90} C 260 ${20 + i * 90} 520 ${110 + i * 80} 1020 ${50 + i * 90}`, stroke: '#c9d6da', 'stroke-width': 26, fill: 'none', opacity: 0.045 }));
 }
-const DRAWN: Record<number, (root: Element, nodes: readonly Spot[]) => void> = { 1: market, 2: suburb, 3: line, 4: forest };
+/** The harbour master's chart: depths in the water, stacks on the quay, and one ship drawn in red. */
+function port(root: Element, nodes: readonly Spot[]) {
+  const random = seededRandom(37), quay = 'M-20 250 L 250 236 L 268 150 L 430 140 L 446 190 L 640 180 L 700 120 L 1020 96 V -20 H -20 Z';
+  root.append(svg('rect', { width: W, height: H, fill: '#0f2830' }));
+  // Lines of the same depth, and the numbers a pilot reads.
+  for (let i = 0; i < 9; i++) root.append(svg('path', { d: `M-20 ${286 + i * 24} C 200 ${268 + i * 26} 330 ${200 + i * 32} 470 ${224 + i * 27} S 780 ${150 + i * 38} 1020 ${132 + i * 40}`, fill: 'none', stroke: '#5fa3ae', 'stroke-width': i % 3 ? 0.7 : 1.5, opacity: 0.42 }));
+  for (let i = 0; i < 90; i++) {
+    const x = random() * W, y = 200 + random() * 230;
+    if (onWay(nodes, x, y, 26)) continue;
+    const t = svg('text', { x, y, fill: '#7fb8c0', 'font-size': 10, opacity: 0.55 });
+    t.textContent = String(Math.round((y - 160) / 22 + random() * 3));
+    root.append(t);
+  }
+  root.append(svg('path', { d: quay, fill: '#2a3336', stroke: '#c9b07a', 'stroke-width': 2.4 }));
+  // Stacks in rows, between the lanes of the yard.
+  const PAINT = ['#8e3b28', '#2c6570', '#a56f2c', '#3b5270', '#566139', '#6f3038', '#74787a'];
+  for (let y = 8; y < 236; y += 21) for (let x = 6; x < W; x += 34) {
+    const deep = x < 250 ? 214 : x < 440 ? 118 : x < 640 ? 156 : 156 - (x - 640) * 0.17;
+    if (y > deep || (x + y) % 5 === 0 || onWay(nodes, x + 14, y + 7, 22) || random() < 0.16) continue;
+    root.append(svg('rect', { x: x + 2, y: y + 3, width: 28, height: 13, fill: '#12181a' }), svg('rect', { x, y, width: 28, height: 13, fill: PAINT[Math.floor(random() * PAINT.length)] }), svg('path', { d: `M${x + 9} ${y}v13m10 -13v13`, stroke: '#00000040' }));
+  }
+  // Cranes reach out over the water.
+  for (const [x, y] of [[300, 146], [372, 142], [500, 188], [588, 184], [742, 116], [806, 112]]) root.append(svg('path', { d: `M${x - 9} ${y - 22}h18v22h-18z M${x} ${y - 12}V${y + 58}`, fill: '#c04a1e55', stroke: '#e0803a', 'stroke-width': 2.2 }), svg('circle', { cx: x, cy: y + 58, r: 2.6, fill: '#ff5a3a' }));
+  const ship = (x: number, y: number, turn: number, l: number, hue: string) => {
+    const g = svg('g', { transform: `translate(${x} ${y}) rotate(${turn})` }), h = l * 0.17;
+    g.append(svg('path', { d: `M${-l / 2} ${-h / 2}H${l * 0.34}Q${l / 2} ${-h / 2} ${l / 2 + 6} 0Q${l / 2} ${h / 2} ${l * 0.34} ${h / 2}H${-l / 2}Z`, fill: '#16282c', stroke: hue, 'stroke-width': 2.2 }));
+    for (let i = 0; i < 9; i++) g.append(svg('rect', { x: -l * 0.32 + i * l * 0.075, y: -h * 0.33, width: l * 0.06, height: h * 0.66, fill: PAINT[(i * 3) % 7], opacity: 0.85 }));
+    g.append(svg('rect', { x: -l * 0.45, y: -h * 0.36, width: l * 0.09, height: h * 0.72, fill: '#cfd0c6' }));
+    root.append(g);
+  };
+  ship(866, 214, -4, 214, '#ff6a3a');
+  ship(150, 372, 8, 130, '#7fb8c0');
+  // Where it wanted to go.
+  root.append(svg('path', { d: 'M978 206 C 1000 250 990 340 1020 400', fill: 'none', stroke: '#ff6a3a', 'stroke-width': 1.8, 'stroke-dasharray': '7 6' }));
+  for (let i = 0; i < 130; i++) {
+    const x = random() * (W + 80) - 40, y = random() * H;
+    root.append(svg('path', { d: `M${x} ${y}l-7 20`, stroke: '#cfe6ea', 'stroke-width': 0.8, opacity: 0.16 }));
+  }
+}
+const DRAWN: Record<number, (root: Element, nodes: readonly Spot[]) => void> = { 1: market, 2: suburb, 3: line, 4: forest, 5: port };
 
 /** The map of a chapter. Drawn, so it stays sharp. */
 export function drawMap(c: Chapter) {

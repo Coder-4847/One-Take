@@ -3,7 +3,7 @@ import type { Node } from 'three/webgpu';
 import { attribute, cameraPosition, float, mix, mx_noise_float, normalView, normalWorld, positionGeometry, positionView, positionViewDirection, positionWorld, sin, smoothstep, step, vec3 } from 'three/tsl';
 
 /** What a part of a body is made of. Written into the mesh, read by the material. */
-export const MATTER = { cloth: 0, skin: 1, hair: 2, hard: 3, eye: 4 } as const;
+export const MATTER = { cloth: 0, skin: 1, hair: 2, hard: 3, eye: 4, light: 5 } as const;
 
 let fine = true;
 const worn = new Set<() => void>();
@@ -28,7 +28,7 @@ export function bodyMaterial() {
       return;
     }
     const kind = attribute<'float'>('matter', 'float'), is = (k: number) => step(kind.sub(k).abs(), 0.5) as unknown as Node<'float'>;
-    const skin = is(MATTER.skin), hair = is(MATTER.hair), hard = is(MATTER.hard), eye = is(MATTER.eye), cloth = is(MATTER.cloth);
+    const skin = is(MATTER.skin), hair = is(MATTER.hair), hard = is(MATTER.hard), eye = is(MATTER.eye), cloth = is(MATTER.cloth), light = is(MATTER.light);
     // Worked out on the body before it moves, so nothing swims.
     const p = positionGeometry, close = smoothstep(float(5), float(1.2), positionWorld.sub(cameraPosition).length());
     const folds = mx_noise_float(p.mul(vec3(13, 5, 13))).add(mx_noise_float(p.mul(vec3(31, 15, 31)).add(7)).mul(0.45));
@@ -51,7 +51,7 @@ export function bodyMaterial() {
     m.thicknessPowerNode = float(3) as never;
     m.thicknessScaleNode = float(2.6) as never;
     // Fibres catch the light at the edge of cloth.
-    m.emissiveNode = edge.mul(mix(float(0.42), float(0.6), cloth)).add(base.mul(rim).mul(cloth).mul(0.1)) as never;
+    m.emissiveNode = edge.mul(mix(float(0.42), float(0.6), cloth)).add(base.mul(rim).mul(cloth).mul(0.1)).add(base.mul(light).mul(3.2)) as never;
   };
   worn.add(dress);
   dress();

@@ -44,16 +44,19 @@ export interface HotSpot { at: Vec3; size: [number, number]; height: number; tur
 /** Snaps shut on whoever steps into it. */
 export interface TrapSpot { at: Vec3 }
 /** What moves around a train: the walls of a tunnel or the trees along the line. */
-export interface Ride { scenery: 'tunnel' | 'forest' | 'yard'; /** Metres a second. */ speed: number; /** Girders that sweep over the roof. */ beams: boolean }
+/** A lane that a load on a crane swings through. `size` is the width of the load, its height, and the length of the lane. */
+export interface LoadSpot { at: Vec3; turn: number; size: Vec3; look: LoadLook; color: number }
+export type LoadLook = 'container' | 'crates' | 'pipes';
+export interface Ride { scenery: 'tunnel' | 'forest' | 'yard' | 'sea'; /** Metres a second. */ speed: number; /** Girders that sweep over the roof. */ beams: boolean; /** Gusts of wind instead of brakes, and how much the floor rocks, 0 to 1. */ wind?: boolean; sway?: number }
 /** Where somebody who runs from her goes next, and how he gets there. */
 export interface Step { at: Vec3; how: 'run' | 'hop' | 'smash' | 'wait' }
 
-export type WallName = 'houses' | 'tiles' | 'brick' | 'concrete' | 'panels' | 'fences' | 'station' | 'car' | 'forest' | 'logs';
+export type WallName = 'houses' | 'tiles' | 'brick' | 'concrete' | 'panels' | 'fences' | 'station' | 'car' | 'forest' | 'logs' | 'containers' | 'hull';
 export type GroundName = 'asphalt' | 'paving' | 'tiles' | 'planks' | 'concrete' | 'grass' | 'carpet' | 'gravel' | 'steel' | 'needles';
 export type TreeName = 'pine' | 'oak' | 'birch' | 'bush' | 'fern' | 'hedge';
 export type RoofName = 'open' | 'beams' | 'slab' | 'trusses' | 'car' | 'ceiling';
 /** What the posters on the walls are about. */
-export type PrintName = 'market' | 'suburb' | 'transit' | 'forest';
+export type PrintName = 'market' | 'suburb' | 'transit' | 'forest' | 'port';
 /** Everything in a level that is only there to be seen, apart from its boxes. */
 export interface Decor {
   shell: { size: [number, number]; height: number; walls: WallName; wallColor: number; ground: GroundName; groundColor: number; roof: RoofName; rain: boolean; clutter: number; lanterns?: boolean; seed: number; prints?: PrintName };
@@ -114,6 +117,7 @@ export interface StageData {
   /** Stoves and fires. */
   hot?: HotSpot[];
   traps?: TrapSpot[];
+  loads?: LoadSpot[];
   /** The stage is part of a train on its way. */
   ride?: Ride;
   /** They come out of the fog and go back into it. */

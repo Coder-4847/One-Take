@@ -1,4 +1,4 @@
-import type { Breakable, Decor, PanelLook, Piece, StageData, HotSpot, Step, Surface, TreeName, Vec3 } from '../world/stageTypes';
+import type { Breakable, Decor, LoadSpot, PanelLook, Piece, StageData, HotSpot, Step, Surface, TreeName, Vec3 } from '../world/stageTypes';
 import type { WeaponKind } from '../combat/weapons';
 import { DEG, seededRandom } from '../core/math';
 
@@ -16,12 +16,13 @@ export interface Pile {
   doors: { at: Vec3; kind: string }[];
   hot: HotSpot[];
   traps: NonNullable<StageData['traps']>;
+  loads: LoadSpot[];
   chase: Step[];
   exit: Vec3 | null;
   decor: Pick<Decor, 'signs' | 'steams' | 'shafts' | 'hanging' | 'posters' | 'panes' | 'fires' | 'houses' | 'trees' | 'waters' | 'screens'>;
 }
 export const pile = (): Pile => ({
-  pieces: [], props: [], breakables: [], items: [], zips: [], lamps: [], doors: [], hot: [], traps: [], chase: [], exit: null,
+  pieces: [], props: [], breakables: [], items: [], zips: [], lamps: [], doors: [], hot: [], traps: [], loads: [], chase: [], exit: null,
   decor: { signs: [], steams: [], shafts: [], hanging: [], posters: [], panes: [], fires: [], houses: [], trees: [], waters: [], screens: [] },
 });
 
@@ -50,6 +51,10 @@ export class Kit {
     this.random = seededRandom(seed);
   }
 
+  /** Which way the part is turned, in degrees. */
+  get facing() {
+    return this.turn;
+  }
   /** A point of the part in the world. */
   to([x, y, z]: Vec3): Vec3 {
     return [this.at[0] + x * this.c + z * this.s, this.at[1] + y, this.at[2] - x * this.s + z * this.c];

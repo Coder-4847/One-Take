@@ -18,6 +18,11 @@ const STICKS: Kit = { kick: 'X.......x.X.....', snare: none, hat: none, tom: 'x.
 const AXES: Kit = { kick: 'X...x...X...x...', snare: none, hat: '..x...x...x...x.', tom: 'X.....x.X.....xx', wood: '....X.......X...', clank: '....X.......X...' };
 const CREEP: Kit = { kick: 'x.........x.....', snare: none, hat: none, tom: '......x.........', wood: '..x.......x..x..', clank: none };
 
+const HAMMER: Kit = { kick: 'X..x..X...X.x...', snare: '....X.......X..x', hat: 'x.x.x.x.x.x.x.x.', tom: '..............X.', wood: none, clank: 'X.....x...x..x..' };
+const TIDEWAY: Kit = { kick: 'X.......X.......', snare: none, hat: none, tom: 'x.....x...x...x.', wood: none, clank: '....X.......X...' };
+const JUKE: Kit = { kick: 'X.....X.X.......', snare: '....X.......X...', hat: 'x.xxx.xxx.xxx.xx', tom: none, wood: '..x...x...x...x.', clank: none };
+const CIRCUIT: Kit = { kick: 'X...X...X...X...', snare: '........X......x', hat: 'xxxxxxxxxxxxxxxx', tom: none, wood: 'x..x..x..x..x.x.', clank: '......x.......x.' };
+
 /** Another way to play a melody: turned upside down round a note, backwards bar by bar, or an octave up. */
 const over = (l: Tune['lead'], round = 7) => l.map((n) => (n === null ? n : round * 2 - n));
 const back = (l: Tune['lead']) => Array.from({ length: l.length / 8 }, (_x, b) => l.slice(b * 8, b * 8 + 8)).reverse().flat();
@@ -103,6 +108,32 @@ const STOVE: Tune = {
   lead: [12, _, 15, 17, 19, _, 17, 15, 15, _, 19, _, 22, _, 19, _, 21, 19, 17, _, 17, _, 15, 12, 12, _, 10, 12, _, _, _, _],
 };
 
+// ---- Chapter 5: hammers on steel, a sea shanty gone wrong, and something that counts to sixteen
+const STORMWARD: Tune = {
+  bpm: 126, key: -5, chords: [i, VI, III, VII], voice: 'brass', kit: HAMMER, pad: 1.1,
+  bass: [0, _, 0, 0, _, 0, _, 0, -4, _, -4, -4, _, -4, _, -4, 3, _, 3, 3, _, 3, _, 3, -2, _, -2, -2, _, -2, 2, _],
+  arp: [2, _, 3, _, 4, _, 3, 2, _, 2, 3, _, 4, _, 3, _],
+  lead: [0, _, 7, _, 12, _, 10, 7, 8, _, _, 7, 3, _, _, _, 7, _, 10, _, 15, _, 14, 10, 14, _, _, 10, 5, _, _, _],
+};
+const SHANTY: Tune = {
+  bpm: 116, key: 0, swing: 0.28, chords: [i, VII, iv, V], voice: 'keys', kit: JUKE, pad: 0.7,
+  bass: [0, _, _, 7, _, _, 0, _, -2, _, _, 5, _, _, -2, _, 5, _, _, 12, _, _, 5, _, 7, _, _, 2, _, _, 7, _],
+  arp: [_, _, 3, _, _, 4, _, _, _, _, 3, _, _, 4, 3, _],
+  lead: [12, _, 12, 14, 15, _, 12, _, 14, _, 10, _, 5, _, _, _, 17, _, 17, 15, 12, _, 8, _, 11, _, 14, _, 19, _, _, _],
+};
+const DEEP: Tune = {
+  bpm: 92, key: -7, chords: [i, II, i, VII], voice: 'strings', kit: TIDEWAY, pad: 1.4,
+  bass: [0, _, _, _, _, _, 0, _, 1, _, _, _, _, _, _, _, 0, _, _, _, _, _, 0, _, -2, _, _, _, _, _, -1, _],
+  arp: [0, _, _, _, 2, _, _, _, 3, _, _, _, 2, _, _, _],
+  lead: [12, _, _, _, 15, _, _, _, 13, _, _, 12, 8, _, _, _, 7, _, _, _, 12, _, _, _, 10, _, _, 7, 5, _, _, _],
+};
+const COUNTING: Tune = {
+  bpm: 128, key: -3, chords: [i, dim, i, II], voice: 'pluck', kit: CIRCUIT,
+  bass: [0, 0, _, 0, 0, _, 0, 0, 6, 6, _, 6, 6, _, 6, 6, 0, 0, _, 0, 0, _, 0, 0, 1, 1, _, 1, 1, _, 1, 1],
+  arp: [2, 3, 4, 2, 3, 4, 2, 3, 2, 3, 4, 2, 3, 4, 3, 2],
+  lead: [12, 12, _, 12, 15, _, 12, _, 18, 18, _, 18, 15, _, 12, _, 12, 12, _, 12, 19, _, 15, _, 13, 13, _, 17, 20, _, 13, _],
+};
+
 const boss = (t: Tune, bpm: number, lead = t.lead): Tune => ({ ...t, bpm, lead, voice: 'brass', kit: full(t.kit), pad: 1.1 });
 export const CHAPTER_TUNES = {
   mapleLoop: HEDGE,
@@ -135,4 +166,15 @@ export const CHAPTER_TUNES = {
   fireLine: { ...TRACKS, bpm: 142, key: 0, voice: 'brass', kit: full(STICKS), lead: up(TRACKS.lead, 0).reverse() },
   range: { ...STOVE, bpm: 126, key: -2, swing: 0, chords: [i, II, iv, v], voice: 'strings', lead: back(over(STOVE.lead, 15)) },
   hunter: { ...boss(FOG, 132, [...FOG.lead, ...over(FOG.lead, 13)]), voice: 'strings', kit: full({ ...STICKS, wood: CREEP.wood }), bass: TRACKS.bass },
+  gateNine: STORMWARD,
+  canyon: { ...COUNTING, bpm: 118, key: -6, chords: [i, i, iv, v], voice: 'brass', kit: HAMMER, lead: back(STORMWARD.lead) },
+  underCrane: { ...DEEP, bpm: 112, key: -2, voice: 'brass', kit: full(TIDEWAY), lead: over(DEEP.lead, 10) },
+  coldStore: { ...DEEP, bpm: 98, key: 1, arp: COUNTING.arp, kit: { ...CIRCUIT, kick: TIDEWAY.kick } },
+  swinging: { ...STORMWARD, bpm: 142, key: 0, voice: 'strings', lead: up(back(STORMWARD.lead)) },
+  canteen: SHANTY,
+  customs: COUNTING,
+  castOff: { ...SHANTY, bpm: 138, key: -4, swing: 0, voice: 'brass', kit: HAMMER, lead: over(SHANTY.lead, 12) },
+  holdThree: { ...COUNTING, bpm: 134, key: 2, voice: 'strings', bass: DEEP.bass, lead: over(COUNTING.lead, 15) },
+  foreman: boss({ ...STORMWARD, chords: [i, II, VI, V], key: -2 }, 146, [...STORMWARD.lead, ...over(COUNTING.lead, 14)]),
+  ending: { ...DEEP, bpm: 84, key: 0, chords: [VI, III, VII, i], voice: 'keys', kit: { ...TIDEWAY, clank: none, tom: none }, bass: [-4, _, _, _, _, _, 3, _, 3, _, _, _, _, _, -2, _, -2, _, _, _, _, _, 5, _, 0, _, _, _, 7, _, _, _], lead: [12, _, _, 10, 7, _, _, _, 7, _, _, 10, 15, _, _, _, 14, _, _, 10, 17, _, _, _, 15, _, 14, 10, 12, _, _, _] },
 } satisfies Record<string, Tune>;

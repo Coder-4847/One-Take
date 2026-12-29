@@ -21,22 +21,20 @@ const ball = (a: Animator, side: 'L' | 'R') => {
 describe('clips', () => {
   it('ships every clip the game uses, all valid', () => {
     expect(clips.names.sort()).toEqual([
-      'aimHand', 'aimHead', 'aimLeg', 'axekick', 'backfist', 'batBack', 'batBlock', 'batGuard', 'batHome', 'batHomer', 'batKnees', 'batLow',
-      'batOver', 'batParry', 'batReturn', 'batSlam', 'batSwing', 'batWide', 'block', 'blockHit', 'bodyhook', 'brawl', 'catch', 'clubBack',
-      'clubBlock', 'clubGuard', 'clubLow', 'clubMara', 'clubOver', 'clubParry', 'clubSwing', 'clubThug', 'clubUp', 'cross', 'cutMara',
-      'cutThug', 'disarm', 'divekick', 'dodge', 'duck', 'elbow', 'fall', 'finaleMara', 'finaleThug', 'flick', 'flickBack', 'flyingkick',
-      'flyingknee', 'grab', 'grabledge', 'guard', 'gunMara', 'gunThug', 'hang', 'hipMara', 'hipThug', 'hitBody', 'hitHead', 'hitLeg',
-      'hitTurn', 'hook', 'hurdle', 'idle', 'jab', 'katanaBack', 'katanaBlock', 'katanaCut', 'katanaDash', 'katanaGuard', 'katanaOver',
-      'katanaParry', 'katanaRise', 'katanaSpin', 'katanaThrust', 'kickup', 'knee', 'kneesMara', 'kneesThug', 'knifeBack', 'knifeGuard',
-      'knifeLunge', 'knifeSlash', 'knifeSpin', 'knifeStab', 'ledgeMara', 'ledgeThug', 'legkick', 'lockMara', 'lockThug', 'mount',
-      'overMara', 'overThug', 'parry', 'plant', 'poleBack', 'poleSlam', 'poleSweep', 'poleSwing', 'poleThrust', 'pullup', 'pullup2',
-      'pushkick', 'ramMara', 'recoil', 'rise', 'riseBack', 'riseFront', 'roll', 'roundhouse', 'run', 'runup', 'runup2', 'shieldBash',
-      'shieldBlock', 'shieldEdge', 'shieldGuard', 'shieldParry', 'shieldRush', 'shieldSlam', 'slide', 'spinkick', 'sprint', 'staffBack',
-      'staffBlock', 'staffGuard', 'staffLow', 'staffOver', 'staffParry', 'staffSpin', 'staffSwing', 'staffThrust', 'staffVault', 'stagger',
-      'stunned', 'superman', 'sweep', 'tableMara', 'tableThug', 'tauntCome', 'tauntPoint', 'tauntRoll', 'thugAim', 'thugBack',
-      'thugBackSlash', 'thugBash', 'thugBody', 'thugCharge', 'thugChop', 'thugElbow', 'thugFlick', 'thugHook', 'thugKick', 'thugKnee',
-      'thugLeap', 'thugLow', 'thugPush', 'thugRound', 'thugSlash', 'thugStab', 'thugStraight', 'thugSweep', 'thugSwing', 'thugUpper',
-      'toss', 'uppercut', 'vault', 'walk', 'wallMara', 'wallThug', 'walljump', 'wallrun', 'zip',
+      'aimHand', 'aimHead', 'aimLeg', 'axekick', 'backfist', 'batBack', 'batBlock', 'batGuard', 'batHome', 'batHomer', 'batKnees', 'batLow', 'batOver', 'batParry',
+      'batReturn', 'batSlam', 'batSwing', 'batWide', 'block', 'blockHit', 'bodyhook', 'brawl', 'catch', 'clubBack', 'clubBlock', 'clubGuard', 'clubLow', 'clubMara',
+      'clubOver', 'clubParry', 'clubSwing', 'clubThug', 'clubUp', 'copyAxe', 'copyBack', 'copyBody', 'copyCross', 'copyElbow', 'copyHook', 'copyJab', 'copyKnee',
+      'copyRound', 'copySpin', 'copySweep', 'copyUpper', 'cross', 'cutMara', 'cutThug', 'disarm', 'divekick', 'dodge', 'duck', 'elbow', 'fall', 'finaleMara',
+      'finaleThug', 'flick', 'flickBack', 'flyingkick', 'flyingknee', 'grab', 'grabledge', 'guard', 'gunMara', 'gunThug', 'hang', 'hipMara', 'hipThug', 'hitBody',
+      'hitHead', 'hitLeg', 'hitTurn', 'hook', 'hurdle', 'idle', 'jab', 'katanaBack', 'katanaBlock', 'katanaCut', 'katanaDash', 'katanaGuard', 'katanaOver', 'katanaParry',
+      'katanaRise', 'katanaSpin', 'katanaThrust', 'kickup', 'knee', 'kneesMara', 'kneesThug', 'knifeBack', 'knifeGuard', 'knifeLunge', 'knifeSlash', 'knifeSpin',
+      'knifeStab', 'ledgeMara', 'ledgeThug', 'legkick', 'lockMara', 'lockThug', 'mount', 'overMara', 'overThug', 'parry', 'plant', 'poleBack', 'poleSlam', 'poleSweep',
+      'poleSwing', 'poleThrust', 'pullup', 'pullup2', 'pushkick', 'ramMara', 'recoil', 'rise', 'riseBack', 'riseFront', 'roll', 'roundhouse', 'run', 'runup', 'runup2',
+      'shieldBash', 'shieldBlock', 'shieldEdge', 'shieldGuard', 'shieldParry', 'shieldRush', 'shieldSlam', 'slide', 'spinkick', 'sprint', 'staffBack', 'staffBlock',
+      'staffGuard', 'staffLow', 'staffOver', 'staffParry', 'staffSpin', 'staffSwing', 'staffThrust', 'staffVault', 'stagger', 'stunned', 'superman', 'sweep', 'tableMara',
+      'tableThug', 'tauntCome', 'tauntPoint', 'tauntRoll', 'thugAim', 'thugBack', 'thugBackSlash', 'thugBash', 'thugBody', 'thugCharge', 'thugChop', 'thugElbow',
+      'thugFlick', 'thugHook', 'thugKick', 'thugKnee', 'thugLeap', 'thugLow', 'thugPush', 'thugRound', 'thugSlash', 'thugStab', 'thugStraight', 'thugSweep', 'thugSwing',
+      'thugUpper', 'toss', 'uppercut', 'vault', 'walk', 'wallMara', 'wallThug', 'walljump', 'wallrun', 'zip',
     ]);
   });
 

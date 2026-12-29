@@ -7,15 +7,17 @@ type Part = [title: string, names: string[]];
 const PARTS: Part[] = [
   ['A production of', ['Coder-4847']],
   ['Made with', ['Claude Code']],
-  ['With', ['Mara Vale', 'The Collector', 'The cellar boss', 'The Neighbour', 'The Conductor', 'The Hunter']],
+  ['With', ['Mara Vale', 'The Collector', 'The cellar boss', 'The Neighbour', 'The Conductor', 'The Hunter', 'The Foreman']],
   ['The people of the night market', ['Cooks', 'Porters', 'Runners', 'Catchers', 'A dealer', 'A rifleman on the wrong roof', 'A sword fighter who learned it from her']],
   ['The people of Maple Loop', ['Dads', 'Joggers', 'Gardeners', 'The Maple League', 'Agents in good suits']],
   ['The people of the last train', ['Commuters', 'Skaters', 'Officers', 'Cleaners in orange']],
   ['The people of Deadwood', ['Loggers', 'Trappers', 'Stalkers, wherever they stand']],
-  ['Places', ['The noodle bar', 'Lantern Alley', 'The back court', 'The kitchen', 'The fish hall', 'The roofs', 'The boiler room', 'The card room', 'The freight yard', 'The Collection', 'Ten houses on Maple Loop', 'One subway line', 'One forest']],
+  ['The people of the port', ['Dockers', 'Lashers', 'Welders', 'A crane driver who went home', 'Machines, as themselves']],
+  ['Places', ['The noodle bar', 'Lantern Alley', 'The back court', 'The kitchen', 'The fish hall', 'The roofs', 'The boiler room', 'The card room', 'The freight yard', 'The Collection', 'Ten houses on Maple Loop', 'One subway line', 'One forest', 'One port in a storm', 'One ship']],
   ['Music and sound', ['Every note and every blow is made by the game while you play']],
   ['Built on', ['three.js', 'Rapier', 'Barlow Condensed by Jeremy Tribby', 'Vite and TypeScript']],
-  ['No machines were harmed', ['Some furniture was']],
+  ['Every move by', ['Mara Vale. Nobody else.']],
+  ['No furniture was harmed', ['Some machines were']],
 ];
 /** Pixels a second at a height of 720. */
 const SPEED = 52;
@@ -53,7 +55,7 @@ export class Credits {
     ]];
     const last = el('section', 'last');
     if (next) last.append(el('p', '', `Chapter ${next.number}`), el('h2', '', next.title));
-    else last.append(el('h2', '', over ? 'Mara Vale will return' : 'Thank you for playing'), el('p', '', over ? 'Halden is waiting.' : 'Take two whenever you like.'));
+    else last.append(el('h2', '', 'Thank you for playing'), el('p', '', over ? 'That was the last take. Every scene is open, and she knows all of it by heart.' : 'Take two whenever you like.'));
     this.roll.replaceChildren(top, ...(next ? [] : PARTS.map(part)), ...(list.length ? [part(own)] : []), last);
     this.key.replaceChildren(...caps(label('pause', device), label('light', device)), el('span', '', 'Skip'));
     this.root.hidden = false;

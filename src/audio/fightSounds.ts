@@ -295,6 +295,33 @@ export class FightSounds {
     for (const [f, g] of [[277, 0.12], [349, 0.1], [415, 0.07]]) this.tone('sawtooth', f, f * 0.985, g, 0.9);
     this.hiss('bandpass', 700, 620, 2, 0.12, 0.9, 0.05);
   }
+  /** A crane lets everybody know. */
+  klaxon() {
+    for (const t of [0, 0.42]) this.later(t, () => {
+      for (const [f, g] of [[196, 0.16], [247, 0.12]]) this.tone('sawtooth', f, f * 0.96, g, 0.3);
+      this.hiss('bandpass', 620, 540, 3, 0.1, 0.3, 0.02);
+    });
+  }
+  /** Tons of steel on a wet cable. */
+  creak() {
+    this.tone('sawtooth', this.vary(88), 142, 0.09, 0.9);
+    this.hiss('bandpass', this.vary(760), 1240, 11, 0.26, 0.8, 0.2);
+  }
+  /** Wind: first it draws breath, then it hits. */
+  squall(now: boolean) {
+    if (!now) return this.hiss('bandpass', 280, 900, 2.4, 0.5, 1.3, 0.8);
+    this.hiss('bandpass', 1100, 240, 1.1, 1.3, 1.5, 0.08);
+    this.hiss('lowpass', 420, 120, 0.8, 1, 1.1, 0.05);
+    this.tone('sine', 62, 34, 0.5, 0.7);
+  }
+  /** Lightning somewhere behind the clouds, `far` seconds ago. */
+  thunder(far: number) {
+    this.later(far, () => {
+      if (far < 1) this.hiss('highpass', 1900, 700, 0.7, 0.34, 0.24, 0.004);
+      this.hiss('lowpass', 340, 60, 0.7, 1.1 - far * 0.3, 3.4, 0.05);
+      this.tone('sine', 54, 26, 0.45, 1.8);
+    });
+  }
   /** Something big goes by overhead. */
   whoosh() {
     this.hiss('lowpass', 1500, 190, 0.7, 1.1, 0.42, 0.09);

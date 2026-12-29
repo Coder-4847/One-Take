@@ -1,6 +1,6 @@
 import { shade } from './kit';
 import { define } from './partTypes';
-import { WEAPONS, type WeaponKind } from '../combat/weapons';
+import { MISSILES, WEAPONS, type WeaponKind } from '../combat/weapons';
 import { BUILDING_PARTS } from './parts/building';
 import { ROOM_PARTS } from './parts/room';
 import { STREET_PARTS } from './parts/street';
@@ -9,6 +9,7 @@ import { LIGHT_PARTS } from './parts/light';
 import { GARDEN_PARTS } from './parts/garden';
 import { RAILWAY_PARTS } from './parts/railway';
 import { FOREST_PARTS } from './parts/forest';
+import { PORT_PARTS } from './parts/port';
 
 const PLAY_PARTS = define({
   door: {
@@ -17,7 +18,7 @@ const PLAY_PARTS = define({
     build: (k, { kind }) => void k.out.doors.push({ at: k.to([0, 0, 0]), kind }),
   },
   weapon: {
-    label: 'Weapon', group: 'Fight', kinds: Object.fromEntries(Object.entries(WEAPONS).filter(([id]) => id !== 'bolt').map(([id, w]) => [id, w.name])),
+    label: 'Weapon', group: 'Fight', kinds: Object.fromEntries(Object.entries(WEAPONS).filter(([id]) => !MISSILES.has(id as WeaponKind)).map(([id, w]) => [id, w.name])),
     build: (k, { kind }) => k.item(kind as WeaponKind, [0, 0, 0]),
   },
   dishes: {
@@ -58,5 +59,5 @@ const PLAY_PARTS = define({
 });
 
 /** Everything a level can be made of. */
-export const PARTS = { ...PLAY_PARTS, ...BUILDING_PARTS, ...ROOM_PARTS, ...STREET_PARTS, ...MARKET_PARTS, ...LIGHT_PARTS, ...GARDEN_PARTS, ...RAILWAY_PARTS, ...FOREST_PARTS };
+export const PARTS = { ...PLAY_PARTS, ...BUILDING_PARTS, ...ROOM_PARTS, ...STREET_PARTS, ...MARKET_PARTS, ...LIGHT_PARTS, ...GARDEN_PARTS, ...RAILWAY_PARTS, ...FOREST_PARTS, ...PORT_PARTS };
 export type PartName = keyof typeof PARTS;

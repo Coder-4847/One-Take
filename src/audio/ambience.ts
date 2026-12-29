@@ -2,7 +2,7 @@ import { Synth, type Filter } from './synth';
 
 /** A steady sound: filtered noise that swells slowly by itself, or a hum. */
 type Bed = { noise: Filter; gain: number; rate?: number; swell?: [seconds: number, share: number]; pan?: number } | { hum: number; gain: number };
-type Moment = 'drip' | 'siren' | 'horn' | 'creak' | 'clink' | 'train' | 'steam' | 'gust' | 'voice' | 'thunder' | 'bell' | 'crackle' | 'fan' | 'sprinkler' | 'bird' | 'dog' | 'rails' | 'chime' | 'owl' | 'twig' | 'saw';
+type Moment = 'drip' | 'siren' | 'horn' | 'creak' | 'clink' | 'train' | 'steam' | 'gust' | 'voice' | 'thunder' | 'bell' | 'crackle' | 'fan' | 'sprinkler' | 'bird' | 'dog' | 'rails' | 'chime' | 'owl' | 'foghorn' | 'gull' | 'wave' | 'groan' | 'twig' | 'saw';
 /** What a place sounds like when nobody moves. */
 export interface Air { beds: readonly Bed[]; moments: readonly (readonly [Moment, every: number])[] }
 
@@ -38,6 +38,10 @@ export const AIRS = {
   mill: { beds: [{ hum: 50, gain: 0.014 }, { noise: ['bandpass', 1900, 1900, 5], gain: 0.03, swell: [3.6, 0.6] }, { noise: ['lowpass', 180, 180, 0.9], gain: 0.08, rate: 0.5 }], moments: [['saw', 8], ['creak', 7], ['twig', 12]] },
   cabin: { beds: [{ noise: ['lowpass', 230, 230, 0.7], gain: 0.05, rate: 0.4, swell: [7, 0.5] }, { noise: ['bandpass', 520, 520, 0.6], gain: 0.012, swell: [8, 0.8] }], moments: [['crackle', 0.4], ['creak', 8], ['owl', 34], ['gust', 15]] },
   blaze: { beds: [{ noise: ['lowpass', 320, 320, 0.8], gain: 0.14, rate: 0.6, swell: [1.9, 0.4] }, { noise: ['bandpass', 1100, 1100, 0.7], gain: 0.035, swell: [1.1, 0.5] }], moments: [['crackle', 0.12], ['twig', 1.6], ['gust', 8], ['creak', 6]] },
+  quay: { beds: [...RAIN, { noise: ['lowpass', 210, 210, 0.7], gain: 0.12, rate: 0.4, swell: [6.4, 0.7] }, { noise: ['bandpass', 420, 420, 0.7], gain: 0.05, swell: [4.3, 0.7], pan: 0.4 }], moments: [['wave', 6], ['groan', 11], ['foghorn', 38], ['gust', 8], ['gull', 21], ['bell', 34]] },
+  gale: { beds: [...RAIN, { noise: ['bandpass', 380, 380, 0.7], gain: 0.13, swell: [3.7, 0.6], pan: -0.3 }, { noise: ['bandpass', 760, 760, 1.6], gain: 0.03, swell: [2.6, 0.8], pan: 0.4 }, { noise: ['lowpass', 150, 150, 0.9], gain: 0.16, rate: 0.35, swell: [7, 0.6] }], moments: [['wave', 4], ['groan', 6], ['gust', 5], ['foghorn', 44]] },
+  bilge: { beds: [{ hum: 42, gain: 0.014 }, { noise: ['lowpass', 130, 130, 1.1], gain: 0.2, rate: 0.35, swell: [6, 0.5] }, { hum: 120, gain: 0.004 }], moments: [['groan', 5], ['wave', 9], ['drip', 3], ['steam', 13], ['foghorn', 50]] },
+  freezer: { beds: [{ hum: 50, gain: 0.012 }, { noise: ['bandpass', 900, 900, 0.7], gain: 0.03, swell: [9, 0.3] }, { noise: ['lowpass', 170, 170, 0.9], gain: 0.1, rate: 0.5 }], moments: [['fan', 5], ['clink', 9], ['creak', 10], ['steam', 12]] },
   stage: { beds: [{ noise: ['lowpass', 180, 180, 0.7], gain: 0.05, rate: 0.4 }, { hum: 50, gain: 0.003 }], moments: [['creak', 16]] },
 } satisfies Record<string, Air>;
 export type AirName = keyof typeof AIRS;
@@ -167,6 +171,17 @@ export class Ambience extends Synth {
       case 'twig': return this.air(t, 0.03, 0.05 * v, 0.001, ['bandpass', 1700 * v, 900, 2.2], at);
       case 'saw': return this.note('sawtooth', 210, 640 * v, t, 1.5, 0.009, 0.3, ['bandpass', 1700, 2900, 4], at);
       case 'crackle': return this.air(t, 0.012, 0.012, 0.001, ['highpass', 2600, 2200, 0.8], { pan });
+      // A ship out there, one note and its shadow.
+      case 'foghorn':
+        for (const [f, g] of [[87, 0.05], [130.8, 0.026], [88.2, 0.04]]) this.note('sawtooth', f, f * 0.985, t, 3.2, g, 0.25, ['lowpass', 330, 240, 0.9], at);
+        return;
+      case 'gull':
+        for (let k = 0, n = 2 + r() * 3; k < n; k++) this.note('sawtooth', 1150 * v, 760 * v, t + k * 0.3, 0.24, 0.007, 0.04, ['bandpass', 1700, 1200, 3], at);
+        return;
+      case 'wave':
+        this.air(t, 2.6, 0.09, 0.5, ['lowpass', 420, 150, 0.7], at);
+        return this.air(t + 0.35, 2.2, 0.024, 0.2, ['highpass', 1500, 2600, 0.5], at);
+      case 'groan': return this.note('sawtooth', 58 * v, 71 * v, t, 1.7 + r(), 0.035, 0.5, ['bandpass', 300 * v, 480, 9], at);
       case 'fan': return this.air(t, 2.4, 0.012, 1, ['bandpass', 900, 700, 1.2], at);
     }
   }

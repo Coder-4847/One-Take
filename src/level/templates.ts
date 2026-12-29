@@ -42,5 +42,13 @@ export const TEMPLATES: { name: string; about: string; make: () => LevelData }[]
       parts: [[-6, 6, 13], [6.4, 3, 14], [-7, -4, 12], [5, -6.4, 13], [-2.4, -9.6, 12]].map(([x, z, h]) => ({ part: 'tree', at: [x, 0, z], size: [0, h, 0], kind: 'pine' })).concat([{ part: 'bushes', at: [-2.6, 0, 4.4], size: [2.6, 0.7, 0], kind: 'fern' }, { part: 'bushes', at: [3, 0, -2.4], size: [2.6, 0.7, 0], kind: 'fern' }]),
     }),
   },
+  {
+    name: 'Empty quay', about: 'Stacks of containers, wind and rain. One load swings from the crane.',
+    make: () => parseLevel({
+      format: 1, name: 'My port', mood: 'storm', size: [20, 26], walls: 'containers', ground: 'concrete', groundColor: '#4f5a5c', roof: 'open', rain: true, clutter: 0.8, seed: 12, twist: 'storm', start: { at: [0, 0, 11], facing: 180 },
+      groups: [{ men: ['docker'], at: [0, 0, 4], facing: 0 }, { men: ['lasher', 'docker'] }, { men: ['machine', 'any'] }],
+      parts: [{ part: 'load', at: [0, 0, -1], turn: 90, size: [3, 2.2, 16] }, { part: 'door', at: [-10, 0, -8], turn: 90, kind: 'steel' }, { part: 'door', at: [10, 0, 5], turn: 270, kind: 'steel' }, { part: 'floodmast', at: [-7, 0, 6], turn: 120 }, { part: 'floodmast', at: [7, 0, -9], turn: 300 }],
+    }),
+  },
   ...[...BUILT_IN.values()].map((l) => ({ name: l.name, about: 'A copy of a finished level to change.', make: () => ({ ...structuredClone(l), name: `${l.name}, my cut` }) })),
 ];

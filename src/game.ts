@@ -5,6 +5,8 @@ import { FragileMeshes } from './render/fragileMeshes';
 import { buildBarSet } from './render/barSet';
 import { buildRoofSet } from './render/roofSet';
 import { ROOFTOPS } from './world/rooftops';
+import { PhotoCamera, savePicture } from './film/photo';
+import { PhotoHud } from './ui/photoHud';
 import { buildLevelSet } from './render/levelSet';
 import { buildLevel } from './level/build';
 import { MEN } from './level/format';
@@ -157,7 +159,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     men,
     items: stage.items, rounds: home ? [] : ROUNDS, doors: stage.doors, posts: stage.posts, zips: stage.zips, pit: stage.pit, shuffle: Math.random,
     breakables: stage.breakables && new Breakables(world, stage),
-    groups: stage.groups, nav, hot: stage.hot, exit: stage.exit, traps: stage.traps, ride: stage.ride, ambush: stage.ambush, chase: stage.chase,
+    groups: stage.groups, nav, hot: stage.hot, exit: stage.exit, traps: stage.traps, ride: stage.ride, loads: stage.loads, ambush: stage.ambush, chase: stage.chase,
   });
   const { take, breakables } = fight;
   const weapons = new WeaponMeshes();
@@ -170,7 +172,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   }
   const fragile = breakables && new FragileMeshes(breakables.list, breakables.list.filter((f) => f.kind === 'table').length * 9);
   if (fragile) view.scene.add(fragile.group);
-  const hazards = stage.traps?.length || stage.ride?.beams ? new Hazards(stage) : null;
+  const hazards = stage.traps?.length || stage.ride?.beams || stage.loads?.length ? new Hazards(stage) : null;
   if (hazards) view.scene.add(hazards.group);
   // Everyone in the take has his own body, so the ones before him stay where they fell.
   const crew = new Map(take ? Object.entries(bodies(stage.groups)).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => [name, i] as const)).map(([name, copy]) => {
@@ -185,8 +187,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   // What is seen and heard is written down on its way. Warnings are left out, a film does not need them.
   const effects = recorder.tape(new FightEffects(), ['hit', 'cut', 'volt', 'deflect', 'block', 'parry', 'shot', 'laser', 'gather', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'catch', 'clatter', 'trail', 'slash', 'shock', 'charge', 'dust', 'powder', 'cloud', 'sparks']);
   const mixer = new Mixer(), heard = hearing(place, level), soundtrack = new Soundtrack(mixer, fight, heard);
-  sounds = recorder.tape(new FightSounds(mixer), ['place', 'breath', 'swing', 'hit', 'charge', 'leap', 'finish', 'crack', 'block', 'parry', 'slam', 'break', 'shot', 'slash', 'strike', 'deflect', 'stick', 'flick', 'snap', 'draw', 'fill', 'take', 'clatter', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'parkour', 'ride', 'step', 'screech', 'horn', 'whoosh', 'trap', 'rustle', 'spray', 'knockWood', 'pane']);
+  sounds = recorder.tape(new FightSounds(mixer), ['place', 'breath', 'swing', 'hit', 'charge', 'leap', 'finish', 'crack', 'block', 'parry', 'slam', 'break', 'shot', 'slash', 'strike', 'deflect', 'stick', 'flick', 'snap', 'draw', 'fill', 'take', 'clatter', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'parkour', 'ride', 'step', 'screech', 'horn', 'whoosh', 'klaxon', 'creak', 'squall', 'thunder', 'trap', 'rustle', 'spray', 'knockWood', 'pane']);
   sounds.floor = heard.floor;
+  bar?.onThunder?.((after) => sounds.thunder(after));
   view.scene.add(buildStageMesh(stage), body.root, ...(take ? [] : thugs.map((t) => t.animator.rig.root)), effects.group, weapons.group, ...propMeshes);
 
   effects.wet = wetNight;
@@ -238,6 +241,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const flowHud = new FlowHud(ui);
   const tuning = new TuningPanel(ui);
   const filmHud = new FilmHud(ui);
+  const photoHud = new PhotoHud(ui);
   const clock = new FixedStep(TICK);
   const credits = new Credits(ui), drillHud = new DrillHud(ui);
 
@@ -430,6 +434,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         else effects.hit(e, e.angle, power);
         if (steel?.sound === 'shock') effects.volt(e, power);
         if (power > 0.6) effects.shock(e, power);
+        const machine = fight.foes.find((o) => o.fighter === e.who)?.role?.look === 'machine';
+        if (machine) {
+          // Sheet metal and a loose wire, not flesh.
+          if (steel?.sound !== 'shock' && (power > 0.5 || Math.random() < 0.4)) effects.volt(e, power * 0.6);
+          sounds.strike('pan', power * 0.55);
+        }
         if (steel) sounds.strike(steel.sound, power);
         else sounds.hit(power, e.move.height);
         const mine = e.who === mara ? 1.4 : 1;
@@ -448,7 +458,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
           if (e.aimed) Object.assign(end, e.ends[0]);
           else if (e.reaches) Object.assign(end, { x: foe.x, y: foe.y + 1.2, z: foe.z });
           effects.laser(from, end, e.who.gunYaw, shot!.beam, shot!.charge ? e.power : 0.12, e.reaches);
-        } else if (!shot!.bolt) effects.shot(from, e.ends, e.who.gunYaw, shot!.kick, e.reaches);
+        } else if (shot!.missile === 'flare') effects.scorch(from);
+        else if (!shot!.bolt) effects.shot(from, e.ends, e.who.gunYaw, shot!.kick, e.reaches);
         sounds.shot(e.item.kind, mine ? 0 : mara.toward(e.who).distance, e.power);
         e.who.animator.holding.recoil(shot!.kick * e.power);
         rig.kick((Math.random() - 0.5) * shot!.kick * 0.9, shot!.kick * (mine ? 0.95 : 0.25), mine ? shot!.kick * (e.close ? 1.2 : 0.5) : 0);
@@ -550,8 +561,27 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         sounds.scald();
         knock(e.x, e.z, 0.8);
         break;
+      case 'load':
+        if (e.strength === 0) {
+          sounds.klaxon();
+          flowHud.say('Watch the load', 1.3);
+          recorder.cue(() => hazards!.warn(e.load));
+          hazards!.warn(e.load);
+        } else if (e.strength === 1) {
+          recorder.cue(() => hazards!.release(e.load, e.side));
+          hazards!.release(e.load, e.side);
+          sounds.creak();
+        } else {
+          sounds.whoosh();
+          knock(e.x, e.z, 1);
+          const near = clamp(1.5 - Math.hypot(e.x - mara.x, e.z - mara.z) / 5, 0, 1);
+          rig.kick(e.side * near, near * 0.8, near * 1.8);
+          if (near > 0.3) buzz(0.6 * near, 0.3, 200);
+        }
+        break;
       case 'brake':
-        sounds.screech(!!e.strength);
+        if (fight.ride?.data.wind) sounds.squall(!!e.strength);
+        else sounds.screech(!!e.strength);
         if (!e.strength) flowHud.say('Hold on', 1.1);
         else {
           rig.kick(e.side * 2.6, 1.4, 3.2);
@@ -753,6 +783,41 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     menu.show('paused');
   };
 
+  // ---- Photo mode
+  let photo: PhotoCamera | null = null;
+  const openPhoto = () => {
+    if (mode !== 'paused' || photo) return;
+    photo = new PhotoCamera({ position: { ...view.camera.position }, lookAt: { ...rig.lookAt }, fov: view.camera.fov }, { x: mara.x, y: mara.y + 1.2, z: mara.z }, probe);
+    menu.show('hidden');
+    ui.classList.add('posing');
+    photoHud.show();
+    input.releaseAll();
+    canvas.focus({ preventScroll: true });
+    if (input.device === 'keyboard') void input.lock();
+  };
+  const closePhoto = () => {
+    if (!photo) return;
+    photo = null;
+    view.focus = null;
+    photoHud.hide();
+    ui.classList.remove('posing');
+    input.unlock();
+    input.releaseAll();
+    menu.show('paused');
+  };
+  let pictures = 0;
+  /** True when this frame is to be kept. */
+  const photoFrame = (dt: number) => {
+    const p = photo!, held = (a: Parameters<typeof input.isHeld>[0]) => Number(input.isHeld(a)), pad = input.device === 'gamepad';
+    const yaw = pad ? input.stickLook.x * dt * 2.4 : input.mouseLook.x * 0.0022 * settings.mouseSensitivity, pitch = pad ? -input.stickLook.y * dt * 2 : input.mouseLook.y * 0.0022 * settings.mouseSensitivity;
+    p.update({ x: input.move.x, y: input.move.y, up: held('jump') - held('walk'), zoom: held('grab') - held('parry'), roll: 0, yaw, pitch: settings.invertY ? -pitch : pitch, fast: input.isHeld('sprint') }, Math.min(dt, 0.1));
+    if (input.wasPressed('heavy')) p.soft = !p.soft;
+    view.focus = p.soft ? p.distance : null;
+    const busy = !!(input.move.x || input.move.y || yaw || pitch);
+    photoHud.update(dt, busy, p.soft, input.device);
+    return input.wasPressed('light');
+  };
+
   // ---- The film
   let film: FilmPlayer | null = null;
   let score: FilmScore | null = null;
@@ -784,7 +849,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     mode = 'film';
     mixer.start();
     mixer.duck(1);
-    soundtrack.play(rolling ? 'credits' : null);
+    soundtrack.play(rolling ? (sceneAfter(scene!) ? 'credits' : 'ending') : null);
     menu.show('hidden');
     ui.classList.remove('playing');
     ui.classList.add('filming');
@@ -1042,6 +1107,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       play();
     },
     film: () => openFilm(),
+    photo: openPhoto,
     editor: () => void openEditor(),
     stage: (to) => go({ stage: to }),
     opponents: training ? men : null,
@@ -1088,6 +1154,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   document.addEventListener('pointerlockchange', () => {
     if (input.locked || input.device !== 'keyboard' || tuning.open || credits.on || leaving) return;
     if (mode === 'film') closeFilm();
+    else if (photo) closePhoto();
     else pause();
   });
   document.addEventListener('visibilitychange', () => {
@@ -1386,14 +1453,18 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     const calm = mode === 'title' || mode === 'paused' ? 0.1 : credits.on ? Math.min(0.9, 0.12 + rolled / 45) : null;
     if (!leaving) soundtrack.update(dt, calm, mode === 'playing' ? clock.timeScale / settings.gameSpeed : 1);
     if (mode === 'film') return filmFrame(dt);
+    let snap = false;
     if (mode === 'credits') rollOn(dt);
     else if (mode === 'playing') {
       if (input.wasPressed('pause')) pause();
     } else {
-      const command = input.menuCommand(dt);
-      if (input.wasPressed('pause') && mode === 'paused') play();
+      const command = photo ? null : input.menuCommand(dt);
+      if (photo) {
+        if (input.wasPressed('pause')) closePhoto();
+        else snap = photoFrame(dt);
+      } else if (input.wasPressed('pause') && mode === 'paused') play();
       else if (command) menu.command(command);
-      if (input.device === 'gamepad') menu.turn(Number(input.wasPressed('grab')) - Number(input.wasPressed('parry')));
+      if (input.device === 'gamepad' && !photo) menu.turn(Number(input.wasPressed('grab')) - Number(input.wasPressed('parry')));
     }
 
     let alpha = 1;
@@ -1486,7 +1557,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       shot = blendShots(introFrom, rig, pose, smooth(intro));
       if (intro >= 1) introFrom = null;
     }
+    if (photo) shot = photo;
     const cam = view.camera;
+    if (fight.ride) bar?.rock?.(fight.ride.lean * settings.cameraMotion);
     bar?.update(mode === 'playing' ? gameDt : mode === 'paused' ? 0 : dt, walkers);
     fragile?.update(mode === 'playing' ? gameDt : 0, room);
     if (hazards) {
@@ -1503,12 +1576,13 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       cam.position.y += (Math.sin(time * 23) * 0.0022 + Math.sin(time * 57) * jolted * 0.02) * settings.cameraMotion;
     }
     if (shot === rig) cam.rotateZ(rig.roll);
+    else if (photo) cam.rotateZ(photo.roll);
     if (Math.abs(cam.fov - shot.fov) > 0.01) {
       cam.fov = shot.fov;
       cam.updateProjectionMatrix();
     }
     // Squeezed against a wall the camera would sit inside her head, so hide the body.
-    body.root.visible = mode === 'title' || mode === 'credits' || !!introFrom || rig.armLength > 0.62;
+    body.root.visible = mode === 'title' || mode === 'credits' || !!introFrom || !!photo || rig.armLength > 0.62;
 
     // Sparks fly a little even while the bodies are frozen.
     effects.update(mode === 'playing' ? Math.max(gameDt, dt * 0.35) : 0, cam);
@@ -1554,6 +1628,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       frames = [];
     }
     view.render();
+    if (snap) {
+      soundtrack.ui?.tick(5);
+      void savePicture(canvas, `one-take-${scene?.id ?? place}-${++pictures}`).then((ok) => photoHud.taken(ok));
+    }
   };
 
   restart();
@@ -1573,7 +1651,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     view.setGraphics(settings.graphics);
   };
 
-  return { setPreset, story, scene, progress, settings, soundtrack, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
+  return { setPreset, story, scene, progress, settings, soundtrack, recorder, getFilm: () => film, getPhoto: () => photo, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;

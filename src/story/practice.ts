@@ -4,7 +4,7 @@ import type { Entry, Step } from './moveList';
 
 /** Seconds in which the next step has to come. */
 const PATIENCE = 1.6;
-const CLOTHED: Record<NonNullable<Entry['setup']>, WeaponKind | null> = { katana: 'katana', knife: 'knife', pistol: 'pistol', bat: 'bat', axe: 'axe', extinguisher: 'extinguisher', crossbow: 'crossbow', weak: null };
+const CLOTHED: Record<NonNullable<Entry['setup']>, WeaponKind | null> = { katana: 'katana', knife: 'knife', pistol: 'pistol', bat: 'bat', axe: 'axe', extinguisher: 'extinguisher', crossbow: 'crossbow', cargohook: 'cargohook', flaregun: 'flaregun', weak: null };
 
 /** One move or string on the training mat: what comes next, and how often it worked. */
 export class Practice {

@@ -190,6 +190,16 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .cut .again span { display: flex; align-items: center; gap: 9px; }
 @media (max-width: 700px) { .graphics .row { grid-template-columns: 1fr 104px 40px; gap: 10px; min-height: 48px; line-height: 1.1; } .presets button { padding: 8px 10px 10px; font-size: 20px; }  .menu { background: rgb(12 15 18 / 0.68); } }
 
+/* A camera in her pause: only the picture, and the few keys on a dark line. */
+#ui.posing::before, #ui.posing::after, #ui.posing > :not(.photo) { display: none; }
+.photo { position: absolute; inset: 0; pointer-events: none; }
+.photo .keys { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 26px; padding: 10px 20px 12px; font-size: 19px; background: rgb(8 10 12 / 0.72); }
+.photo .keys span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.photo .told { position: absolute; left: 0; right: 0; bottom: 74px; margin: 0; text-align: center; font-size: 26px; text-shadow: 0 1px 6px rgb(0 0 0 / 0.9); }
+.photo .flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.photo .flash.on { animation: flash 0.35s ease-out; }
+@keyframes flash { from { opacity: 0.75; } }
+
 /* The story: what is said, what to try, and where to go. */
 .story { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; pointer-events: none; text-shadow: 0 1px 6px rgb(0 0 0 / 0.9); }
 .story.on { opacity: 1; }
@@ -292,7 +302,7 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 
 /* Training. */
 .training .body { display: grid; align-content: start; gap: clamp(9px, 2.2vh, 26px); }
-.branch { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px 12px; }
+.branch { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px 10px; }
 .branch h3 { grid-column: 1 / -1; }
 .page .skill { display: flex; flex-direction: column; gap: 6px; min-height: clamp(98px, 14.4vh, 140px); padding: 11px 14px 12px; background: #20262b; color: var(--paper); font-size: 19px; line-height: 1.2; }
 .skill b { font-size: 25px; font-weight: 600; line-height: 1; }

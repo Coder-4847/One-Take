@@ -125,7 +125,7 @@ export class Fighter {
   }
 
   attack(name: MoveName, aim: number, power = 1) {
-    this.enter('attack', MOVES[name].clip, { fade: /^(thug|pole)/.test(name) ? 0.14 : 0.07 });
+    this.enter('attack', MOVES[name].clip, { fade: /^(thug|pole|copy)/.test(name) ? 0.14 : 0.07 });
     this.moveName = name;
     this.aim = aim;
     this.power = power;

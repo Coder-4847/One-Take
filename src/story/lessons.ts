@@ -1,7 +1,7 @@
 import type { Fight, FightEvent } from '../combat/fight';
 import type { Prompt } from '../input/bindings';
 
-export type LessonName = 'move' | 'light' | 'heavy' | 'parry' | 'dodge' | 'throw' | 'finish' | 'pick' | 'focus' | 'burn' | 'sweep' | 'pot' | 'shield' | 'disarm' | 'run' | 'slide' | 'bat' | 'wall' | 'chase' | 'spray' | 'rail' | 'brace' | 'duck' | 'axe' | 'saw' | 'listen' | 'crossbow' | 'trap';
+export type LessonName = 'move' | 'light' | 'heavy' | 'parry' | 'dodge' | 'throw' | 'finish' | 'pick' | 'focus' | 'burn' | 'sweep' | 'pot' | 'shield' | 'disarm' | 'run' | 'slide' | 'bat' | 'wall' | 'chase' | 'spray' | 'rail' | 'brace' | 'duck' | 'axe' | 'saw' | 'listen' | 'crossbow' | 'trap' | 'gust' | 'flare' | 'load' | 'edge' | 'machine' | 'shock';
 interface Lesson {
   text: string;
   keys: readonly Prompt[];
@@ -44,6 +44,12 @@ export const LESSONS: Record<LessonName, Lesson> = {
   listen: { text: 'Bushes rustle before somebody jumps out. Turn to them and parry.', keys: ['parry'], event: (e, f) => (e.type === 'parry' || e.type === 'evade') && e.who === f.mara },
   crossbow: { text: 'A crossbow bolt throws him back. Then it has to be loaded again.', keys: ['grab', 'shoot'], event: (e, f) => e.type === 'shot' && e.who === f.mara },
   trap: { text: 'A trap holds whoever steps into it. Drive somebody on to one.', keys: ['heavy', 'grab'], when: (f) => f.active, event: (e, f) => e.type === 'trap' && e.who !== f.mara },
+  gust: { text: 'The wind draws breath before it hits. Hold it to stay on your feet.', keys: ['parry'], event: (e, f) => e.type === 'brake' && e.strength > 0 && f.mara.state === 'guard' },
+  flare: { text: 'A flare is slow but it burns. Dodge it, then take the gun from him.', keys: ['sprint', 'grab'], when: gun, event: (e, f) => (e.type === 'evade' && e.who === f.mara) || (e.type === 'take' && e.how === 'disarm') },
+  load: { text: 'When the horn sounds, leave the red lane. Or leave somebody else in it.', keys: ['sprint', 'grab'], event: (e, f) => e.type === 'load' && e.strength === 2 && !f.cranes.danger },
+  edge: { text: 'There is no rail up here. Heavy blows and throws send them over the edge.', keys: ['heavy', 'grab'], when: (f) => f.active, tick: (f) => f.foes.some((o) => o.present && o.fighter.y < -1) },
+  machine: { text: 'It copies your own combos, only slower. Parry, or mix in something new.', keys: ['parry'], event: (e, f) => (e.type === 'parry' || e.type === 'evade') && e.who === f.mara },
+  shock: { text: 'Machines hate electricity. Pick up a shock baton.', keys: ['grab', 'light'], event: (e, f) => e.type === 'hit' && e.by === f.mara && e.by.melee?.sound === 'shock' },
   slide: { text: 'Slide at full speed, also into somebody’s legs.', keys: ['slide'], tick: (f) => f.parkour.kind === 'slide' },
 };
 

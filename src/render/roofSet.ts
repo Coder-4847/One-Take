@@ -108,7 +108,7 @@ export function walls(b: Pick<Building, 'box' | 'height' | 'color' | 'lit'>, see
 }
 
 /** Gradient sky with the city's light on the clouds. */
-export function sky(o: NonNullable<Mood['sky']> = { low: [0.115, 0.075, 0.125], high: [0.012, 0.02, 0.048], cloudLow: [0.3, 0.125, 0.15], cloudHigh: [0.035, 0.045, 0.085] }) {
+export function sky(o: NonNullable<Mood['sky']> = { low: [0.115, 0.075, 0.125], high: [0.012, 0.02, 0.048], cloudLow: [0.3, 0.125, 0.15], cloudHigh: [0.035, 0.045, 0.085] }, flash?: Node<'float'>) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
   const d = normalize(positionLocal), h = d.y;
   const flow = d.xz.div(h.abs().add(0.16)).mul(0.9).add(vec2(time.mul(0.006), time.mul(0.003)));
@@ -124,7 +124,9 @@ export function sky(o: NonNullable<Mood['sky']> = { low: [0.115, 0.075, 0.125], 
   const thin = cloud.mul(0.82).oneMinus(), hue = vec3(...(o.moon?.hue ?? [0, 0, 0]));
   const disc = smoothstep(float(size), float(size * 0.93), toMoon).mul(face).mul(thin).mul(9);
   const halo = float(0.012).div(toMoon.mul(toMoon).mul(3).add(0.03)).mul(cloud.mul(1.5).add(0.35));
-  m.colorNode = mix(night.add(stars), lit, cloud.mul(0.85)).add(hue.mul(disc.add(halo)));
+  const dark = mix(night.add(stars), lit, cloud.mul(0.85)).add(hue.mul(disc.add(halo)));
+  // Lightning shines through the clouds, brightest where they are thick.
+  m.colorNode = flash ? dark.add(vec3(0.55, 0.68, 1).mul(flash).mul(cloud.mul(1.3).add(0.12)).mul(smoothstep(float(0.9), float(0), h).mul(0.8).add(0.2))) : dark;
   // It travels with the camera, so it is never cut off by the far limit.
   m.positionNode = positionLocal.add(cameraPosition);
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 20), m);

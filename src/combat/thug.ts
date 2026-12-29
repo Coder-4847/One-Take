@@ -1,7 +1,7 @@
 import { angleDelta, clamp } from '../core/math';
 import type { Temper } from './take';
 import type { Fighter } from './fighter';
-import { ARMED_STRINGS, BAT_STRINGS, COMBAT, POLE_STRINGS, SHIELD_STRINGS, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
+import { ARMED_STRINGS, BAT_STRINGS, COMBAT, COPY_STRINGS, POLE_STRINGS, SHIELD_STRINGS, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
 
 export interface ThugView {
   me: Fighter;
@@ -22,6 +22,8 @@ export interface ThugView {
   pole?: boolean;
   /** Both hands on something heavy. */
   bat?: boolean;
+  /** A machine that fights the way she does. */
+  copy?: boolean;
   /** Something that only reaches a few steps. */
   spray?: boolean;
   /** Behind a shield. */
@@ -257,7 +259,7 @@ export class ThugBrain {
     if (this.answer && foe.standing && !reeling && !this.reply) {
       this.answer = false;
       if (distance < 2.8 && v.mayAnswer !== false) {
-        const quick: ThugMove[][] = v.shield ? [['thugBash'], ['thugBash', 'thugLow']] : v.pole ? [['poleBack'], ['thugPush'], ['poleSwing']] : v.bat ? [['batReturn'], ['thugPush'], ['batWide']] : v.blade ? [['thugSlash', 'thugBackSlash'], ['thugBackSlash'], ['thugLow', 'thugSlash'], ['thugSlash']] : [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
+        const quick: ThugMove[][] = v.copy ? [['copyElbow', 'copyBody'], ['copyBack'], ['copyJab', 'copyCross']] : v.shield ? [['thugBash'], ['thugBash', 'thugLow']] : v.pole ? [['poleBack'], ['thugPush'], ['poleSwing']] : v.bat ? [['batReturn'], ['thugPush'], ['batWide']] : v.blade ? [['thugSlash', 'thugBackSlash'], ['thugBackSlash'], ['thugLow', 'thugSlash'], ['thugSlash']] : [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
         this.start(v, quick[Math.floor(this.random() * quick.length)]);
         return;
       }
@@ -269,7 +271,7 @@ export class ThugBrain {
         // Two blocked in a row: his turn.
         this.blocked = 0;
         this.guardLeft = 0;
-        this.start(v, v.shield ? ['thugBash'] : v.pole ? ['thugPush', 'poleSweep'] : v.bat ? ['thugPush', 'batHomer'] : v.blade ? ['thugBackSlash', 'thugSlash'] : this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
+        this.start(v, v.copy ? ['copyBody', 'copyKnee'] : v.shield ? ['thugBash'] : v.pole ? ['thugPush', 'poleSweep'] : v.bat ? ['thugPush', 'batHomer'] : v.blade ? ['thugBackSlash', 'thugSlash'] : this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
       }
       return;
     }
@@ -301,7 +303,7 @@ export class ThugBrain {
       if (!v.armed || v.hold.range > 6) return this.linger(v, angle, distance);
       if (distance > 2.4) this.retreat = Math.min(this.retreat, 0.3);
     }
-    const strings = v.shield ? SHIELD_STRINGS : v.pole ? POLE_STRINGS : v.bat ? BAT_STRINGS : v.blade ? ARMED_STRINGS : THUG_STRINGS;
+    const strings = v.copy ? COPY_STRINGS : v.shield ? SHIELD_STRINGS : v.pole ? POLE_STRINGS : v.bat ? BAT_STRINGS : v.blade ? ARMED_STRINGS : THUG_STRINGS;
     if (v.armed && this.gunman(v, angle, distance)) return;
 
     if (distance > (v.pole ? 3.5 : 3.1)) {
@@ -313,7 +315,7 @@ export class ThugBrain {
     }
     if (this.wait <= 0 && distance < (v.pole ? 3.5 : 2.9)) {
       // Against someone who hides behind her guard, the unblockable ones.
-      if (foe.state === 'guard' && !v.shield && this.random() < 0.45) return this.start(v, [this.random() < 0.6 ? 'thugKick' : 'thugSweep']);
+      if (foe.state === 'guard' && !v.shield && this.random() < 0.45) return this.start(v, [v.copy ? (this.random() < 0.5 ? 'copyAxe' : 'copySweep') : this.random() < 0.6 ? 'thugKick' : 'thugSweep']);
       return this.start(v, this.choose(strings, distance > (v.pole ? 2.5 : 2.1)));
     }
 

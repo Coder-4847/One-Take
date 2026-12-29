@@ -45,7 +45,7 @@ export interface Build {
   legs: number;
   neck: number;
   head: number;
-  hair: 'ponytail' | 'beanie' | 'short' | 'bald' | 'headband' | 'helmet' | 'hood' | 'cap' | 'brim';
+  hair: 'ponytail' | 'beanie' | 'short' | 'bald' | 'headband' | 'helmet' | 'hood' | 'cap' | 'brim' | 'hardhat';
   beard?: boolean;
   /** Colour of whatever is on the head. */
   hat?: number;
@@ -63,6 +63,10 @@ export interface Build {
   /** A bottle on the back, and a cloak down to the knees. */
   tank?: number;
   cloak?: number;
+  /** A welder's plate over the face. */
+  plate?: number;
+  /** No face at all: plates of this colour over a dark frame, and light where the eyes would be. */
+  machine?: number;
 }
 import { bodyMaterial, MATTER } from '../render/cloth';
 import type { LookName } from '../combat/take';
@@ -82,6 +86,9 @@ export const THUG: Look = {
   },
   build: { shoulders: 0.034, torso: 1.2, arms: 1.34, legs: 1.17, neck: 1.42, head: 1.05, hair: 'beanie', hat: 0x2f6f73 },
 };
+
+/** A head lamp that is on. */
+const LAMP = 0xfff0c8;
 
 /** The people of the noodle bar take. Each reads from across the room by shape and one strong colour. */
 export const CREW: Record<LookName, Look> = {
@@ -192,6 +199,27 @@ export const CREW: Record<LookName, Look> = {
     palette: { skin: 0xa87c62, hair: 0xd8d2c6, jacket: 0x3d3a34, jacketDark: 0x24221f, shirt: 0x7a2f1c, trousers: 0x2f2c28, belt: 0x8a6238, shoe: 0x241d18, sole: 0x120f0d, lips: 0x7f5244 },
     build: { shoulders: 0.05, torso: 1.26, arms: 1.4, legs: 1.2, neck: 1.35, head: 1.05, hair: 'brim', hat: 0x24221f, beard: true, cloak: 0x5a5344, pads: 0x5a4028 },
   },
+  // ---- Chapter five
+  docker: {
+    palette: { skin: 0xa87a5e, hair: 0x2b2320, jacket: 0xe8641e, jacketDark: 0x9c3f10, shirt: 0x2c3a44, trousers: 0x2f3b46, belt: 0x17191b, shoe: 0x4a3a28, sole: 0x141210, lips: 0x7f5244 },
+    build: { shoulders: 0.046, torso: 1.34, arms: 1.48, legs: 1.24, neck: 1.5, head: 1.05, hair: 'hardhat', hat: 0xe8c22e, beard: true, strips: 0xdfe8ec },
+  },
+  lasher: {
+    palette: { skin: 0x8a5d44, hair: 0x1c1816, jacket: 0x2a6a72, jacketDark: 0x17444c, shirt: 0xd9cfae, trousers: 0x24303a, belt: 0xe8641e, shoe: 0x1c1f22, sole: 0xe8641e, lips: 0x6a4434 },
+    build: { shoulders: 0.014, torso: 1.08, arms: 1.16, legs: 1.06, neck: 1.12, head: 1, hair: 'hood', hat: 0x2a6a72, braces: 0xe8641e },
+  },
+  welder: {
+    palette: { skin: 0xb08a70, hair: 0x4a3a30, jacket: 0x6a4a34, jacketDark: 0x46301f, shirt: 0x24282a, trousers: 0x39424a, belt: 0x1a1613, shoe: 0x241d18, sole: 0x100e0c, lips: 0x85523f },
+    build: { shoulders: 0.034, torso: 1.26, arms: 1.34, legs: 1.18, neck: 1.35, head: 1.03, hair: 'cap', hat: 0x24282a, plate: 0x4d565c, apron: 0x7a5236, tank: 0x3f6a4a },
+  },
+  machine: {
+    palette: { skin: 0x22282d, hair: 0x22282d, jacket: 0x2b3238, jacketDark: 0x20262b, shirt: 0x171b1f, trousers: 0x2b3238, belt: 0x171b1f, shoe: 0xc4ccd0, sole: 0x171b1f, lips: 0x22282d },
+    build: { shoulders: 0.026, torso: 1.04, arms: 1.08, legs: 1.02, neck: 0.92, head: 1, hair: 'bald', machine: 0xc4ccd0, visor: 0xff5a2a, pads: 0xaab4b9 },
+  },
+  foreman: {
+    palette: { skin: 0xb48468, hair: 0x8f8a80, jacket: 0xe0b41e, jacketDark: 0x9a7a10, shirt: 0x243440, trousers: 0x1f2a33, belt: 0x15120f, shoe: 0x1c1a18, sole: 0x0c0b0a, lips: 0x8d5a4a },
+    build: { shoulders: 0.056, torso: 1.4, arms: 1.56, legs: 1.28, neck: 1.6, head: 1.08, hair: 'hardhat', hat: 0xe6e8e4, beard: true, coat: 0xe0b41e, strips: 0xdfe8ec },
+  },
 };
 
 const v = new THREE.Vector3();
@@ -276,6 +304,7 @@ class BodyBuilder {
 }
 
 function buildHead(b: BodyBuilder, p: Palette, build: Build) {
+  if (build.machine !== undefined) return machineHead(b, build);
   const beanie = build.hair === 'beanie';
   buildFace(b, build);
   const bone = 'head' as const;
@@ -458,9 +487,88 @@ function buildHead(b: BodyBuilder, p: Palette, build: Build) {
   ], 7, p.hair, { variation: 0.03 });
 }
 
+/** A smooth shell with a slit of light, and the joints of a neck below it. */
+function machineHead(b: BodyBuilder, build: Build) {
+  const bone = 'head' as const, shell = build.machine!, light = build.visor!;
+  b.loft([
+    { bone, y: 0.252, rx: 0.02, rf: 0.02, rb: 0.03, z: -0.012 },
+    { bone, y: 0.24, rx: 0.052, rf: 0.052, rb: 0.07, z: -0.008 },
+    { bone, y: 0.196, rx: 0.077, rf: 0.082, rb: 0.102, z: -0.002 },
+    { bone, y: 0.15, rx: 0.08, rf: 0.092, rb: 0.106, z: 0 },
+    { bone, y: 0.142, rx: 0.076, rf: 0.084, rb: 0.104, z: 0 },
+  ], 14, shell, { variation: 0.015, turn: 0 });
+  // The slit goes almost to the ears, with a brighter eye in it.
+  b.loft([
+    { bone, y: 0.143, rx: 0.074, rf: 0.084, rb: 0.1, z: 0 },
+    { bone, y: 0.112, rx: 0.073, rf: 0.083, rb: 0.098, z: 0 },
+  ], 14, 0x0c0e11, { variation: 0, turn: 0 });
+  b.loft([
+    { bone, y: 0.131, rx: 0.066, rf: 0.0875, rb: 0.01, z: 0 },
+    { bone, y: 0.123, rx: 0.066, rf: 0.0875, rb: 0.01, z: 0 },
+  ], 14, light, { variation: 0, turn: 0 });
+  b.loft([
+    { bone, y: 0.113, rx: 0.076, rf: 0.086, rb: 0.104, z: 0 },
+    { bone, y: 0.07, rx: 0.07, rf: 0.084, rb: 0.09, z: 0.004 },
+    { bone, y: 0.024, rx: 0.052, rf: 0.078, rb: 0.05, z: 0.012 },
+    { bone, y: 0.004, rx: 0.034, rf: 0.056, rb: 0.03, z: 0.022 },
+  ], 14, shell, { variation: 0.015, turn: 0 });
+  for (const s of [1, -1]) b.loft([
+    { bone, y: 0.16, rx: 0.012, rf: 0.022, x: s * 0.079, z: -0.016 },
+    { bone, y: 0.1, rx: 0.014, rf: 0.026, x: s * 0.079, z: -0.016 },
+    { bone, y: 0.06, rx: 0.008, rf: 0.014, x: s * 0.071, z: -0.014 },
+  ], 7, 0x3a4147, { variation: 0.02 });
+}
+/** Plates over chest, back, arms and legs, with a light in the middle. */
+function machinePlates(b: BodyBuilder, build: Build) {
+  const shell = build.machine!, light = build.visor!;
+  b.loft([
+    { bone: 'chest', y: 0.225, rx: 0.09, rf: 0.07, rb: 0.084, z: 0 },
+    { bone: 'chest', y: 0.17, rx: 0.15, rf: 0.122, rb: 0.12, z: 0 },
+    { bone: 'chest', y: 0.06, rx: 0.152, rf: 0.138, rb: 0.122, z: 0 },
+    { bone: 'chest', y: -0.01, rx: 0.118, rf: 0.126, rb: 0.112, z: 0 },
+  ], 12, shell, { variation: 0.02 });
+  b.loft([
+    { bone: 'chest', y: 0.128, rx: 0.026, rf: 0.012, z: 0.128 },
+    { bone: 'chest', y: 0.08, rx: 0.03, rf: 0.012, z: 0.13 },
+  ], 8, light, { variation: 0 });
+  b.loft([
+    { bone: 'hips', y: 0.075, rx: 0.135, rf: 0.106, rb: 0.112, z: 0 },
+    { bone: 'hips', y: -0.02, rx: 0.15, rf: 0.112, rb: 0.124, z: -0.004 },
+    { bone: 'hips', y: -0.08, rx: 0.09, rf: 0.106, rb: 0.11, z: -0.004 },
+  ], 12, shell, { variation: 0.02 });
+  for (const side of ['L', 'R'] as const) {
+    b.loft([
+      { bone: `elbow${side}`, y: -0.04, rx: 0.042, rf: 0.044, rb: 0.044 },
+      { bone: `elbow${side}`, y: -0.1, rx: 0.051, rf: 0.053, rb: 0.052 },
+      { bone: `elbow${side}`, y: -0.21, rx: 0.039, rf: 0.04, rb: 0.04 },
+    ], 9, shell, { variation: 0.02 });
+    b.loft([
+      { bone: `thigh${side}`, y: -0.08, rx: 0.074, rf: 0.082, rb: 0.03, z: 0.012 },
+      { bone: `thigh${side}`, y: -0.2, rx: 0.074, rf: 0.082, rb: 0.03, z: 0.01 },
+      { bone: `thigh${side}`, y: -0.33, rx: 0.056, rf: 0.064, rb: 0.024, z: 0.01 },
+    ], 8, shell, { variation: 0.02, turn: 0 });
+    b.loft([
+      { bone: `shin${side}`, y: -0.05, rx: 0.017, rf: 0.0135, z: 0.095 },
+      { bone: `shin${side}`, y: -0.09, rx: 0.017, rf: 0.0135, z: 0.095 },
+    ], 6, light, { variation: 0 });
+  }
+}
+
 /** Hats and what covers the face. */
 function buildFace(b: BodyBuilder, build: Build) {
   const bone = 'head' as const;
+  if (build.plate !== undefined) {
+    b.loft([
+      { bone, y: 0.205, rx: 0.078, rf: 0.09, rb: 0.01, z: 0.012 },
+      { bone, y: 0.15, rx: 0.086, rf: 0.104, rb: 0.01, z: 0.012 },
+      { bone, y: 0.05, rx: 0.084, rf: 0.108, rb: 0.01, z: 0.012 },
+      { bone, y: -0.03, rx: 0.058, rf: 0.092, rb: 0.01, z: 0.014 },
+    ], 10, build.plate, { variation: 0.05, turn: 0 });
+    b.loft([
+      { bone, y: 0.152, rx: 0.056, rf: 0.02, rb: 0.01, z: 0.1 },
+      { bone, y: 0.1, rx: 0.056, rf: 0.02, rb: 0.01, z: 0.102 },
+    ], 4, 0x0f1a14, { variation: 0, turn: 0.5 });
+  }
   if (build.visor !== undefined) {
     b.loft([
       { bone, y: 0.135, rx: 0.074, rf: 0.086, rb: 0.01, z: 0.01 },
@@ -491,6 +599,27 @@ function buildFace(b: BodyBuilder, build: Build) {
       { bone, y: 0.172, rx: 0.072, rf: 0.066, rb: 0.05, z: 0.106 },
       { bone, y: 0.166, rx: 0.07, rf: 0.064, rb: 0.05, z: 0.106 },
     ], 10, hat, { variation: 0.06, turn: 0 });
+  }
+  if (build.hair === 'hardhat') {
+    b.loft([
+      { bone, y: 0.294, rx: 0.022, rf: 0.026, rb: 0.03, z: -0.012 },
+      { bone, y: 0.28, rx: 0.062, rf: 0.068, rb: 0.08, z: -0.01 },
+      { bone, y: 0.24, rx: 0.09, rf: 0.096, rb: 0.115, z: -0.006 },
+      { bone, y: 0.186, rx: 0.098, rf: 0.106, rb: 0.124, z: -0.004 },
+    ], 14, hat, { variation: 0.015, turn: 0 });
+    b.loft([
+      { bone, y: 0.188, rx: 0.102, rf: 0.118, rb: 0.128, z: -0.002 },
+      { bone, y: 0.178, rx: 0.106, rf: 0.146, rb: 0.13, z: 0 },
+    ], 14, hat, { variation: 0.01, turn: 0 });
+    // Three ribs from front to back, and a lamp.
+    for (const x of [-0.034, 0, 0.034]) b.loft([
+      { bone, y: 0.3 - Math.abs(x) * 0.35, rx: 0.006, rf: 0.05, rb: 0.06, x, z: -0.012 },
+      { bone, y: 0.25, rx: 0.007, rf: 0.098, rb: 0.116, x, z: -0.006 },
+    ], 6, hat, { variation: 0.01 });
+    b.loft([
+      { bone, y: 0.236, rx: 0.017, rf: 0.014, x: 0, z: 0.1 },
+      { bone, y: 0.206, rx: 0.017, rf: 0.014, x: 0, z: 0.108 },
+    ], 8, LAMP, { variation: 0 });
   }
   if (build.hair === 'brim') {
     b.loft([
@@ -812,14 +941,16 @@ export function createFighter({ palette, build }: Look): { rig: Rig; mesh: THREE
   for (const name of BONE_NAMES) updateJoint(rig.joints[name]);
   rig.root.updateMatrixWorld(true);
 
-  const hard = new Set([build.tank, build.visor, palette.shoe, palette.belt, palette.sole, build.pads, build.hair === 'helmet' ? build.hat : undefined]);
-  const b = new BodyBuilder(rig, build, (c) => (c === palette.skin || c === palette.lips ? MATTER.skin : c === palette.hair ? MATTER.hair : hard.has(c) ? MATTER.hard : c === 0xe9e2d8 || c === 0x2a1c16 ? MATTER.eye : MATTER.cloth));
+  const hard = new Set([build.tank, build.visor, palette.shoe, palette.belt, palette.sole, build.pads, build.hair === 'helmet' || build.hair === 'hardhat' ? build.hat : undefined, build.plate]);
+  const lights = new Set([build.visor, LAMP]);
+  const b = new BodyBuilder(rig, build, (c) => (lights.has(c) ? MATTER.light : build.machine !== undefined ? MATTER.hard : c === palette.skin || c === palette.lips ? MATTER.skin : c === palette.hair ? MATTER.hair : hard.has(c) ? MATTER.hard : c === 0xe9e2d8 || c === 0x2a1c16 ? MATTER.eye : MATTER.cloth));
   buildTorso(b, palette);
   buildLegs(b, palette);
   buildArms(b, palette);
   buildHead(b, palette, build);
   buildGear(b, build);
   buildWear(b, build);
+  if (build.machine !== undefined) machinePlates(b, build);
 
   const material = bodyMaterial();
   const mesh = new THREE.SkinnedMesh(b.merge(), material);

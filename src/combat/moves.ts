@@ -62,7 +62,8 @@ export type ThugMove =
   | 'thugBack' | 'thugLow' | 'thugPush' | 'thugRound' | 'thugLeap' | 'thugSweep'
   | 'thugSlash' | 'thugBackSlash' | 'thugChop' | 'thugStab' | 'thugFlick' | 'thugBash' | 'thugCharge'
   | 'poleSwing' | 'poleBack' | 'poleSweep' | 'poleThrust' | 'poleSlam'
-  | 'batWide' | 'batReturn' | 'batKnees' | 'batSlam' | 'batHomer';
+  | 'batWide' | 'batReturn' | 'batKnees' | 'batSlam' | 'batHomer'
+  | 'copyJab' | 'copyCross' | 'copyHook' | 'copyElbow' | 'copyBody' | 'copyKnee' | 'copyBack' | 'copyRound' | 'copySpin' | 'copyUpper' | 'copyAxe' | 'copySweep';
 
 /**
  * How a string can begin, by where the stick points compared with the opponent. The first one that
@@ -191,6 +192,20 @@ export const SHIELD_STRINGS: ThugString[] = [
   { moves: ['thugBash'], far: true },
 ];
 
+/** What Halden's machines have learned from Mara: her own strings, in her own order. */
+export const COPY_STRINGS: ThugString[] = [
+  { moves: ['copyJab', 'copyCross', 'copyHook', 'copySpin'], weight: 1.5 },
+  { moves: ['copyJab', 'copyCross'] },
+  { moves: ['copyElbow', 'copyBody', 'copyKnee', 'copyBack'], weight: 1.2 },
+  { moves: ['copyElbow', 'copyBody', 'copyAxe'] },
+  { moves: ['copyRound', 'copyBack'] },
+  { moves: ['copyJab', 'copySweep'], weight: 0.8 },
+  { moves: ['copyKnee', 'copyUpper'] },
+  { moves: ['copyRound', 'copySpin'], far: true },
+  { moves: ['thugLeap', 'copyElbow'], far: true, weight: 1.2 },
+  { moves: ['copyRound'], far: true },
+];
+
 export const MOVES: Record<MoveName, Move> = {
   // Mara, first string: straight lines, ending in the spin kick. Heavy branches off at every step.
   jab: { clip: 'jab', damage: 5, posture: 7, range: 1.0, reach: 1.5, arc: 80, lunge: 1.7, reaction: 'head', push: 2.2, lift: 0, side: 1, height: 'high', stop: 0.055, limb: 'handL', next: { light: 'cross', heavy: 'sweep' } },
@@ -310,6 +325,19 @@ export const MOVES: Record<MoveName, Move> = {
   batKnees: { clip: 'batKnees', armed: true, damage: 10, posture: 30, range: 0.96, reach: 1.42, arc: 130, lunge: 1.4, reaction: 'leg', push: 1.8, lift: 0, side: 1, height: 'mid', stop: 0.1, next: {} },
   batSlam: { clip: 'batSlam', armed: true, damage: 18, posture: 46, range: 0.98, reach: 1.45, arc: 44, lunge: 1.9, reaction: 'stagger', push: 2.8, lift: 0, side: 1, height: 'high', stop: 0.13, heavy: true, next: {} },
   batHomer: { clip: 'batHomer', armed: true, damage: 22, posture: 0, range: 0.98, reach: 1.5, arc: 120, lunge: 2.2, reaction: 'down', push: 9, lift: 3, side: 1, height: 'high', stop: 0.18, heavy: true, unblockable: true, next: {} },
+  // Her own strikes, played back by a machine.
+  copyJab: { clip: 'copyJab', damage: 8, posture: 22, range: 1.0, reach: 1.46, arc: 70, lunge: 1.7, reaction: 'head', push: 2.2, lift: 0, side: 1, height: 'high', stop: 0.06, limb: 'handL', next: {} },
+  copyCross: { clip: 'copyCross', damage: 9, posture: 24, range: 1.02, reach: 1.5, arc: 70, lunge: 1.5, reaction: 'head', push: 2.8, lift: 0, side: -1, height: 'high', stop: 0.07, limb: 'handR', next: {} },
+  copyHook: { clip: 'copyHook', damage: 10, posture: 26, range: 0.84, reach: 1.4, arc: 110, lunge: 1.4, reaction: 'turn', push: 3.2, lift: 0, side: -1, height: 'high', stop: 0.08, limb: 'handL', next: {} },
+  copyElbow: { clip: 'copyElbow', damage: 9, posture: 24, range: 0.74, reach: 1.36, arc: 100, lunge: 1.7, reaction: 'head', push: 2.2, lift: 0, side: 1, height: 'high', stop: 0.08, limb: 'elbowR', next: {} },
+  copyBody: { clip: 'copyBody', damage: 8, posture: 24, range: 0.8, reach: 1.38, arc: 110, lunge: 1.2, reaction: 'body', push: 1.8, lift: 0, side: -1, height: 'mid', stop: 0.08, limb: 'handL', next: {} },
+  copyKnee: { clip: 'copyKnee', damage: 11, posture: 28, range: 0.66, reach: 1.3, arc: 90, lunge: 1.2, reaction: 'body', push: 2.6, lift: 0, side: 1, height: 'mid', stop: 0.09, limb: 'kneeR', next: {} },
+  copyBack: { clip: 'copyBack', damage: 12, posture: 32, range: 0.98, reach: 1.52, arc: 110, lunge: 1.5, reaction: 'turn', push: 3.8, lift: 0, side: 1, height: 'high', stop: 0.1, limb: 'handR', heavy: true, next: {} },
+  copyRound: { clip: 'copyRound', damage: 14, posture: 38, range: 1.18, reach: 1.68, arc: 110, lunge: 1.9, reaction: 'stagger', push: 4.6, lift: 0, side: 1, height: 'high', stop: 0.11, limb: 'footR', heavy: true, next: {} },
+  copySpin: { clip: 'copySpin', damage: 17, posture: 44, range: 1.05, reach: 1.7, arc: 80, lunge: 1.8, reaction: 'down', push: 6.4, lift: 2.2, side: 1, height: 'mid', stop: 0.14, limb: 'footR', heavy: true, next: {} },
+  copyUpper: { clip: 'copyUpper', damage: 13, posture: 34, range: 0.8, reach: 1.35, arc: 80, lunge: 1.4, reaction: 'stagger', push: 3.2, lift: 0, side: 1, height: 'high', stop: 0.1, limb: 'handR', heavy: true, next: {} },
+  copyAxe: { clip: 'copyAxe', damage: 17, posture: 0, range: 1.02, reach: 1.6, arc: 60, lunge: 1.6, reaction: 'down', push: 1.4, lift: 0.8, side: 1, height: 'high', stop: 0.13, limb: 'footR', heavy: true, unblockable: true, next: {} },
+  copySweep: { clip: 'copySweep', damage: 9, posture: 0, range: 1.02, reach: 1.56, arc: 140, lunge: 1.4, reaction: 'down', push: 1.6, lift: 1.4, side: 1, height: 'low', stop: 0.1, limb: 'footR', heavy: true, unblockable: true, next: {} },
   thugFlick: { clip: 'thugFlick', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 1.6, lift: 0, side: 1, height: 'mid', stop: 0.05, effect: 'toss', next: {} },
   thugShoot: { clip: 'thugAim', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 2.4, lift: 0, side: 1, height: 'mid', stop: 0.06, effect: 'shoot', next: {} },
 };

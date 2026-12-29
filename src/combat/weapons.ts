@@ -8,8 +8,9 @@ export type WeaponKind =
   | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun'
   | 'laserpistol' | 'laserrifle'
   | 'knife' | 'katana' | 'baton' | 'wok' | 'shield'
-  | 'bolt'
+  | 'bolt' | 'flare'
   | 'bat' | 'axe' | 'extinguisher' | 'crossbow'
+  | 'cargohook' | 'wrench' | 'flaregun'
   | 'pole' | 'shuriken' | 'bottle' | 'pot';
 
 export interface Shot {
@@ -41,6 +42,8 @@ export interface Shot {
   recharge?: number;
   /** Flies this fast instead of striking at once, and stays in what it hits. */
   bolt?: number;
+  /** What flies, when it is not a bolt. */
+  missile?: 'flare';
   /** A cloud that reaches this far. It blinds and pushes everybody in it. */
   spray?: number;
 }
@@ -187,11 +190,31 @@ export const WEAPONS: Record<WeaponKind, Weapon> = {
     thug: { ammo: 5, burst: 1, interval: 0, damage: 20, reaction: 'stagger' },
   },
   bolt: { name: 'Bolt', ammo: 1, muzzle: 0.24, bore: 0, thrown: { damage: 46, posture: 52, sticks: true, light: true, speed: 30 }, thug: { ammo: 1, burst: 1, interval: 0, damage: 20, reaction: 'stagger' } },
+  cargohook: {
+    name: 'Cargo hook', ammo: 24, muzzle: 0.28, bore: 0,
+    melee: { style: 'club', length: 0.16, force: 1.2, heft: 1.2, edge: [0.1, 0.28], trail: 0xffc890, sound: 'blade' },
+    thrown: { damage: 22, posture: 34, sticks: true, speed: 17 },
+  },
+  wrench: {
+    name: 'Pipe wrench', ammo: 28, muzzle: 0.74, bore: 0,
+    melee: { style: 'bat', length: 0.36, force: 1.3, heft: 1.75, edge: [0.5, 0.74], trail: 0xff9a6a, bullets: 'parry', sound: 'pan' },
+    thrown: { damage: 26, posture: 60, speed: 14 },
+  },
+  flaregun: {
+    name: 'Flare gun', ammo: 3, muzzle: 0.22, bore: 0.05,
+    shot: { damage: 16, farDamage: 16, near: 3, far: 20, posture: 40, reaction: 'stagger', closeReaction: 'stagger', push: 4, lift: 0, stop: 0.08, interval: 0.8, pellets: 1, spread: 0, kick: 1.3, bolt: 21, missile: 'flare' },
+    thrown: { damage: 9, posture: 24 },
+    thug: { ammo: 3, burst: 1, interval: 0, damage: 12, reaction: 'stagger' },
+  },
+  /** Bursts where it lands, and sets fire to whoever stands there. */
+  flare: { name: 'Flare', ammo: 1, muzzle: 0.05, bore: 0, thrown: { damage: 16, posture: 40, breaks: true, scalds: 2.1, light: true, speed: 21 }, thug: { ammo: 1, burst: 1, interval: 0, damage: 12, reaction: 'stagger' } },
   pot: { name: 'Boiling pot', ammo: 0, muzzle: 0.2, bore: 0, thrown: { damage: 12, posture: 50, breaks: true, scalds: 1.9, speed: 11 } },
   bottle: { name: 'Bottle', ammo: 0, muzzle: 0.2, bore: 0, thrown: { damage: 8, posture: 45, breaks: true } },
 };
 
 /** What the thug brings, round after round. */
 export const ROUNDS: (WeaponKind | null)[] = [
-  'pistol', null, 'shotgun', 'bat', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'extinguisher', 'shield', 'pole', 'crossbow', 'axe', 'revolver',
+  'pistol', null, 'shotgun', 'bat', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'extinguisher', 'shield', 'pole', 'crossbow', 'axe', 'revolver', 'wrench', 'flaregun', 'cargohook',
 ];
+/** What only ever leaves a barrel. Nobody picks it up. */
+export const MISSILES: ReadonlySet<WeaponKind> = new Set(['bolt', 'flare']);

@@ -4,6 +4,7 @@ import { buildLevel } from '../src/level/build';
 import { BUILT_IN } from '../src/level/store';
 import { CHAPTERS, closes, SCENES } from '../src/story/chapters';
 import { MOVES } from '../src/combat/moves';
+import { CRANE } from '../src/combat/cranes';
 import { RIDE } from '../src/combat/ride';
 import { SPOTS } from '../src/ui/chapterMaps';
 import { bar } from './people';
@@ -21,7 +22,7 @@ const run = (a: ReturnType<typeof bar>, seconds: number, each?: () => boolean | 
 /** Nobody thinks, so only the place itself acts. */
 const quiet = (a: ReturnType<typeof bar>) => a.fight.foes.forEach((f) => (f.brain.tick = () => {}));
 
-describe('chapters 2 to 4', () => {
+describe('chapters 2 to 5', () => {
   it.each(CHAPTERS.slice(1).map((c) => [c.title, c] as const))('%s has seven fights, two set pieces and a boss, each in its own place', (_, c) => {
     const kinds = c.scenes.map((s) => s.kind);
     expect([kinds.filter((k) => k === 'fight').length, kinds.filter((k) => k === 'set piece').length, kinds.at(-1)]).toEqual([7, 2, 'boss']);
@@ -37,14 +38,14 @@ describe('chapters 2 to 4', () => {
       expect(SPOTS[s.id], s.id).toBeDefined();
       for (const o of c.scenes.slice(i + 1)) expect(Math.hypot(SPOTS[s.id][0] - SPOTS[o.id][0], (SPOTS[s.id][1] - SPOTS[o.id][1]) * 0.5), `${s.id} ${o.id}`).toBeGreaterThan(70);
     }
-    expect(SCENES.filter(closes).map((s) => s.id)).toEqual(['1-10', '2-10', '3-10', '4-10']);
+    expect(SCENES.filter(closes).map((s) => s.id)).toEqual(['1-10', '2-10', '3-10', '4-10', '5-10']);
   });
   it('each has people, weapons and dangers the others do not have', () => {
     const seen = CHAPTERS.slice(1).map((c) => {
       const stages = c.scenes.map((s) => ({ level: BUILT_IN.get(s.stage)!, stage: place(s.stage) }));
       return {
-        men: new Set(stages.flatMap(({ stage }) => stage.groups!.flatMap((g) => g.men)).filter((m) => m !== 'any')),
-        special: [stages.some(({ stage }) => stage.chase), stages.some(({ stage }) => stage.ride), stages.some(({ stage }) => stage.ambush), stages.some(({ stage }) => stage.traps?.length)],
+        men: new Set(stages.flatMap(({ stage }) => stage.groups!.flatMap((g) => g.men)).filter((m) => m !== 'any' && m !== 'agent')),
+        special: [stages.some(({ stage }) => stage.chase), stages.some(({ stage }) => stage.ride && !stage.ride.wind), stages.some(({ stage }) => stage.ambush), !!stages.some(({ stage }) => stage.traps?.length), stages.some(({ stage }) => !!stage.loads?.length && stage.ride?.wind)],
         moods: new Set(stages.map(({ level }) => level.mood)),
       };
     });
@@ -52,7 +53,7 @@ describe('chapters 2 to 4', () => {
       expect([...a.men].filter((m) => b.men.has(m))).toEqual([]);
       expect([...a.moods].filter((m) => b.moods.has(m))).toEqual([]);
     }
-    expect(seen.map((s) => s.special)).toEqual([[true, false, false, false], [false, true, false, false], [false, false, true, true]]);
+    expect(seen.map((s) => s.special)).toEqual([[true, false, false, false, false], [false, true, false, false, false], [false, false, true, true, false], [false, false, false, false, true]]);
   });
 });
 
@@ -169,9 +170,94 @@ describe('in the forest', () => {
   });
 });
 
+describe('in the port', () => {
+  const loads = (a: ReturnType<typeof bar>, n: number) => a.events.filter((e) => e.type === 'load' && e.strength === n);
+  it('a load sounds its horn, then sweeps the lane clear of whoever is still in it', () => {
+    const a = bar(3, place('under-the-crane')), foe = a.fight.foes[0].fighter, [load] = a.fight.cranes.loads, [x, , z] = load.spot.at;
+    quiet(a);
+    a.fight.foes[0].alert = true;
+    a.fight.ride!.haste = 0;
+    let heard = 0, came = 0, t = 0;
+    const stand = () => {
+      if (foe.state === 'free') foe.body.place(x, 0, z, 0);
+      if (a.mara.state === 'free') a.mara.body.place(x + 1.6, 0, z, 0);
+    };
+    run(a, 14, () => {
+      t += TICK;
+      // Nobody may step out of the way here.
+      if (!came) stand();
+      if (!heard && loads(a, 0).length) heard = t;
+      if (!came && loads(a, 2).length) came = t;
+      return came > 0 && t > came + 0.5;
+    });
+    expect(came - heard).toBeGreaterThan(CRANE.notice);
+    const hit = (f: unknown) => a.events.some((e) => e.type === 'hit' && e.who === f && e.move.clip === 'load');
+    expect(hit(a.mara)).toBe(true);
+    expect(hit(foe) || loads(a, 0).length > 0 && foe.state === 'dodge').toBe(true);
+  });
+  it('outside its lane nobody is touched', () => {
+    const a = bar(3, place('under-the-crane'));
+    quiet(a);
+    a.fight.foes[0].alert = true;
+    a.fight.ride!.haste = 0;
+    run(a, 30, () => a.mara.state === 'free' && void a.mara.body.place(0, 0, 10, 0));
+    expect(loads(a, 1).length).toBeGreaterThan(2);
+    expect(a.events.some((e) => e.type === 'hit' && e.who === a.mara)).toBe(false);
+  });
+  it('only one load at a time is on its way', () => {
+    const a = bar(5, place('cast-off'));
+    quiet(a);
+    a.fight.foes[0].alert = true;
+    let most = 0;
+    run(a, 40, () => void (most = Math.max(most, a.fight.cranes.loads.filter((l) => l.warned || l.wait <= 0).length)));
+    expect(most).toBe(1);
+  });
+  it('gusts come from the side, never from the front', () => {
+    const a = bar(3, place('gate-nine'));
+    quiet(a);
+    a.fight.foes[0].alert = true;
+    run(a, 60);
+    const gusts = a.events.filter((e) => e.type === 'brake');
+    expect(gusts.length).toBeGreaterThan(5);
+    expect(gusts.every((e) => e.type === 'brake' && e.side !== 0)).toBe(true);
+  });
+  it('over the edge of what hangs there is only the sea', () => {
+    const a = bar(3, place('swinging-load')), foe = a.fight.foes.find((f) => f.present)!.fighter;
+    quiet(a);
+    a.step();
+    foe.body.place(5.6, 0, 15, 0);
+    run(a, 3);
+    expect(foe.state).toBe('dead');
+  });
+  it('a machine feels electricity more than anybody else', () => {
+    const lost = (id: string, look: string) => {
+      const a = bar(3, place(id)), foe = a.fight.foes.find((f) => f.role?.look === look)!.fighter;
+      quiet(a);
+      a.step();
+      a.fight.guns.armoury.give('baton', a.mara);
+      foe.maxHealth = foe.health = 500;
+      a.fight.hurt(a.mara, foe, 'batSwing', { ...MOVES.batSwing, damage: 20 }, 0, a.fight.spot(foe, 1));
+      return 500 - foe.health;
+    };
+    expect(lost('customs-shed', 'machine')).toBeGreaterThan(lost('gate-nine', 'docker') * 1.4);
+  });
+  it('machines only know moves that Mara has', () => {
+    const own = Object.keys(MOVES).filter((k) => k.startsWith('copy'));
+    expect(own).toHaveLength(12);
+    const a = bar(3, place('hold-three')), used = new Set<string>();
+    a.fight.foes[0].alert = true;
+    a.mara.body.place(0, 0, 8, Math.PI);
+    run(a, 45, () => void a.events.forEach((e) => e.type === 'swing' && e.who !== a.mara && used.add(e.move.clip)));
+    expect([...used].filter((c) => c.startsWith('copy')).length).toBeGreaterThan(4);
+    expect([...used].filter((c) => !c.startsWith('copy'))).toEqual([]);
+  });
+});
+
 describe('the bosses', () => {
-  it.each([['the-neighbour', ['knife', 'laserpistol'], 3], ['the-conductor', ['extinguisher', 'baton'], 2], ['the-hunter', ['axe', 'knife'], 2]] as const)('%s changes twice and calls for help', (id, weapons, people) => {
+  it.each([['the-neighbour', ['knife', 'laserpistol'], 3], ['the-conductor', ['extinguisher', 'baton'], 2], ['the-hunter', ['axe', 'knife'], 2], ['the-foreman', ['flaregun', 'cargohook'], 4]] as const)('%s changes twice and calls for help', (id, weapons, people) => {
     const a = bar(4, place(id)), foe = a.fight.foes[0], f = foe.fighter, held: string[] = [];
+    // A load would knock the weapon out of his hand.
+    a.fight.cranes.loads.splice(0);
     a.step();
     foe.alert = true;
     let most = 0;

@@ -23,6 +23,8 @@ export interface MenuActions {
   start: () => void;
   restart: () => void;
   film: () => void;
+  /** Time stands still and the camera is free. */
+  photo: () => void;
   credits: () => void;
   /** Back to the title and the story. */
   leave: () => void;
@@ -106,6 +108,7 @@ export class Menu {
     if (actions.fromEditor) add('both', 'Back to the editor', actions.levelEditor);
     add('paused', actions.practice ? 'Back to the start mark' : 'New take', actions.restart);
     add('paused', 'Watch the film', actions.film, () => !home);
+    add('paused', 'Photo mode', actions.photo);
     add('both', 'Chapters', open('chapters'));
     add('title', 'Safehouse', () => actions.stage('safehouse'), () => !home && progress.begun);
     add('both', 'Training', open('training'), () => home);

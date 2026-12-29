@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { color, float, hash, mix, mx_noise_float, mx_worley_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, reflector, sin, smoothstep, step, texture, time, uv, vec2, vec3 } from 'three/tsl';
+import { color, float, hash, mix, mx_noise_float, mx_worley_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, reflector, sin, smoothstep, step, texture, time, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, seededRandom } from '../core/math';
 import { DOOR, INWARD, onWall, type Side } from '../level/build';
@@ -12,6 +12,7 @@ import { facadeMaterial, rainfall, sky, skyline, splashes, walls as houseWalls }
 import { LASTING, paint, sharedSurface } from './stageMesh';
 import { surfaceNodes } from './surfaces';
 import { buildTrees, buildWater, meadow, screenMaterial } from './foliage';
+import { bulwark, containerWalls, harbour, hullWalls } from './port';
 import { carRoof, trackBed, fences, forest, logs, station, trainCar } from './backdrops';
 
 type Shell = Decor['shell'];
@@ -592,6 +593,10 @@ export interface ShellSet {
   setQuality: (reflections: number, particles?: number) => void;
   update: (dt: number, bodies: readonly { x: number; z: number; speed: number; facing: number }[]) => void;
   jolt: Dressing['jolt'];
+  /** How far a ship or something that hangs leans, -1 to 1. The world outside moves the other way. */
+  rock: (lean: number) => void;
+  /** Told when lightning strikes, with the seconds until it can be heard. */
+  thunder: ((after: number) => void) | null;
   /** Hides walls the camera looks through from outside, and what is between it and the ground. */
   cutaway: (eye: { x: number; y: number; z: number }) => void;
   dispose: () => void;
@@ -615,8 +620,10 @@ export function buildShell(stage: StageData): ShellSet {
   if (s.walls === 'houses') houses(b);
   else if (s.walls === 'station') station(b);
   else if (s.walls === 'logs') logs(b);
+  else if (s.walls === 'containers' && !stage.floating) containerWalls(b);
+  else if (s.walls === 'hull' && !stage.floating) (open ? bulwark : hullWalls)(b);
   else if (s.walls === 'car') group.add(...trainCar(b, stage.ride));
-  else if (!around.length) roomWalls(b);
+  else if (!around.length && !stage.floating) roomWalls(b);
   let rushing: { group: THREE.Group; length: number; speed: number } | null = null;
   if (around.length && stage.ride) {
     // Along the line the forest is a band that comes round again and again.
@@ -629,11 +636,23 @@ export function buildShell(stage: StageData): ShellSet {
     group.add(band);
     rushing = { group: band, length, speed: stage.ride.speed };
   } else if (around.length) group.add(buildTrees(around, false));
-  if (stage.floating) group.add(trackBed(stage.ride?.speed ?? 0));
+  const port = s.walls === 'containers' || s.walls === 'hull', storm = port && !!stage.ride?.wind, flash = uniform(0);
+  let far: THREE.Group | null = null;
+  if (stage.floating && !port) group.add(trackBed(stage.ride?.speed ?? 0));
   b.where = 'above';
   if (open) {
-    const wild = around.length > 0, above = [sky(stage.mood?.sky), ...(!wild && (stage.mood?.fog.far ?? 60) > 50 ? [skyline()] : [])];
-    if (!wild) outside(b, (stage.mood?.hemi.ground ?? 0) >> 16 > 0x70);
+    const wild = around.length > 0, above: THREE.Object3D[] = [sky(stage.mood?.sky, storm ? flash : undefined), ...(!wild && !port && (stage.mood?.fog.far ?? 60) > 50 ? [skyline()] : [])];
+    if (port) {
+      const { low, high } = stage.mood?.sky ?? { low: [0.03, 0.05, 0.06] as Vec3, high: [0.01, 0.02, 0.03] as Vec3 };
+      far = harbour({ seed: s.seed, low, high, close: Math.max(...s.size) / 2, sea: stage.floating ? 13 : s.walls === 'hull' ? 6.5 : undefined, swinging: stage.floating });
+      const pivot = new THREE.Group();
+      pivot.position.y = stage.floating ? 24 : 0;
+      far.position.y = -pivot.position.y;
+      pivot.add(far);
+      above.push(pivot);
+      far = pivot;
+    }
+    if (!wild && !port) outside(b, (stage.mood?.hemi.ground ?? 0) >> 16 > 0x70);
     group.add(...above);
     for (const o of above) o.userData.where = 'above';
   } else if (s.roof === 'car') carRoof(b);
@@ -705,10 +724,22 @@ export function buildShell(stage: StageData): ShellSet {
   const grown = s.ground === 'grass' ? meadow(s.size, s.groundColor, covered, { per: 26, high: 0.13, seed: s.seed }) : s.ground === 'needles' ? meadow(s.size, 0x5d6b34, covered, { per: 11, high: 0.2, seed: s.seed, patchy: 0.42 }) : null;
   if (grown) group.add(grown.mesh);
 
+  // Lightning: a cold light from somewhere behind the clouds, and thunder a little later.
+  const bolt = storm ? new THREE.DirectionalLight(0xa8c8ff, 0) : null, strike = { wait: 6, left: 0, second: 0 };
+  if (bolt) {
+    bolt.position.set(-9, 20, -14);
+    group.add(bolt, bolt.target);
+  }
+  let rocked = 0, told = false;
   let rain: THREE.InstancedMesh | null = null, drops: THREE.InstancedMesh | null = null, level = -1, clock = 0;
   const at = new THREE.Vector3();
   return {
     group,
+    rock: (lean) => {
+      rocked = lean;
+      told = true;
+    },
+    thunder: null,
     jolt: extra.jolt,
     setQuality: (mirror, amount = 1) => {
       floor.setQuality(mirror);
@@ -726,10 +757,29 @@ export function buildShell(stage: StageData): ShellSet {
       drops = splashes(Math.round(Math.min(4000, [300, 1100, 2200][amount] * size)), [{ box: [-s.size[0] / 2, -s.size[1] / 2, s.size[0] / 2, s.size[1] / 2], height: 0 }]);
       group.add(rain, drops);
     },
-    update: (dt, bodies) => {
+    update(dt, bodies) {
       if (dt <= 0) return;
       clock += dt;
       extra.update(dt);
+      if (far && stage.ride?.sway) {
+        // In the film nobody says how far it leans, so it goes on by itself.
+        if (!told) rocked = stage.ride.sway * Math.sin(clock * 0.62);
+        told = false;
+        far.rotation.set(Math.sin(clock * 0.41) * 0.012 * stage.ride.sway, 0, -rocked * (stage.floating ? 0.055 : 0.04));
+      }
+      if (bolt) {
+        strike.wait -= dt;
+        if (strike.wait <= 0) {
+          strike.wait = 9 + Math.random() * 13;
+          strike.left = 0.5;
+          strike.second = 0.12 + Math.random() * 0.1;
+          this.thunder?.(0.5 + Math.random() * 1.4);
+        }
+        strike.left = Math.max(0, strike.left - dt);
+        const t = 0.5 - strike.left, k = strike.left > 0 ? Math.exp(-t * 16) + (t > strike.second ? Math.exp(-(t - strike.second) * 9) * 0.8 : 0) : 0;
+        flash.value = k;
+        bolt.intensity = k * 3.4;
+      }
       grown?.tread(bodies);
       if (rushing) rushing.group.position.z = (clock * rushing.speed) % rushing.length;
       for (const t of strips) {
@@ -760,6 +810,8 @@ export function buildLevelSet(stage: StageData): BarSet {
   return {
     group,
     spill: () => {},
+    rock: shell.rock,
+    onThunder: (tell) => void (shell.thunder = tell),
     jolt: (x, z, power) => {
       shell.jolt(x, z, power);
       parts.jolt(x, z, power);

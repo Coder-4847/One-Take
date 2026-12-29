@@ -19,10 +19,11 @@ import { Falls } from './falls';
 import { AIMED, Focus, FOCUS } from './focus';
 import type { Post } from './take';
 import { Heat } from './heat';
-import type { HotSpot, Ride as RideData, Step, TrapSpot } from '../world/stageTypes';
+import type { HotSpot, LoadSpot, Ride as RideData, Step, TrapSpot } from '../world/stageTypes';
 import { Chase } from './chase';
 import { Ride } from './ride';
 import { Traps } from './traps';
+import { Cranes } from './cranes';
 
 /** What the player pressed since the last tick, with movement already in world space. */
 export interface Command {
@@ -82,6 +83,8 @@ export type FightEvent =
   | ({ type: 'deflect'; who: Fighter; by: Fighter; item: Item; angle: number; back: boolean } & Spot)
   /** The train is about to brake (0) or does (1): forward, or to one side. */
   | ({ type: 'brake'; who: Fighter; strength: number; side: number } & Spot)
+  /** A load on a crane: 0 warns, 1 lets go, 2 passes the middle of its lane. `side` is the end it goes to. */
+  | ({ type: 'load'; who: Fighter; strength: number; load: number; side: number } & Spot)
   /** A low beam over the roof: 0 warns, 1 is on its way, -1 she went under it. */
   | ({ type: 'beam' | 'trap' | 'rustle' | 'cornered'; who: Fighter; strength: number } & Spot)
   /** The trigger clicks on an empty cell. */
@@ -120,6 +123,7 @@ export class Fight {
   readonly focus: Focus;
   readonly heat: Heat;
   readonly traps: Traps;
+  readonly cranes: Cranes;
   readonly ride: Ride | null;
   readonly chase: Chase | null;
   /** They come out of the fog and go back into it. */
@@ -165,7 +169,7 @@ export class Fight {
     /** One man, or bodies for as many as can be there at the same time. */
     thugs: Fighter | Fighter[],
     readonly random = seededRandom(7),
-    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; breakables?: Breakables; shuffle?: () => number; zips?: readonly ZipLine[]; posts?: readonly Post[]; pit?: number; /** Without a take: how many stand on the stage. */ men?: number; /** Who comes in each group of a level. */ groups?: readonly Plan[]; /** The way round walls. */ nav?: Nav; hot?: readonly HotSpot[]; traps?: readonly TrapSpot[]; ride?: RideData; ambush?: boolean; chase?: readonly Step[]; exit?: readonly [number, number, number] } = {},
+    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; loads?: readonly LoadSpot[]; breakables?: Breakables; shuffle?: () => number; zips?: readonly ZipLine[]; posts?: readonly Post[]; pit?: number; /** Without a take: how many stand on the stage. */ men?: number; /** Who comes in each group of a level. */ groups?: readonly Plan[]; /** The way round walls. */ nav?: Nav; hot?: readonly HotSpot[]; traps?: readonly TrapSpot[]; ride?: RideData; ambush?: boolean; chase?: readonly Step[]; exit?: readonly [number, number, number] } = {},
   ) {
     this.foes = [thugs].flat().map((f) => new Foe(f, random));
     this.target = this.foes[0];
@@ -183,6 +187,7 @@ export class Fight {
     this.focus = new Focus(this);
     this.heat = new Heat(this, stage.hot ?? []);
     this.traps = new Traps(this, stage.traps ?? []);
+    this.cranes = new Cranes(this, stage.loads ?? []);
     this.ride = stage.ride ? new Ride(world, this, stage.ride) : null;
     this.ambush = !!stage.ambush;
     this.chase = stage.chase && this.take ? new Chase(this, stage.chase, stage.breakables ?? null) : null;
@@ -246,6 +251,7 @@ export class Fight {
     this.heat.reset();
     this.traps.reset();
     this.ride?.reset();
+    this.cranes.reset();
     this.chase?.reset();
     this.coming.length = 0;
     this.quiet = 0;
@@ -517,6 +523,7 @@ export class Fight {
         shield: thug.melee?.style === 'shield',
         pole: thug.melee?.style === 'staff',
         bat: thug.melee?.style === 'bat',
+        copy: !!brain.temper.machine && !thug.held,
         spray: !!thug.held?.weapon.shot?.spray,
         hold: foe.turn ? null : foe.hold,
         rush: foe.stalks || !!this.chase,
@@ -613,6 +620,7 @@ export class Fight {
     this.stunt.tick(dt);
     for (const r of this.remains) if (r.speed > 0.02) r.tick(dt);
     this.ride?.tick(dt);
+    this.cranes.tick(dt);
     this.chase?.tick(dt);
     const men = this.active ? this.foes.filter((f) => f.present) : [];
     this.progress(mara);
@@ -886,7 +894,7 @@ export class Fight {
   }
 
   /** A quick step in a world direction, with the body leaning into it. */
-  private sidestep(f: Fighter, angle: number) {
+  sidestep(f: Fighter, angle: number) {
     f.enter('dodge', 'dodge', { fade: 0.05 });
     f.aim = angle;
     f.streak = 0;
@@ -1270,7 +1278,10 @@ export class Fight {
     const stunned = foe.state === 'stunned';
     const aim = f === this.mara && THROWN.has(move.clip) ? this.traits.aim : 1;
     const damage = move.damage * aim * f.power * (f !== this.mara ? (this.mind(f).temper.force ?? 1) * (f.sore ? COMBAT.sore : 1) : 1) * (foe === this.mara ? this.ease : 1) * (counter ? COMBAT.counterDamage + (f === this.mara ? this.traits.counter : 0) : 1) * (stunned ? COMBAT.stunDamage : 1);
-    foe.health = Math.max(this.floor(foe), foe.health - damage);
+    // A shock goes straight through steel.
+    const short = foe !== this.mara && !!this.mind(foe).temper.machine && !!move.armed && f.melee?.sound === 'shock';
+    foe.health = Math.max(this.floor(foe), foe.health - damage * (short ? 1.7 : 1));
+    if (short) move = { ...move, posture: move.posture * 2.4, heavy: true };
     if (foe === this.mara && foe.health <= 0 && this.traits.lastStand && !this.saved && this.take) {
       this.saved = true;
       foe.health = this.traits.lastStand;
@@ -1411,6 +1422,7 @@ export class Fight {
       foe.brain.temper = foe.next.temper;
       foe.stalks = this.ambush && !!foe.next.stalks;
       if (this.ride) this.ride.haste = foe.next.haste ?? 1;
+      this.cranes.haste = foe.next.haste ?? 1;
       foe.next = null;
     }
     this.emit({ type: 'rise', who: f, strength: 0, ...this.spot(f, 0.4) });

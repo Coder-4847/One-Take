@@ -53,7 +53,7 @@ describe('a level file', () => {
 describe('every part', () => {
   const all = Object.keys(PARTS) as PartName[];
   /** Stones lie partly in the ground, and the sides of a train hang down from its roof. */
-  const UNDER: Partial<Record<PartName, number>> = { boulder: -0.6, creek: -0.3, carroof: -4, gangway: -3 };
+  const UNDER: Partial<Record<PartName, number>> = { boulder: -0.6, creek: -0.3, carroof: -4, gangway: -3, hungbox: -3, catwalk: -0.3 };
   it.each(all)('%s builds in every kind, size and direction', (name) => {
     const def = PARTS[name];
     for (const kind of Object.keys(def.kinds ?? { '': '' })) for (const pick of [0, 1, 2]) for (const turn of [0, 90, 215]) {

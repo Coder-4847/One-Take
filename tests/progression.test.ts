@@ -67,8 +67,8 @@ describe('style points and upgrades', () => {
     expect([60, 60, 40, 85].map((points) => p.finish(one, { grade: 'B', points }))).toEqual([60, 0, 0, 25]);
     expect(p.earned).toBe(85);
   });
-  it('has three branches of four, learned from top to bottom', () => {
-    for (const b of BRANCHES) expect(UPGRADES.filter((u) => u.branch === b)).toHaveLength(4);
+  it('has three branches of six, learned from top to bottom', () => {
+    for (const b of BRANCHES) expect(UPGRADES.filter((u) => u.branch === b)).toHaveLength(6);
     const p = new Progress(box());
     win(p, 10);
     const [first, second] = UPGRADES;
@@ -78,10 +78,13 @@ describe('style points and upgrades', () => {
     p.forget();
     expect([p.points, p.upgrades.length]).toEqual([900, 0]);
   });
-  it('one chapter pays for much, but not for everything', () => {
+  it('the first four of each branch cost one good chapter, all of them the whole story', () => {
     const all = UPGRADES.reduce((n, u) => n + u.cost, 0);
-    expect(all).toBeGreaterThan(1000);
-    expect(all).toBeLessThan(1300);
+    const early = BRANCHES.flatMap((b) => UPGRADES.filter((u) => u.branch === b).slice(0, 4)).reduce((n, u) => n + u.cost, 0);
+    expect(early).toBeGreaterThan(1000);
+    expect(early).toBeLessThan(1300);
+    // Fifty scenes at a C are enough for everything.
+    expect(all).toBeLessThan(SCENES.length * 55);
     // Two good scenes are enough for the first one in each branch.
     for (const u of UPGRADES) if (!before(u)) expect(u.cost).toBeLessThanOrEqual(60);
   });

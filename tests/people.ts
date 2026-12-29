@@ -30,7 +30,7 @@ export function bar(seed: number, stage: StageData = NOODLE_BAR) {
   const breakables = new Breakables(world, stage);
   world.step();
   const random = seededRandom(seed);
-  const fight = new Fight(world, mara, thugs, random, { items: stage.items, doors: stage.doors, breakables, shuffle: random, groups: stage.groups, posts: stage.posts, zips: stage.zips, nav, hot: stage.hot, exit: stage.exit, pit: stage.pit, traps: stage.traps, ride: stage.ride, ambush: stage.ambush, chase: stage.chase });
+  const fight = new Fight(world, mara, thugs, random, { items: stage.items, doors: stage.doors, breakables, shuffle: random, groups: stage.groups, posts: stage.posts, zips: stage.zips, nav, hot: stage.hot, exit: stage.exit, pit: stage.pit, traps: stage.traps, ride: stage.ride, loads: stage.loads, ambush: stage.ambush, chase: stage.chase });
   fight.onEntrance = (_, f) => (f.animator = animator());
   const events: FightEvent[] = [];
   fight.onEvent = (e) => events.push(e);

@@ -1,7 +1,7 @@
 import type { Mood } from '../world/stageTypes';
 
 /** The light of a place, without its own lamps. One mood per chapter keeps a chapter in one colour. */
-export type MoodName = 'neon' | 'lantern' | 'cold' | 'moon' | 'dusk' | 'fog' | 'golden' | 'parlor' | 'underground' | 'express' | 'pines' | 'cabin';
+export type MoodName = 'neon' | 'lantern' | 'cold' | 'moon' | 'dusk' | 'fog' | 'golden' | 'parlor' | 'underground' | 'express' | 'pines' | 'cabin' | 'storm' | 'hold';
 type Light = Omit<Mood, 'lamps' | 'roaming'> & { label: string };
 const NIGHT = { low: [0.115, 0.075, 0.125], high: [0.012, 0.02, 0.048], cloudLow: [0.3, 0.125, 0.15], cloudHigh: [0.035, 0.045, 0.085], moon: { at: [-0.42, 0.62, -0.66], size: 0.045, hue: [0.85, 0.92, 1] } } satisfies Mood['sky'];
 
@@ -68,5 +68,16 @@ export const MOODS: Record<MoodName, Light> = {
     label: 'By the stove', background: 0x120d0a, fog: { color: 0x2c2622, near: 11, far: 56 },
     hemi: { sky: 0x92aebc, ground: 0x8a5230, intensity: 1.3 }, key: { color: 0xffa658, intensity: 3.3, from: [6, 14, 5], area: 14, depth: 42 }, rim: { color: 0x7fb6cc, intensity: 1.6, from: [-9, 5, -7] },
     exposure: 1.1, shadows: [0.86, 0.96, 1.12], lights: [1.1, 0.99, 0.84], bloom: 0.42, sky: { low: [0.094, 0.133, 0.15], high: [0.13, 0.17, 0.19], cloudLow: [0.094, 0.133, 0.15], cloudHigh: [0.16, 0.2, 0.22] },
+  },
+  // Freight: sodium lamps on wet steel, and a sky the colour of deep water.
+  storm: {
+    label: 'Port in a storm', background: 0x0c181d, fog: { color: 0x142a31, near: 10, far: 74 },
+    hemi: { sky: 0x6fa6b4, ground: 0x9a5a28, intensity: 1.3 }, key: { color: 0xffab58, intensity: 4.1, from: [10, 17, 9], area: 16, depth: 54 }, rim: { color: 0x6fd0e8, intensity: 1.9, from: [-13, 7, -10] },
+    exposure: 1.12, shadows: [0.78, 1, 1.12], lights: [1.12, 0.99, 0.84], bloom: 0.46, haze: 1.5, sky: { low: [0.05, 0.095, 0.11], high: [0.012, 0.028, 0.038], cloudLow: [0.115, 0.15, 0.155], cloudHigh: [0.03, 0.055, 0.068] },
+  },
+  hold: {
+    label: 'Below deck', background: 0x070d0f, fog: { color: 0x15282c, near: 9, far: 52 },
+    hemi: { sky: 0x8fc0c8, ground: 0x7a4a26, intensity: 1.25 }, key: { color: 0xffb468, intensity: 3.5, from: [6, 16, 5], area: 15, depth: 44 }, rim: { color: 0x58d2e6, intensity: 1.8, from: [-10, 5, -8] },
+    exposure: 1.12, shadows: [0.78, 1, 1.1], lights: [1.1, 1, 0.86], bloom: 0.46, haze: 1.35, sky: { low: [0.05, 0.095, 0.11], high: [0.012, 0.028, 0.038], cloudLow: [0.115, 0.15, 0.155], cloudHigh: [0.03, 0.055, 0.068] },
   },
 };

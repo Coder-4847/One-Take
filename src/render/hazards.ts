@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { StageData } from '../world/stageTypes';
+import { CRANE, hangs, swung } from '../combat/cranes';
+import { DEG } from '../core/math';
+import { shade } from '../level/kit';
+import type { LoadSpot, StageData } from '../world/stageTypes';
 import { box, flat } from './barSet';
 import { paint } from './stageMesh';
 
@@ -20,12 +23,62 @@ function jaw(s: 1 | -1) {
   return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
-/** What lies in wait: iron jaws on the ground, and the beams that come along the line. */
+const joined = (list: THREE.BufferGeometry[]) => mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
+const rod = (a: THREE.Vector3Like, b: THREE.Vector3Like, r: number, hue: number, sides = 6) => {
+  const from = new THREE.Vector3().copy(a), to = new THREE.Vector3().copy(b), l = from.distanceTo(to);
+  return paint(flat(new THREE.CylinderGeometry(r, r, l, sides).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize())).translate(...from.lerp(to, 0.5).toArray())), hue, 0.04, false);
+};
+/** So high above the floor is the end of the cable. */
+const TOP = 13;
+
+/** One load with its slings and its hook. It lies across the lane, its foot at the origin. */
+function cargo({ size: [w, h], look, color }: LoadSpot) {
+  const parts: THREE.BufferGeometry[] = [], d = CRANE.depth, hook = h + 1.7;
+  if (look === 'container') {
+    parts.push(box([0, h / 2, 0], [w - 0.1, h - 0.06, d - 0.1], shade(color, -0.2), 0.05));
+    for (const s of [-1, 1]) {
+      for (let x = -w / 2 + 0.2; x < w / 2 - 0.1; x += 0.3) parts.push(box([x, h / 2, s * (d / 2 - 0.03)], [0.16, h - 0.26, 0.05], color, 0.04));
+      for (let z = -d / 2 + 0.2; z < d / 2 - 0.1; z += 0.3) parts.push(box([s * (w / 2 - 0.03), h / 2, z], [0.05, h - 0.26, 0.16], color, 0.04));
+      for (const y of [0.07, h - 0.07]) parts.push(box([0, y, s * (d / 2 - 0.03)], [w, 0.14, 0.08], shade(color, -0.36), 0.03), box([s * (w / 2 - 0.03), y, 0], [0.08, 0.14, d], shade(color, -0.36), 0.03));
+      for (const z of [-1, 1]) parts.push(box([s * (w / 2 - 0.05), h / 2, z * (d / 2 - 0.05)], [0.12, h, 0.12], shade(color, -0.36), 0.03));
+      // Black and yellow on the edges that hit you.
+      for (let i = 0; i < 10; i++) parts.push(box([-w / 2 + ((i + 0.5) * w) / 10, 0.07, s * (d / 2 + 0.02)], [w / 10, 0.14, 0.02], i % 2 ? 0x15181a : 0xe0a828, 0.02));
+    }
+  } else if (look === 'crates') {
+    const n = Math.max(2, Math.round(w / 0.8)), m = Math.max(2, Math.round(h / 0.75));
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) for (let k = 0; k < 3; k++) {
+      const at = [-w / 2 + ((i + 0.5) * w) / n, ((j + 0.5) * h) / m, -d / 2 + ((k + 0.5) * d) / 3] as const, size = [w / n - 0.04, h / m - 0.03, d / 3 - 0.04] as const, hue = shade(0x9a6f42, (((i * 7 + j * 5 + k * 3) % 5) - 2) * 0.09);
+      parts.push(box([...at], [...size], hue, 0.08));
+      for (const y of [-0.4, 0.4]) parts.push(box([at[0], at[1] + y * size[1], at[2]], [size[0] + 0.03, 0.07, size[2] + 0.03], shade(hue, -0.25), 0.05));
+    }
+    // The net round them.
+    for (let x = -w / 2; x <= w / 2 + 0.01; x += w / 6) for (const s of [-1, 1]) parts.push(rod({ x, y: 0, z: s * (d / 2 + 0.03) }, { x, y: h + 0.02, z: s * (d / 2 + 0.03) }, 0.016, 0xc9b27a, 4));
+    for (let y = 0.05; y <= h + 0.01; y += h / 5) for (const s of [-1, 1]) parts.push(rod({ x: -w / 2, y, z: s * (d / 2 + 0.03) }, { x: w / 2, y, z: s * (d / 2 + 0.03) }, 0.016, 0xc9b27a, 4), rod({ x: s * (w / 2 + 0.03), y, z: -d / 2 }, { x: s * (w / 2 + 0.03), y, z: d / 2 }, 0.016, 0xc9b27a, 4));
+  } else {
+    const r = 0.19, n = Math.max(2, Math.floor(w / (r * 2))), rows = Math.max(1, Math.floor(h / (r * 1.75)));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < n - (j % 2); i++) {
+      const x = -((n - 1 - (j % 2)) * r) + i * r * 2, y = r + j * r * 1.72, l = d / 2 + 0.2 + ((i * 3 + j) % 4) * 0.07;
+      parts.push(rod({ x, y, z: -l }, { x, y, z: l }, r, shade(0x7f8b8f, (((i + j * 2) % 3) - 1) * 0.12), 14));
+      for (const s of [-1, 1]) parts.push(rod({ x, y, z: s * l }, { x, y, z: s * (l + 0.006) }, r * 0.8, 0x101416, 12));
+    }
+    for (const z of [-d * 0.3, d * 0.3]) parts.push(box([0, h / 2, z], [w + 0.03, h + 0.04, 0.07], 0xd8641c, 0.04));
+  }
+  // Slings, the hook block and the cables.
+  for (const x of [-1, 1]) for (const z of [-1, 1]) parts.push(rod({ x: x * (w / 2 - 0.12), y: h, z: z * (d / 2 - 0.12) }, { x: 0, y: hook, z: 0 }, 0.026, 0x2b3236));
+  parts.push(box([0, hook + 0.44, 0], [0.4, 0.62, 0.26], 0xe0a828, 0.04), box([0, hook + 0.44, 0], [0.42, 0.12, 0.28], 0x15181a, 0.02));
+  parts.push(paint(flat(new THREE.TorusGeometry(0.13, 0.04, 6, 14, 4.6).rotateZ(-0.8).translate(0, hook + 0.04, 0)), 0x9aa6aa, 0.03, false));
+  for (const x of [-0.1, 0.1]) parts.push(rod({ x, y: hook + 0.7, z: 0 }, { x, y: TOP, z: 0 }, 0.022, 0x20262a));
+  return joined(parts);
+}
+
+/** What lies in wait: iron jaws on the ground, beams that come along the line, and loads that swing from a crane. */
 export class Hazards {
   readonly group = new THREE.Group();
   private readonly traps: { jaws: THREE.Mesh[]; shut: boolean; k: number }[];
   private readonly gantry: THREE.Group | null = null;
   private readonly lamps: THREE.PointLight[] = [];
+  private readonly loads: { spot: LoadSpot; swing: THREE.Group; lane: THREE.MeshBasicMaterial; lights: THREE.PointLight[]; s: number; side: number; k: number; warned: number }[];
+  private clock = 0;
   private speed = 0;
 
   constructor(stage: StageData) {
@@ -45,6 +98,29 @@ export class Hazards {
       this.group.add(g);
       return { jaws, shut: false, k: 0 };
     });
+    const steel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.55, flatShading: true });
+    this.loads = (stage.loads ?? []).map((spot, i) => {
+      const at = new THREE.Group(), swing = new THREE.Group(), [w, , l] = spot.size, side = i % 2 ? -1 : 1;
+      at.position.set(...spot.at);
+      at.rotation.y = spot.turn * DEG;
+      const body = new THREE.Mesh(cargo(spot), steel);
+      body.castShadow = body.receiveShadow = true;
+      body.position.y = -TOP;
+      swing.position.y = TOP;
+      swing.add(body);
+      // The lane lights up before anything comes through it.
+      const lane = new THREE.MeshBasicMaterial({ color: 0xff3a12, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.2, l * 0.9).rotateX(-Math.PI / 2).translate(0, 0.014, 0), lane);
+      const lights = [-1, 1].map((s) => {
+        const light = new THREE.PointLight(0xff4a1c, 0, 9, 1.8);
+        light.position.set(0, 1.4, s * l * 0.32);
+        return light;
+      });
+      at.add(swing, floor, ...lights);
+      this.group.add(at);
+      return { spot, swing, lane, lights, s: side, side, k: 1, warned: 0 };
+    });
+    this.reset();
     if (stage.ride?.beams) {
       this.speed = stage.ride.speed;
       const g = (this.gantry = new THREE.Group()), wide = 4.6, parts: THREE.BufferGeometry[] = [];
@@ -78,11 +154,35 @@ export class Hazards {
   shut(i: number, on = true) {
     if (this.traps[i]) this.traps[i].shut = on;
   }
+  /** The horn has sounded: this lane is not a good place to stand. */
+  warn(i: number) {
+    if (this.loads[i]) this.loads[i].warned = CRANE.notice;
+  }
+  /** It is let go and swings to that side. */
+  release(i: number, side: number) {
+    if (this.loads[i]) Object.assign(this.loads[i], { side, k: 0, warned: 0 });
+  }
   reset() {
+    this.loads.forEach((l, i) => Object.assign(l, { side: i % 2 ? -1 : 1, k: 1, warned: 0 }));
     this.send(-999);
     for (const t of this.traps) t.shut = false;
   }
   update(dt: number) {
+    this.clock += dt;
+    this.loads.forEach((l, i) => {
+      l.k = Math.min(1, l.k + dt / CRANE.swing);
+      l.warned = Math.max(0, l.warned - dt);
+      l.s = swung(l.side, l.k);
+      const { along, up } = hangs(l.spot, l.s), high = TOP - up, still = l.k >= 1 ? 1 : 0;
+      // It hangs on a long cable: where it is, and tilted the way the cable is.
+      l.swing.rotation.x = -Math.atan2(along, high) * 0.8 + Math.sin(this.clock * 0.9 + i) * 0.012 * still;
+      l.swing.rotation.z = Math.sin(this.clock * 0.7 + i * 2) * 0.012;
+      const a = l.swing.rotation.x;
+      l.swing.position.set(0, up + TOP * Math.cos(a), along + TOP * Math.sin(a));
+      const on = l.warned > 0 ? (Math.sin(this.clock * 19) > -0.2 ? 1 : 0.25) : l.k < 1 ? 0.6 * (1 - l.k) : 0;
+      l.lane.opacity = on * 0.34;
+      for (const light of l.lights) light.intensity = on * 26;
+    });
     if (this.gantry && this.gantry.position.z > -900) {
       this.gantry.position.z += this.speed * dt;
       if (this.gantry.position.z > 70) this.send(-999);
