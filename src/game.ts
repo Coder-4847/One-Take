@@ -153,7 +153,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const nav = stage.maze ? new Nav(world, { x: stage.bounds.halfX, z: stage.bounds.halfZ }, Math.min(stage.bounds.height, 9) - 0.1) : undefined;
   const fight = new Fight(world, mara, thugs, undefined, {
     men,
-    items: stage.items, rounds: ROUNDS, doors: stage.doors, posts: stage.posts, zips: stage.zips, pit: stage.pit, shuffle: Math.random,
+    items: stage.items, rounds: home ? [] : ROUNDS, doors: stage.doors, posts: stage.posts, zips: stage.zips, pit: stage.pit, shuffle: Math.random,
     breakables: stage.breakables && new Breakables(world, stage),
     groups: stage.groups, nav, hot: stage.hot, exit: stage.exit,
   });
@@ -595,7 +595,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     counted = false;
     view.alarm = 0;
     setEase();
-    fight.active = onMat;
+    if (home) fight.active = onMat;
     fight.reset();
     practice?.choose(practice.entry);
     soundtrack.intensity.reset();
@@ -652,7 +652,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       introFrom = titleShot(pose, time, stage.titleSide);
       intro = 0;
       // The story teaches one thing at a time. All controls are on the pause screen.
-      if (!scene) hud.showHints();
+      if (!scene && !home) hud.showHints();
     }
     mode = 'playing';
     if (!fightHud.over) soundtrack.playPlace();
@@ -925,7 +925,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     soundtrack.ui?.accept();
   };
   const menu = new Menu(ui, settings, {
-    slate: home ? { scene: null, chapter: 'Between the scenes', title: 'Safehouse', lead: 'An old prop workshop by the harbour. Nobody knows about it, and everything in here has been broken on purpose at least once.' } : scene && {
+    slate: home ? { scene: null, chapter: 'Between the scenes', title: 'Safehouse', lead: 'An old prop workshop by the harbour. Everything in here has been broken on purpose at least once.' } : scene && {
       scene: scene.id, title: scene.title, lead: scene.lead,
       chapter: `Chapter ${chapterOf(scene).number}: ${chapterOf(scene).title}. Scene ${chapterOf(scene).scenes.indexOf(scene) + 1} of ${chapterOf(scene).scenes.length}`,
     },
@@ -1327,7 +1327,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) {
           if (scene && take?.won && !input.wasPressed('heavy')) return goOn();
           restart();
-        } else if (fightHud.over && scene && take?.won && input.wasPressed('shoot')) return go({ stage: SAFEHOUSE_ID });
+        } else if (fightHud.over && scene && take?.won && sceneAfter(scene) && input.wasPressed('shoot')) return go({ stage: SAFEHOUSE_ID });
       } else {
         const s = input.wasPressed('grab') ? station() : null;
         if (s) return enter(s);
@@ -1414,7 +1414,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
     // Sparks fly a little even while the bodies are frozen.
     effects.update(mode === 'playing' ? Math.max(gameDt, dt * 0.35) : 0, cam);
-    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: sceneAfter(scene)?.title ?? null, ending: chapterOf(scene).ending, home: true } : undefined, onEnd: (won, result) => {
+    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: sceneAfter(scene)?.title ?? null, ending: chapterOf(scene).ending, home: !!sceneAfter(scene) } : undefined, onEnd: (won, result) => {
       if (!scene) return 0;
       progress.count({ takes: 1, knockouts: fight.knockouts, seconds: result.seconds });
       return won ? progress.finish(scene, { grade: result.grade, points: result.points }) : 0;
@@ -1474,7 +1474,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     view.setGraphics(settings.graphics);
   };
 
-  return { setPreset, story, scene, progress, settings, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
+  return { setPreset, story, scene, progress, settings, soundtrack, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;

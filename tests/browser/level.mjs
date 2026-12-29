@@ -157,11 +157,11 @@ async function desk(backend) {
   const path = `.shots/${download.suggestedFilename()}`;
   await download.saveAs(path);
   expect(JSON.parse(readFileSync(path, 'utf8')).name === 'Test room', `${backend}: a file is saved (${path})`);
-  await page.locator('input[type=file]').setInputFiles(path);
+  await page.locator('input[type=file]:not(.menu *)').setInputFiles(path);
   await page.waitForFunction((was) => window.oneTakeEditor.getId() && window.oneTakeEditor.getId() !== was, id, { timeout: 5000 });
   expect((await level(page)).parts.length === l.parts.length, `${backend}: and opened again as a new level`);
   writeFileSync('.shots/bad.json', '{"no":1}');
-  await page.locator('input[type=file]').setInputFiles('.shots/bad.json');
+  await page.locator('input[type=file]:not(.menu *)').setInputFiles('.shots/bad.json');
   await page.waitForTimeout(200);
   expect(/not a One Take level/.test(await page.locator('.say').innerText()), `${backend}: another file is refused in words`);
   await page.getByRole('button', { name: 'Copy link' }).click();

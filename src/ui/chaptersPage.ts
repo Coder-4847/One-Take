@@ -26,15 +26,32 @@ function drawMap() {
   const canal = 'M-10 408 C 180 372 300 436 470 402 S 760 330 1010 372';
   root.append(svg('path', { d: canal, stroke: '#16303c', 'stroke-width': 30, fill: 'none' }), svg('path', { d: canal, stroke: '#214a58', 'stroke-width': 2, fill: 'none', 'stroke-dasharray': '26 40', transform: 'translate(0 4)' }));
   const ROOFS = ['#1c2830', '#232a2e', '#2c2624', '#1a3034', '#322520'];
-  for (let y = 8; y < H - 60; y += 34) for (let x = 6; x < W; x += 30 + random() * 26) {
-    const w = 18 + random() * 26, h = 15 + random() * 14, cx = x + w / 2, cy = y + h / 2;
-    // Streets stay free where she walks.
-    if (spots.some(([a, b]) => Math.abs(a - cx) < w / 2 + 11 && Math.abs(b - cy) < h / 2 + 11)) continue;
-    const g = svg('g', { transform: `rotate(${(random() - 0.5) * 7} ${cx} ${cy})` });
-    g.append(svg('rect', { x: x + 2, y: y + 3, width: w, height: h, fill: '#070a0d' }), svg('rect', { x, y, width: w, height: h, fill: ROOFS[Math.floor(random() * ROOFS.length)] }), svg('path', { d: `M${x} ${cy}h${w}`, stroke: '#ffffff12' }));
-    for (let i = 0; i < 3; i++) if (random() < 0.5) g.append(svg('rect', { x: x + 3 + random() * (w - 8), y: random() < 0.5 ? y + 2 : y + h - 4, width: 3, height: 2, fill: random() < 0.7 ? '#e9a050' : '#5fc6cf' }));
-    root.append(g);
-  }
+  // Streets split the town into blocks, and yards split the blocks into houses.
+  const town = svg('g', { transform: `rotate(-9 ${W / 2} ${H / 2})` }), turn = (-9 * Math.PI) / 180;
+  const real = (x: number, y: number) => [W / 2 + (x - W / 2) * Math.cos(turn) - (y - H / 2) * Math.sin(turn), H / 2 + (x - W / 2) * Math.sin(turn) + (y - H / 2) * Math.cos(turn)];
+  const house = (x: number, y: number, w: number, h: number) => {
+    const [cx, cy] = real(x + w / 2, y + h / 2), water = 402 - 28 * Math.sin((cx / W) * Math.PI * 1.35);
+    // What she walks along, and the water, stay free.
+    if (cy > water - 24 || spots.some(([a, c]) => Math.abs(a - cx) < w / 2 + 6 && Math.abs(c - cy) < h / 2 + 6)) return;
+    const long = w > h;
+    town.append(svg('rect', { x: x + 2, y: y + 3, width: w, height: h, fill: '#070a0d' }), svg('rect', { x, y, width: w, height: h, fill: ROOFS[Math.floor(random() * ROOFS.length)] }), svg('path', { d: long ? `M${x} ${y + h / 2}h${w}` : `M${x + w / 2} ${y}v${h}`, stroke: '#ffffff14' }));
+    if (random() < 0.4) town.append(svg('rect', { x: x + 3 + random() * (w - 9), y: y + 3 + random() * (h - 8), width: 5, height: 4, fill: '#3b474d' }));
+    if (random() < 0.55) town.append(svg('rect', { x: x + 2 + random() * (w - 6), y: y + h - 1, width: 3, height: 2.4, fill: random() < 0.72 ? '#e9a050' : '#5fc6cf' }));
+  };
+  const split = (x: number, y: number, w: number, h: number, depth: number) => {
+    const block = depth >= 4, small = w < 34 && h < 30;
+    if (small || (block && w * h < 700)) return house(x, y, w, h);
+    const gap = depth < 3 ? 13 : depth < 5 ? 6 : 1.5, at = 0.36 + random() * 0.28;
+    if (w > h * 1.15) {
+      split(x, y, w * at - gap / 2, h, depth + 1);
+      split(x + w * at + gap / 2, y, w * (1 - at) - gap / 2, h, depth + 1);
+    } else {
+      split(x, y, w, h * at - gap / 2, depth + 1);
+      split(x, y + h * at + gap / 2, w, h * (1 - at) - gap / 2, depth + 1);
+    }
+  };
+  split(-60, -110, W + 120, H + 180, 0);
+  root.append(town);
   for (const y of [148, 154]) root.append(svg('path', { d: `M760 ${y + 60} L1010 ${y + 26}`, stroke: '#4b555b', 'stroke-width': 1.6 }));
   // Lanterns over the alley.
   for (let i = 0; i < 9; i++) root.append(svg('circle', { cx: 110 + i * 12, cy: 300 - i * 6 + (i % 2) * 5, r: 1.9, fill: '#ff6a3a' }));

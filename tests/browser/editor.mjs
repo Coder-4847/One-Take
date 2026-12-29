@@ -32,6 +32,7 @@ await Promise.all([['desktop', { viewport: { width: 1280, height: 720 } }], ['ph
   const start = async () => {
     await page.goto('http://localhost:4195/?renderer=webgl&stage=sound');
     await page.waitForFunction(() => window.oneTake && !document.querySelector('#loading'));
+    await page.getByRole('button', { name: 'Free play' }).click();
     await page.getByRole('button', { name: 'Pose editor' }).click();
     await page.getByRole('navigation', { name: 'Moves' }).waitFor();
   };
@@ -122,7 +123,7 @@ await Promise.all([['desktop', { viewport: { width: 1280, height: 720 } }], ['ph
   await page.getByRole('navigation').getByRole('button', { name: /^Jab/ }).click();
   await button('Restore original').click();
   expect(await page.evaluate(() => !window.oneTake.clips.isEdited('jab')), `${size}: Restore original works`);
-  await page.locator('input[type=file]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{oops') });
+  await page.locator('input[type=file]:not(.menu *)').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{oops') });
   await page.getByText('That file is not valid JSON.').waitFor();
   expect(true, `${size}: a broken file is refused with a clear message`);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);

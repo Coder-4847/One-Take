@@ -673,7 +673,7 @@ for (const backend of backends) {
   await page.evaluate(() => (window.oneTake.fight.active = false));
 
   // A crowd on the training stage: chosen in the menu, spread out, seen or pointed at.
-  await page.evaluate(() => { document.querySelector('[aria-label="4 opponents"]').click(); window.oneTake.fight.active = true; window.oneTake.fight.alert = true; });
+  await page.evaluate(() => { [...document.querySelectorAll('.places button')].find((b) => b.textContent === '4 opponents').click(); window.oneTake.fight.active = true; window.oneTake.fight.alert = true; });
   await step(2.5);
   await shot('crowd');
   const group = await page.evaluate(() => {
@@ -699,7 +699,8 @@ for (const backend of backends) {
   await step(0.05);
   await page.evaluate(() => window.setPad([0, -1, 0, 0]));
   await step(0.6);
-  expect((await state()).state === 'sprint', `${backend}: a tap of B keeps sprinting`);
+  const tapped = await page.evaluate(() => { const g = window.oneTake, f = g.fight; return `${g.player.state} ${f.mara.state} ${g.getMode()} active ${f.active} threatened ${f.threatened} ${g.input.device} speed ${g.player.speed}`; });
+  expect((await state()).state === 'sprint', `${backend}: a tap of B keeps sprinting (${tapped})`);
   await shot('pad-hints');
   const press = async (b) => {
     await page.evaluate((i) => window.setPad([0, 0, 0, 0], [i]), b);
@@ -709,14 +710,14 @@ for (const backend of backends) {
   };
   await press(9);
   expect((await state()).mode === 'paused', `${backend}: Start pauses`);
-  for (let i = 0; i < 24 && (await page.evaluate(() => document.activeElement.textContent)) !== 'Settings'; i++) await press(13);
+  for (let i = 0; i < 24 && (await page.evaluate(() => document.activeElement.textContent)) !== 'Options'; i++) await press(13);
   await press(0);
   // Past the difficulty, which is a choice, to the first slider.
   await press(13);
   await press(13);
-  const before = await page.evaluate(() => document.querySelector('.settings output').textContent);
+  const before = await page.evaluate(() => document.querySelector('.options .panel:not([hidden]) output').textContent);
   await press(15);
-  const after = await page.evaluate(() => document.querySelector('.settings output').textContent);
+  const after = await page.evaluate(() => document.querySelector('.options .panel:not([hidden]) output').textContent);
   expect(before !== after, `${backend}: controller changes a setting (${before} to ${after})`);
   await page.waitForTimeout(900);
   await shot('settings');

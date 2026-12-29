@@ -160,7 +160,7 @@ export class Input {
     else if (this.listening.device === 'keyboard' && allowedKey(code)) {
       this.hear(code);
       // The click that chose a mouse button must not press what lies under it.
-      this.deaf = performance.now() + 350;
+      if (e instanceof MouseEvent) this.deaf = performance.now() + 350;
     }
   };
   private deaf = 0;

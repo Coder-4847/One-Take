@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-The game opens on the next scene of the story. **Scenes** goes back to an earlier one, **Free play** opens any place without the story. An address can hold `?scene=1-4` for a scene, or `?stage=` with `bar`, `roofs`, `sound` or the name of a file in `src/levels`.
+The game opens on the next scene of the story. **Chapters** shows the map and goes back to an earlier scene, **Safehouse** holds training and the practice mat, **Free play** opens any place without the story. An address can hold `?scene=1-4` for a scene, or `?stage=` with `bar`, `roofs`, `sound`, `safehouse` or the name of a file in `src/levels`.
 
 Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the address to force WebGL2.
 
@@ -39,8 +39,10 @@ Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the 
 | Leaping punch | Light while sprinting | X while sprinting |
 | Flying knee, or charged flying kick | Tap or hold heavy while sprinting | Y while sprinting |
 | Recentre camera | R | R3 |
-| Pause | Esc | Start |
+| Pause | Esc or P | Start |
 | Tuning panel | ` | |
+
+Every key and button can be changed under **Options, Controls**.
 
 ## Fighting
 
@@ -78,13 +80,31 @@ Four groups of men, in a new order each time. The grade at the end counts, from 
 Chapter 1, Cold Open, has ten scenes: seven fights, two set pieces and a boss. Winning opens the next one.
 
 - New controls are taught one at a time in the first scenes. All of them are on the pause screen.
-- After a defeat the scene starts again, a little kinder each time. **Settings** has easy, normal and hard. Hard never gets kinder.
+- After a defeat the scene starts again, a little kinder each time. **Options** has easy, normal and hard. Hard never gets kinder.
 - Knock men into stoves and fire barrels to burn them. Boiling pots can be thrown. Fire burns Mara too, but less.
 - Catchers fight with long poles. Get past the tip, or take the pole.
 
+## Safehouse and progress
+
+The safehouse opens after the first scene you win. Walk up to a place in it and press E (RB), or use the menu.
+
+- **Training:** style points buy twelve upgrades in three rows. Every scene pays its best take, up to 100 points. You can forget everything and choose again for free.
+- **The mat:** choose any move from the list and practise it. Its keys light up as you hit them. Your partner can stand still, only attack, or fight back.
+- **Wardrobe:** six jackets, earned with grades and wins.
+- **The screen** picks a scene, and **the shutter** goes on with the story.
+
+There are three saves, in that browser only. **Saved games** can write one to a file and read it again somewhere else.
+
+After the tenth scene the credits run over the film of your last fight.
+
+## Options
+
+- **Sound:** separate volumes for everything, music, fight and surroundings. The music builds up with your combo.
+- **Accessibility:** size and ground of captions, colours without red and green, weaker flashes, press once instead of holding for sprint, block and Focus, a slower game, and more time for a parry.
+
 ## Graphics
 
-**Graphics** in the title or pause menu has four presets: low, medium, high and ultra. Every part can also be set alone, and changes show at once.
+**Graphics** in the options has four presets: low, medium, high and ultra. Every part can also be set alone, and changes show at once.
 
 - The first choice comes from the name of the graphics card. The page shows which card the browser uses. A laptop with two cards may give the browser the slow one: choose the fast one for the browser in the graphics settings of Windows.
 - **Hold 60 frames** makes the picture a little coarser when frames take too long.
@@ -184,6 +204,7 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
 | `npm run check:level` | Builds, shares and plays levels with real clicks and touches. Add `-- desk`, `-- phone` or `-- play` for one part (needs Playwright) |
 | `npm run check:story` | Goes through the story from the slate to the boss. Add `-- flow`, `-- places` or `-- phone` for one part (needs Playwright) |
+| `npm run check:menu` | Goes from the title through all ten scenes to the credits, and uses the safehouse, saves and options. Add `-- credits`, `-- home` or `-- options` for one part (needs Playwright) |
 | `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last` (needs Playwright) |
 
 ## Where things are
@@ -223,7 +244,17 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/anim/holdLayer.ts` | Arms and wrists for held weapons |
 | `src/render/weaponMeshes.ts` | Weapon models |
 | `src/render/fightEffects.ts` | Sparks, muzzle flashes, warnings and dust |
-| `src/audio/fightSounds.ts` | Temporary fight sounds, made in code |
+| `src/audio/fightSounds.ts` | Every sound of the fight, made in code from several layers |
+| `src/audio/tunes.ts` | The music of every place, as plain data |
+| `src/audio/gameScore.ts` | Plays it, one instrument after the other as the fight heats up |
+| `src/audio/soundtrack.ts` | How much of the band plays, and when |
+| `src/audio/mixer.ts` | Volumes, echo of the place, and what gives way to what |
+| `src/audio/ambience.ts` | Rain, crowds, machines, and the sounds of the menu |
+| `src/ui/` | Menu pages, and everything on the screen in a fight |
+| `src/story/progress.ts` | Saves, style points and difficulty |
+| `src/story/upgrades.ts` | What style points buy, as plain data |
+| `src/story/moveList.ts` | The move list and how each move is practised, as plain data |
+| `src/story/safehouse.json` | The safehouse, a level like any other |
 | `src/player/characterMesh.ts` | Bodies, faces and clothes of Mara and the thug |
 | `src/story/chapters.ts` | Chapters and scenes: place, opponents, lines and lessons, as plain data |
 | `src/story/` | What is kept between scenes, lessons, captions and goals |

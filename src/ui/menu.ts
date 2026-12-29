@@ -109,6 +109,7 @@ export class Menu {
     add('both', 'Chapters', open('chapters'));
     add('title', 'Safehouse', () => actions.stage('safehouse'), () => !home && progress.begun);
     add('both', 'Training', open('training'), () => home);
+    add('both', 'Wardrobe', open('wardrobe'), () => home);
     add('both', actions.practice ? 'Moves and practice' : 'Moves', open('moves'));
     add('title', 'Free play', open('free'));
     add('title', 'Saved games', open('saves'));
@@ -260,7 +261,7 @@ export class Menu {
   }
   /** The shoulder buttons turn the tabs of the options. */
   turn(by: number) {
-    if (this.page === 'options') this.options.turn(by);
+    if (by && this.page === 'options') this.options.turn(by);
   }
 }
 

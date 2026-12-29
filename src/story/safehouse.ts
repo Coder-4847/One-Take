@@ -13,7 +13,7 @@ export interface Station { name: StationName; label: string; at: Vec3; reach: nu
 export const STATIONS: readonly Station[] = [
   { name: 'training', label: 'Train', at: [-6.9, 0, -1.4], reach: 1.7 },
   { name: 'mat', label: 'Practise', at: [0, 0, -0.4], reach: 1.8 },
-  { name: 'chapters', label: 'Choose a scene', at: [-2.4, 0, -6.1], reach: 1.7 },
+  { name: 'chapters', label: 'Choose a scene', at: [-2.4, 0, -4.5], reach: 1.7 },
   { name: 'wardrobe', label: 'Change jacket', at: [7, 0, -0.6], reach: 1.8 },
   { name: 'out', label: 'Go out', at: [4.6, 0, -6.3], reach: 1.7 },
 ];

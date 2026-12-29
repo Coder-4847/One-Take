@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 12 is ready to test. Phase 13 waits for approval.
+**Now:** Phase 13 is ready to test. Phase 14 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -21,8 +21,57 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 9. Enemy AI and group behaviour | Done |
 | 10. Focus, finishers, replay camera | Done |
 | 11. Level format and editor | Done |
-| 12. Graphics upgrade, graphics settings, Chapter 1 with its boss | Ready to test |
-| 13 to 17 | Not started |
+| 12. Graphics upgrade, graphics settings, Chapter 1 with its boss | Done |
+| 13. UI, saves, progression, audio | Ready to test |
+| 14 to 17 | Not started |
+
+## Phase 13: UI, saves, progression, audio
+
+Done when: menu to credits works.
+
+### Built: menus
+- **New menu** with a page for each thing: chapters, moves, free play, saved games, options, credits. All of it works with mouse, keyboard and controller, and fits on a phone.
+- **Chapter map.** The night market from above, with a route through the ten scenes and the grade of each.
+- **Options** in five tabs. Every key and button can be changed. Prompts on the screen follow the change.
+- **Accessibility:** size and ground of captions, colours without red and green, weaker flashes, press once instead of holding, a slower game, more time for a parry, larger bars.
+- **Credits** after the last scene, over the film of your last fight. Also in the menu.
+
+### Built: progress
+- **Safehouse**, a place to walk around in, with training, a practice mat, a wardrobe, a screen for scenes and a way out.
+- **Twelve upgrades** in three rows, paid with style points. The price of each is in one file.
+- **Move list** with more than twenty practice exercises. Keys light up as she does the move, and every success is counted.
+- **Six jackets**, earned with wins and grades.
+- **Three saves**, with files to carry them to another computer. Old progress moves into the first one by itself.
+
+### Built: sound
+- **Music in every place.** Fourteen tunes, all sharing one melody or its mood. It starts with a few notes. Bass, drums and melody join as danger and combo grow, and a hit takes some away.
+- **Hits in layers:** cloth, body, bone and low thump, different for head, body and legs. Mara breathes on hard blows.
+- **Guns** each sound different, with a tail that depends on the room. Steps depend on the floor.
+- **Surroundings:** rain, crowds, kitchens, machines, distant trains and thunder. Echo fits the place. Sounds come from their side of the screen.
+
+### Measured
+- Menu, ten scenes and credits run through without an error, in both graphics backends. In that check the fights themselves are skipped. A simulated player wins them for real in other tests.
+- A simulated player completes every exercise.
+- Music at full strength is about 10 decibels louder than when calm, and never clips.
+- A string must be pressed at about three strikes a second. Faster presses are lost.
+
+### Decisions
+- Style points come from the best take of each scene, so playing badly many times does not pay.
+- Forgetting upgrades is free, so nobody can choose wrongly for good.
+- Upgrades help, but the balance was made without them. Phase 17 looks at that again.
+- Photo mode stays in phase 17, where the plan puts it.
+
+### Still weak
+- All sound is made in code. It is layered now, but real recordings would sound richer, above all voices and cloth.
+- Nobody speaks. Lines are still text.
+- Nobody else lives in the safehouse, and there is little to find in it.
+- Jackets only change colours, not the cut.
+- Only Chapter 1 is on the map.
+
+### Not verified
+- **How it sounds.** Volumes were measured, but nobody has listened to a note of it.
+- **Feel on a real controller**, and how the music follows a real fight.
+- Prices and strength of the upgrades have not been felt by a person.
 
 ## Phase 12: graphics, and Chapter 1 "Cold Open"
 
