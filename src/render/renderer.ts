@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { pass, screenUV, vec2, vec3, vec4, float, smoothstep, mix, uniform, luminance, rand, time, max, mrt, output, rtt, velocity } from 'three/tsl';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
-import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -39,7 +38,6 @@ export class Stage3D {
   private key: THREE.DirectionalLight | null = null;
   private pipeline: THREE.RenderPipeline | null = null;
   private readonly tension = uniform(0);
-  private readonly smear = uniform(0);
   private readonly grain = uniform(0.5);
   private readonly shade = uniform(1);
   private air: LitAir | null = null;
@@ -162,20 +160,19 @@ export class Stage3D {
   /** Whether the finished picture goes through the film stages at all. */
   private get staged() {
     const g = this.graphics;
-    return !!g && (g.bloom || g.occlusion > 0 || g.volume > 0 || g.motionBlur > 0 || g.smoothing === 'full');
+    return !!g && (g.bloom || g.occlusion > 0 || g.volume > 0 || g.smoothing === 'full');
   }
 
   setGraphics(g: Graphics) {
     const before = this.graphics;
     this.graphics = { ...g };
-    this.smear.value = g.motionBlur;
     this.grain.value = g.grain;
     surfaceDetail(g.surfaces);
     bodyDetail(g.skin);
     this.scene.environment = g.surroundings ? this.surroundings : null;
     this.light0();
     if (before?.shadows !== g.shadows || !this.key) this.createKeyLight();
-    const key = JSON.stringify([g.smoothing, g.occlusion, g.volume, g.motionBlur > 0, g.bloom, g.shadows]);
+    const key = JSON.stringify([g.smoothing, g.occlusion, g.volume, g.bloom, g.shadows]);
     if (key !== this.built || !this.pipeline) {
       this.built = key;
       this.buildPipeline();
@@ -262,12 +259,7 @@ export class Stage3D {
     this.camera.updateProjectionMatrix();
   }
 
-  private last = 0;
   render() {
-    // The shutter stays open for a fixed time, so blur does not depend on the frame rate.
-    const now = performance.now(), passed = Math.min(Math.max(now - this.last, 4), 1000);
-    this.last = now;
-    this.smear.value = ((this.graphics?.motionBlur ?? 0) * 12) / passed;
     jitter.value = this.graphics?.smoothing === 'full' ? (jitter.value + 1) % 32 : 0;
     this.air?.update(this.centre);
     if (this.pipeline && this.staged) this.pipeline.render();
@@ -297,7 +289,7 @@ export class Stage3D {
     this.air = null;
     const g = this.graphics;
     if (!g || !this.key) return;
-    const moving = g.smoothing === 'full' || g.motionBlur > 0;
+    const moving = g.smoothing === 'full';
     // Smoothing over frames replaces smoothing of edges, and saves its cost.
     const scenePass = pass(this.scene, this.camera, { samples: g.smoothing === 'edges' ? 4 : 0 });
     if (moving) scenePass.setMRT(mrt({ output, velocity }));
@@ -322,11 +314,6 @@ export class Stage3D {
     }
     if (g.smoothing === 'full') lit = traa(rtt(vec4(lit, 1)), depth, scenePass.getTextureNode('velocity'), this.camera).rgb as typeof lit;
     if (this.lens) lit = vec4(dof(vec4(lit, 1), scenePass.getViewZNode(), this.distance, this.depth, float(2.2)) as unknown as typeof color).rgb;
-    if (g.motionBlur > 0) {
-      // Half a frame of a film camera's open shutter, and never a long smear.
-      const v = scenePass.getTextureNode('velocity').xy.mul(vec2(0.5, -0.5)).mul(this.smear), far = v.length();
-      lit = motionBlur(rtt(vec4(lit, 1)), v.mul(far.min(0.03).div(far.max(0.00001))) as never, 9 as never).rgb as typeof lit;
-    }
     let image = lit;
     if (g.bloom) {
       const whole = rtt(vec4(lit, 1));

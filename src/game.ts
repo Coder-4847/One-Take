@@ -237,7 +237,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const weaponHud = new WeaponHud(ui);
   const flowHud = new FlowHud(ui);
   const tuning = new TuningPanel(ui);
-  const filmHud = new FilmHud(ui, canvas);
+  const filmHud = new FilmHud(ui);
   const clock = new FixedStep(TICK);
   const credits = new Credits(ui), drillHud = new DrillHud(ui);
 
@@ -878,7 +878,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     effects.aimLine(null);
     effects.update(passed, cam);
     score?.update(f.at, f.speed, f.playing);
-    filmHud.update(dt, { light: f.light, at: f.at, length: f.film.length, smear: f.smear, playing: f.playing, style, device: input.device });
+    filmHud.update(dt, { light: f.light, at: f.at, length: f.film.length, playing: f.playing, style, device: input.device });
     view.render();
   };
 

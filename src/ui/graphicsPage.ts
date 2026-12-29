@@ -16,7 +16,6 @@ const GROUPS: [string, Line[]][] = [
     ['scale', 'Picture size', { min: 0.5, max: 2, step: 0.05 }, 'Costs the most. Lower it first if the game is not smooth.'],
     ['steady', 'Hold 60 frames', 'switch', 'Makes the picture smaller for as long as the game runs too slowly.'],
     ['smoothing', 'Smooth edges', { choices: [['off', 'Off'], ['edges', 'Edges'], ['full', 'Full']] }, 'Full also calms fine detail and reflections.'],
-    ['motionBlur', 'Motion blur', { min: 0, max: 1, step: 0.1 }, 'Smears only what moves fast.'],
     ['bloom', 'Glow of bright light', 'switch', 'Neon, lamps and sparks spill light around them.'],
     ['showRate', 'Show frame rate', 'switch', ''],
     ['grain', 'Film grain', { min: 0, max: 1, step: 0.1 }, ''],

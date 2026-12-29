@@ -24,8 +24,6 @@ export class FilmPlayer {
   speed = 1;
   playing = true;
   readonly view: View = { position: { x: 0, y: 0, z: 0 }, lookAt: { x: 0, y: 0, z: 0 }, fov: 40 };
-  /** Blur of a whip pan, 0 to 1. */
-  smear = 0;
   roll = 0;
   private cue = 0;
   private shown = -1;
@@ -119,20 +117,17 @@ export class FilmPlayer {
     for (let n = 0; n < reach && film.shot[last + 1] === index; n++) last++;
     const since = this.at - first / FILM.rate, left = (last + 1) / FILM.rate - this.at;
     let v = frameShot(footage, shot, t), turn = 0;
-    this.smear = 0;
     if (shot.enter === 'swoop' && film.shot[first - 1] === index - 1 && since < shot.move) {
       const from = shots[index - 1], centre = subject(footage, shot.foe, t, 0.5).p;
       // The old setup goes on for as long as the camera leaves it.
       v = swoop(frameShot(footage, { ...from, to: from.to }, t), v, centre, since / shot.move);
     } else if (shot.enter === 'whip' && since < FILM.whip) {
       const u = 1 - since / FILM.whip;
-      turn = -1.35 * u * u;
-      this.smear = u;
+      turn = -0.3 * u * u;
     }
     if (shots[index + 1]?.enter === 'whip' && left < FILM.whip) {
       const u = 1 - left / FILM.whip;
-      turn = 1.35 * u * u;
-      this.smear = u;
+      turn = 0.3 * u * u;
     }
     // Held by hand, and shaken by heavy blows.
     let shake = 0;

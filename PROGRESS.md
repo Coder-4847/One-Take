@@ -142,7 +142,7 @@ Done when: a friend finishes it without help.
 - **Light:** soft shadows that get softer with distance, ambient occlusion, and light shafts that shadows cut through.
 - **Surroundings light.** The game photographs each place in all directions with its true brightness. Metal, glass, skin and wet ground reflect that place.
 - **Planar reflections** on wet ground and polished floors, **skin that light passes through**, cloth weave, a night sky with moon and clouds.
-- **Particles:** rain with splashes, sparks, dust, embers and steam. **Slight motion blur**, smoothing over several frames, bloom and film grain.
+- **Particles:** rain with splashes, sparks, dust, embers and steam. Smoothing over several frames, bloom and film grain.
 
 ### Built: Chapter 1
 - **Ten scenes**, from the noodle bar to the Collector's gallery: seven fights, two set pieces and a boss. Six new places: Back Court, The Kitchen, Fish Hall, Card Room, Freight Yard and The Collection.

@@ -25,18 +25,16 @@ export interface Graphics {
   particles: 0 | 1 | 2;
   bloom: boolean;
   /** 0 to 1. */
-  motionBlur: number;
-  /** 0 to 1. */
   grain: number;
   showRate: boolean;
 }
 
 type Look = Omit<Graphics, 'preset' | 'steady' | 'grain' | 'showRate'>;
 export const PRESETS: Record<Preset, Look> = {
-  low: { scale: 0.75, smoothing: 'off', shadows: 1, occlusion: 0, reflections: 0, surroundings: false, surfaces: 0, skin: false, volume: 0, particles: 0, bloom: false, motionBlur: 0 },
-  medium: { scale: 1, smoothing: 'edges', shadows: 2, occlusion: 0, reflections: 1, surroundings: true, surfaces: 1, skin: false, volume: 0, particles: 1, bloom: true, motionBlur: 0 },
-  high: { scale: 1, smoothing: 'full', shadows: 2, occlusion: 1, reflections: 2, surroundings: true, surfaces: 2, skin: true, volume: 1, particles: 1, bloom: true, motionBlur: 0.4 },
-  ultra: { scale: 1.5, smoothing: 'full', shadows: 3, occlusion: 2, reflections: 3, surroundings: true, surfaces: 2, skin: true, volume: 2, particles: 2, bloom: true, motionBlur: 0.4 },
+  low: { scale: 0.75, smoothing: 'off', shadows: 1, occlusion: 0, reflections: 0, surroundings: false, surfaces: 0, skin: false, volume: 0, particles: 0, bloom: false },
+  medium: { scale: 1, smoothing: 'edges', shadows: 2, occlusion: 0, reflections: 1, surroundings: true, surfaces: 1, skin: false, volume: 0, particles: 1, bloom: true },
+  high: { scale: 1, smoothing: 'full', shadows: 2, occlusion: 1, reflections: 2, surroundings: true, surfaces: 2, skin: true, volume: 1, particles: 1, bloom: true },
+  ultra: { scale: 1.5, smoothing: 'full', shadows: 3, occlusion: 2, reflections: 3, surroundings: true, surfaces: 2, skin: true, volume: 2, particles: 2, bloom: true },
 };
 export const PRESET_NAMES = Object.keys(PRESETS) as Preset[];
 const LOOK_KEYS = Object.keys(PRESETS.low) as (keyof Look)[];

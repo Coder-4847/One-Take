@@ -16,11 +16,10 @@ export class FilmHud {
   private readonly keys: HTMLElement;
   private readonly line: HTMLElement;
   private readonly still: HTMLElement;
-  private readonly shutter: SVGFEGaussianBlurElement;
   private said = '';
   private quiet = 0;
 
-  constructor(parent: HTMLElement, private readonly canvas: HTMLCanvasElement) {
+  constructor(parent: HTMLElement) {
     this.root = make('film', parent);
     this.root.hidden = true;
     this.black = make('black', this.root);
@@ -29,17 +28,6 @@ export class FilmHud {
     const foot = make('foot', this.root);
     this.keys = make('keys', foot);
     this.line = make('progress', this.root);
-    // A blur along one direction, which CSS alone does not have.
-    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), filter = document.createElementNS(ns, 'filter');
-    this.shutter = document.createElementNS(ns, 'feGaussianBlur');
-    svg.setAttribute('class', 'whip');
-    svg.setAttribute('aria-hidden', 'true');
-    filter.id = 'whip';
-    filter.setAttribute('x', '0');
-    filter.setAttribute('width', '1');
-    filter.append(this.shutter);
-    svg.append(filter);
-    this.root.append(svg);
   }
 
   /** Part of the screen's height that the picture fills. */
@@ -55,23 +43,19 @@ export class FilmHud {
   }
   hide() {
     this.root.hidden = true;
-    this.canvas.style.filter = '';
   }
 
   /** Keys come back when anything is pressed. */
   wake() {
     this.quiet = 0;
   }
-  update(dt: number, o: { light: number; at: number; length: number; smear: number; playing: boolean; style: Style; device: Device }) {
+  update(dt: number, o: { light: number; at: number; length: number; playing: boolean; style: Style; device: Device }) {
     this.quiet += dt;
     this.black.style.opacity = (1 - o.light).toFixed(3);
     this.slate.style.opacity = Math.max(0, Math.min(1, o.at * 4, (2.5 - o.at) * 2)).toFixed(3);
     this.line.style.transform = `scaleX(${(o.at / o.length).toFixed(4)})`;
     this.still.classList.toggle('on', !o.playing);
     this.root.classList.toggle('quiet', this.quiet > 4 && o.playing);
-    const blur = o.smear > 0.02 ? Math.round(o.smear * 46) : 0;
-    if (blur) this.shutter.setAttribute('stdDeviation', `${blur} 0`);
-    this.canvas.style.filter = blur ? 'url(#whip)' : '';
     const words = [[label('jump', o.device), o.playing ? 'Pause' : 'Play'], [label('grab', o.device), o.style === 'take' ? 'Show it with cuts' : 'Show it as one take'], [label('pause', o.device), 'Close']];
     const said = words.flat().join();
     if (said === this.said) return;

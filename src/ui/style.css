@@ -186,7 +186,6 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .film.quiet :is(.foot, .progress) { opacity: 0; }
 .film .still { position: absolute; inset: 0; display: grid; place-content: center; font-size: 34px; opacity: 0; text-shadow: 0 1px 10px rgb(0 0 0 / 0.8); }
 .film .still.on { opacity: 1; }
-.film .whip { position: absolute; width: 0; height: 0; }
 .cut .again { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; margin-top: 10px; }
 .cut .again span { display: flex; align-items: center; gap: 9px; }
 @media (max-width: 700px) { .graphics .row { grid-template-columns: 1fr 104px 40px; gap: 10px; min-height: 48px; line-height: 1.1; } .presets button { padding: 8px 10px 10px; font-size: 20px; }  .menu { background: rgb(12 15 18 / 0.68); } }

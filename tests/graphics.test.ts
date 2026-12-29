@@ -23,8 +23,8 @@ describe('graphics settings', () => {
   it('repairs what it finds in storage', () => {
     const high = graphicsOf('high');
     expect(sanitizeGraphics(null, high)).toEqual(high);
-    const g = sanitizeGraphics({ scale: 99, shadows: 7.4, smoothing: 'best', bloom: 'yes', motionBlur: NaN, reflections: 0 }, high);
-    expect(g).toMatchObject({ scale: 2, shadows: 3, smoothing: 'full', bloom: true, motionBlur: 0.4, reflections: 0, preset: 'custom' });
+    const g = sanitizeGraphics({ scale: 99, shadows: 7.4, smoothing: 'best', bloom: 'yes', reflections: 0 }, high);
+    expect(g).toMatchObject({ scale: 2, shadows: 3, smoothing: 'full', bloom: true, reflections: 0, preset: 'custom' });
   });
   it('draws a smaller picture when frames take too long, and never pumps', () => {
     const s = new SteadyRate(), run = (seconds: number, rate: (share: number) => number) => {
