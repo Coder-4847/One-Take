@@ -72,9 +72,64 @@ const street = () => canvasTexture(2048, 512, (c) => {
   c.filter = 'none';
 });
 
+/** The same people, the same lawns, the same low sun: what every window on Maple Loop looks out on. */
+const lawns = () => canvasTexture(2048, 512, (c) => {
+  const sky = c.createLinearGradient(0, 0, 0, 400);
+  sky.addColorStop(0, '#4c6a86');
+  sky.addColorStop(0.55, '#b98d68');
+  sky.addColorStop(1, '#d89a58');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, 2048, 512);
+  c.filter = 'blur(5px)';
+  for (let i = 0; i < 13; i++) {
+    const x = i * 160 + random() * 40, w = 110 + random() * 40, h = 84 + random() * 40, y = 372;
+    c.fillStyle = ['#7f8f8c', '#a98c6c', '#9c7566', '#8a8c66'][i % 4];
+    c.fillRect(x, y - h, w, h);
+    c.fillStyle = '#4a3733';
+    c.beginPath();
+    c.moveTo(x - 14, y - h);
+    c.lineTo(x + w / 2, y - h - 58);
+    c.lineTo(x + w + 14, y - h);
+    c.fill();
+    c.fillStyle = '#ffd68c';
+    for (const k of [0.2, 0.62]) c.fillRect(x + w * k, y - h * 0.62, 18, 24);
+  }
+  for (let i = 0; i < 34; i++) {
+    const x = random() * 2048, r = 30 + random() * 46;
+    c.fillStyle = ['#4c5a2c', '#6a6a30', '#3a4a2c'][i % 3];
+    c.beginPath();
+    c.ellipse(x, 330 - r * 0.9, r, r * 0.9, 0, 0, 7);
+    c.fill();
+    c.fillRect(x - 5, 320 - r * 0.3, 10, 70 + r * 0.3);
+  }
+  c.fillStyle = '#7d8240';
+  c.fillRect(0, 372, 2048, 140);
+  c.fillStyle = '#e6dcc4';
+  for (let x = 0; x < 2048; x += 17) c.fillRect(x, 392, 10, 74);
+  c.fillRect(0, 408, 2048, 9);
+  c.filter = 'none';
+});
+/** Trunks in the fog, one behind the other. */
+const trunks = () => canvasTexture(2048, 512, (c) => {
+  c.fillStyle = '#5d6e76';
+  c.fillRect(0, 0, 2048, 512);
+  c.filter = 'blur(4px)';
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 26; i++) {
+    const x = random() * 2048, w = (5 + random() * 8) * (1 + r), v = 84 - r * 19;
+    c.fillStyle = `rgb(${v * 0.82},${v},${v * 1.02})`;
+    c.fillRect(x, 0, w, 512);
+    for (let k = 0; k < 5; k++) c.fillRect(x - w * 2, 30 + k * 62 + random() * 30, w * 5, 4 + r * 3);
+  }
+  c.fillStyle = '#2c342e';
+  c.fillRect(0, 440, 2048, 72);
+  c.filter = 'none';
+});
+export type View = 'street' | 'lawns' | 'trunks';
+const VIEWS = { street, lawns, trunks };
+
 /** Glass with drops running down it, and the lights of the street bent in each one. */
-export function windowMaterial() {
-  const map = street();
+export function windowMaterial(view: View = 'street') {
+  const map = VIEWS[view]();
   const m = new THREE.MeshBasicNodeMaterial({ fog: false });
   /** Beads that sit still, and a few that run down in fits and starts. */
   const beads = (scale: number, seed: number, amount: number) => {
@@ -94,7 +149,12 @@ export function windowMaterial() {
   const a = beads(26, 3, 0.4), b = beads(52, 9, 0.5), run = runs(5, 11).add(runs(8, 23).mul(0.8));
   const at = uv().sub(a.bend.mul(a.on).mul(0.05)).sub(b.bend.mul(b.on).mul(0.03)).add(vec2(mx_noise_float(uv().mul(vec2(60, 9)).add(vec2(0, time.mul(0.2)))).mul(0.003), run.mul(0.02)));
   const wet = a.on.mul(a.bend.y.mul(1.4).add(0.45)).add(b.on.mul(0.3)).add(run.mul(0.7)).saturate();
-  m.colorNode = texture(map, at).rgb.mul(1.7).add(vec3(0.26, 0.34, 0.42).mul(wet).mul(0.3)).add(vec3(0.012, 0.014, 0.022));
+  if (view === 'lawns') {
+    // A dry evening: the pane only bends the picture a little.
+    m.colorNode = texture(map, uv().add(mx_noise_float(uv().mul(vec2(9, 4))).mul(0.004))).rgb.mul(1.25);
+    return m;
+  }
+  m.colorNode = texture(map, at).rgb.mul(view === 'trunks' ? 1.05 : 1.7).add(vec3(0.26, 0.34, 0.42).mul(wet).mul(0.3)).add(vec3(0.012, 0.014, 0.022));
   return m;
 }
 

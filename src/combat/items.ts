@@ -129,6 +129,7 @@ export class Item {
   }
 
   tick(dt: number, world: World, onKnock: (item: Item, speed: number) => void) {
+    if (this.gone) return;
     this.time += dt;
     this.last.copy(this.p);
     this.lastQ.copy(this.q);

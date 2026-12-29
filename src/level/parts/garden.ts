@@ -30,6 +30,25 @@ function sash(k: Kit, x: number, y: number, z: number, w: number, h: number, lit
 
 const TREES: Record<string, string> = { oak: 'Oak', birch: 'Birch', pine: 'Pine' };
 export const GARDEN_PARTS = define({
+  path: {
+    label: 'Path', group: 'Garden', size: [[6, 0.8, 16], null, [8, 1, 30]], color: '#4d5054', kinds: { road: 'Road', paving: 'Paving', dirt: 'Dirt' }, step: 15,
+    build: (k, { size: [w, , d], color, kind }) => {
+      const flat = { noShadow: true };
+      k.box([0, -0.02, 0], [w, 0.032, d], color, kind === 'road' ? 'concrete' : undefined, flat);
+      if (kind === 'road') {
+        // Curbs, a broken line down the middle, a few old patches of tar and a drain.
+        for (const s of [-1, 1]) k.box([s * (w / 2 + 0.09), -0.02, 0], [0.18, 0.075, d], 0xa8a294, 'concrete');
+        const n = Math.max(1, Math.round(d / 2.6));
+        for (let i = 0; i < n; i++) k.box([0, 0.002, -d / 2 + ((i + 0.5) * d) / n], [0.13, 0.014, 1.25], 0xc9b06a, undefined, flat);
+        for (let i = 0; i < d / 5; i++) k.box([(k.random() - 0.5) * (w - 1.4), 0, (k.random() - 0.5) * (d - 1.6)], [0.6 + k.random(), 0.0145, 0.5 + k.random() * 1.2], shade(color, -0.28), undefined, { ...flat, turn: k.random() * 20 });
+        k.box([w / 2 - 0.3, 0.002, d * 0.22], [0.4, 0.016, 0.7], DARK, 'metal', flat);
+      } else if (kind === 'paving') {
+        // Slabs laid by hand, no two the same shade.
+        const across = Math.max(1, Math.round(w / 0.95)), along = Math.round(d / 0.95);
+        for (let i = 0; i < across; i++) for (let j = 0; j < along; j++) k.box([-w / 2 + ((i + 0.5) * w) / across, 0, -d / 2 + ((j + 0.5) * d) / along], [w / across - 0.05, 0.02 + k.random() * 0.006, d / along - 0.05], shade(color, 0.1 + (k.random() - 0.5) * 0.2), 'concrete', flat);
+      } else for (let i = 0; i < w * d * 0.7; i++) k.box([(k.random() - 0.5) * (w - 0.3), 0, (k.random() - 0.5) * (d - 0.3)], [0.06 + k.random() * 0.1, 0.025, 0.05 + k.random() * 0.08], shade(color, (k.random() - 0.5) * 0.4), undefined, { ...flat, turn: k.random() * 180 });
+    },
+  },
   tree: {
     label: 'Tree', group: 'Garden', size: [null, [7, 2.5, 18], null], kinds: TREES, step: 15,
     build: (k, { size: [, h], kind }) => {

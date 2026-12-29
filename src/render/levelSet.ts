@@ -177,7 +177,7 @@ export function buildDressing(d: Omit<Decor, 'shell' | 'openings'>, zips: StageD
   for (const s of d.steams) group.add(steam(s.at, s.width, s.height, s.amount, s.hue));
   for (const s of d.shafts) group.add(cone(s.at, s.radius, s.height, s.hue, s.amount));
   if (d.panes.length) {
-    const glass = keep('glass', windowMaterial);
+    const glass = keep(`glass ${prints}`, () => windowMaterial(prints === 'suburb' ? 'lawns' : prints === 'forest' ? 'trunks' : 'street'));
     for (const p of d.panes) {
       const g = new THREE.PlaneGeometry(p.width, p.height), t = g.getAttribute('uv');
       // A small window shows a small part of the street.

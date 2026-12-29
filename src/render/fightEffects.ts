@@ -342,7 +342,9 @@ export class FightEffects {
   /** Powder out of the horn. */
   powder(from: THREE.Vector3, yaw: number, reach: number) {
     this.puffs.add(3, from, { angle: yaw, speed: reach * 2.1, spread: 0.24, up: 0.12, from: 0.07, to: 0.85, life: 0.85, thick: 0.46, hue: 0xf2f4f2, rise: 0.12 });
-    this.burst(2, from, yaw, { speed: reach * 2.4, spread: 0.3, up: 0.15, size: 0.012, life: 0.4, color: tint.set(0xffffff), gravity: 2, drag: 3 });
+    // Without soft clouds it is a thick stream of flakes.
+    const few = !this.puffs.amount;
+    this.burst(few ? 12 : 2, from, yaw, { speed: reach * (few ? 1.8 : 2.4), spread: 0.3, up: 0.15, size: few ? 0.034 : 0.012, life: 0.4, color: tint.set(0xffffff), gravity: 2, drag: 3 });
   }
   cloud(at: { x: number; y: number; z: number }, reach: number) {
     this.flash('wave', { ...at, y: at.y + 0.2 }, tint.set(0xffffff), 0.2, reach * 0.5, 0.2);

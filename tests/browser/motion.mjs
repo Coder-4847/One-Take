@@ -1,6 +1,6 @@
 /**
  * Draws motion strips to .shots/motion-<set>.png, for judging animation by eye.
- * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last`, `places`, `aims`. They can run at the same time.
+ * Sets: `move` (default), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last`, `places`, `aims`, `bat`, `new`. They can run at the same time.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ try {
   playwright = require(`${execSync('npm root -g').toString().trim()}/playwright`);
 }
 const set = process.argv[2] ?? 'move';
-const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends', 'turns', 'enemy', 'katana', 'katana2', 'knife', 'club', 'stars', 'beams', 'armed', 'last', 'places', 'aims'].indexOf(set);
+const port = 4190 + ['move', 'look', 'light', 'heavy', 'thug', 'falls', 'guns', 'hands', 'run', 'close', 'kicks', 'leaps', 'takedowns', 'finishers', 'flow', 'ends', 'turns', 'enemy', 'katana', 'katana2', 'knife', 'club', 'stars', 'beams', 'armed', 'last', 'places', 'aims', 'bat', 'new'].indexOf(set);
 mkdirSync('.shots', { recursive: true });
 const server = await preview({ preview: { port }, logLevel: 'error' });
 const browser = await playwright.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -250,6 +250,22 @@ const { image, slide } = await page.evaluate(async (want) => {
       ['stab', side, 0.02, 0.05, withWeapon('knife', 'knifeStab')],
       ['spin', side, 0.02, 0.07, withWeapon('knife', 'knifeSpin')],
       ['lunge', side, 0.02, 0.06, withWeapon('knife', 'knifeLunge')],
+    ],
+    bat: [
+      ['bat swing', side, 0.02, 0.055, armed('bat', 1.7, () => mara.attack('batSwing', Math.PI))],
+      ['bat back', front + 2.6, 0.02, 0.055, armed('bat', 1.7, () => mara.attack('batBack', Math.PI))],
+      ['bat low', side, 0.02, 0.055, armed('bat', 1.7, () => mara.attack('batLow', Math.PI))],
+      ['bat over', side, 0.02, 0.065, armed('bat', 1.7, () => mara.attack('batOver', Math.PI))],
+      ['bat home run', front + 2.6, 0.02, 0.075, armed('bat', 1.7, () => mara.attack('batHome', Math.PI))],
+      ['slugger wide', side, 0.05, 0.1, () => { meet(1.8); arm(thug, 'bat'); run(0.3); fight.sendThug('batWide'); }],
+      ['slugger home run', side, 0.05, 0.12, () => { meet(1.8); arm(thug, 'bat'); run(0.3); fight.sendThug('batHomer'); }],
+    ],
+    new: [
+      ['axe over', side, 0.02, 0.065, armed('axe', 1.7, () => mara.attack('batOver', Math.PI))],
+      ['duck', side, 0.0, 0.08, () => { meet(2); mara.enter('dodge', 'duck', { fade: 0.05 }); mara.ducks = true; }],
+      ['crossbow', side, 0.01, 0.05, armed('crossbow', 3, () => { act({ shoot: true }); })],
+      ['extinguisher', side, 0.01, 0.05, armed('extinguisher', 1.9, () => { act({ shoot: true }); })],
+      ['extinguisher swing', side, 0.02, 0.055, armed('extinguisher', 1.7, () => { act({ light: true }); })],
     ],
     club: [
       ['guard', side, 0.5, 0.2, armed('wok', 2.6)],
