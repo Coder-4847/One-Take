@@ -116,12 +116,16 @@ export class ThugBrain {
 
   /** Shots from a distance get easier to read each time. */
   private shots = 0;
+  /** On the training mat he defends himself against nothing. */
+  open = false;
   readsShot(streak: number) {
+    if (this.open) return false;
     this.shots = Math.min(this.shots + 1, 5);
     return streak >= 4 || this.random() < (this.shots - 1) * 0.17;
   }
   /** Grabs are broken once he expects them. */
   readsGrab(fresh = false) {
+    if (this.open) return false;
     return this.random() < Math.max(this.familiarity('grab') * 0.85, fresh ? COMBAT.grabBreak : 0);
   }
 
@@ -170,7 +174,7 @@ export class ThugBrain {
     const chance = reeling
       ? { dodge: known * 0.3 + (streak >= 3 ? 0.42 : 0), parry: 0, guard: known * 0.6 + (streak >= 5 ? 1 : 0) }
       : { dodge: (0.2 + known * 0.26) * nerve, parry: (0.22 + known * 0.26) * nerve, guard: 0.1 + known * 0.42 };
-    const { nimble } = this.temper;
+    const nimble = this.open ? 0 : this.temper.nimble;
     chance.dodge *= nimble;
     chance.parry *= nimble;
     chance.guard *= nimble;

@@ -491,10 +491,14 @@ export class Gunplay {
     }
   }
 
+  private blows = 0;
   /** Every blow costs the weapon something. In the end it breaks. */
   wear(f: Fighter) {
     const item = f.held;
-    if (!item?.weapon.melee || --item.ammo > 0) return;
+    if (!item?.weapon.melee) return;
+    const { grip } = this.fight.traits;
+    if (f === this.fight.mara && grip && ++this.blows % grip === 0) return;
+    if (--item.ammo > 0) return;
     item.gone = true;
     item.state = 'rest';
     item.owner = f.held = null;

@@ -1,4 +1,5 @@
 import { clamp, lerp } from '../core/math';
+import { Synth } from './synth';
 
 export interface ScorePlan {
   length: number;
@@ -23,21 +24,22 @@ export function fit(finale: number | null, wish = 122) {
 }
 
 /** Music for a film, played by code. It gets fuller with the fight, goes under water in slow motion, and stops on the last blow. */
-export class FilmScore {
+export class FilmScore extends Synth {
   private readonly out: GainNode;
   private readonly tone: BiquadFilterNode;
-  private readonly live = new Set<AudioScheduledSourceNode>();
   private readonly step: number;
   private readonly bars: number | null;
   private next = 0;
 
-  constructor(private readonly c: AudioContext, to: AudioNode, private readonly noise: AudioBuffer, private readonly plan: ScorePlan) {
+  constructor(c: AudioContext, to: AudioNode, noise: AudioBuffer, private readonly plan: ScorePlan) {
+    const tone = c.createBiquadFilter();
+    super(c, tone, noise);
+    this.tone = tone;
     const { bpm, bars } = fit(plan.finale);
     this.step = 15 / bpm;
     this.bars = bars;
     this.out = c.createGain();
     this.out.gain.value = 0.62;
-    this.tone = c.createBiquadFilter();
     this.tone.type = 'lowpass';
     this.tone.frequency.value = 15000;
     this.tone.connect(this.out).connect(to);
@@ -48,7 +50,7 @@ export class FilmScore {
     const { c } = this, now = c.currentTime;
     this.tone.frequency.setTargetAtTime(lerp(420, 15000, clamp((speed - 0.2) / 0.7, 0, 1) ** 2), now, 0.05);
     this.out.gain.setTargetAtTime(playing ? 0.62 * clamp((this.plan.length - at) / 1.2, 0, 1) : 0, now, 0.06);
-    if (!playing || c.state !== 'running') return;
+    if (!playing || (c as AudioContext).state !== 'running') return;
     // After a jump it goes on from there.
     if (Math.abs(this.next * this.step - at) > 0.6) this.next = Math.ceil(at / this.step);
     while (this.next * this.step < at + 0.12) {
@@ -60,42 +62,6 @@ export class FilmScore {
     this.out.gain.setTargetAtTime(0, this.c.currentTime, 0.08);
     for (const s of this.live) s.stop(this.c.currentTime + 0.4);
     setTimeout(() => this.out.disconnect(), 700);
-  }
-
-  private voice(source: AudioScheduledSourceNode, when: number, seconds: number, gain: number, attack: number, filter?: [BiquadFilterType, number, number, number]) {
-    const { c } = this, g = c.createGain();
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(gain, when + attack);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + seconds);
-    if (filter) {
-      const f = c.createBiquadFilter();
-      f.type = filter[0];
-      f.frequency.setValueAtTime(filter[1], when);
-      f.frequency.exponentialRampToValueAtTime(filter[2], when + seconds);
-      f.Q.value = filter[3];
-      source.connect(f).connect(g);
-    } else source.connect(g);
-    g.connect(this.tone);
-    source.start(when);
-    source.stop(when + seconds + 0.02);
-    this.live.add(source);
-    source.onended = () => {
-      this.live.delete(source);
-      g.disconnect();
-    };
-  }
-  private note(type: OscillatorType, from: number, to: number, when: number, seconds: number, gain: number, attack = 0.004, filter?: [BiquadFilterType, number, number, number]) {
-    const o = this.c.createOscillator();
-    o.type = type;
-    o.frequency.setValueAtTime(from, when);
-    if (to !== from) o.frequency.exponentialRampToValueAtTime(to, when + Math.min(seconds, 0.12));
-    this.voice(o, when, seconds, gain, attack, filter);
-  }
-  private air(when: number, seconds: number, gain: number, attack: number, filter: [BiquadFilterType, number, number, number]) {
-    const s = this.c.createBufferSource();
-    s.buffer = this.noise;
-    s.loop = true;
-    this.voice(s, when, seconds, gain, attack, filter);
   }
 
   private play(n: number, when: number) {

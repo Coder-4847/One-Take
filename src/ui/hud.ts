@@ -1,9 +1,9 @@
-import type { Device } from '../input/input';
+import { label, type Device, type Prompt } from '../input/bindings';
 
-const HINTS: Record<Device, [string, string][]> = {
-  keyboard: [['W A S D', 'Move'], ['Left click', 'Light'], ['Right click', 'Heavy'], ['Q', 'Parry, hold to block'], ['Shift', 'Dodge, hold to sprint'], ['F', 'Shoot, throw'], ['E', 'Take down, pick up'], ['Q + E', 'Finish'], ['Middle click', 'Focus: aim in slow time'], ['Space', 'Jump, climb, vault'], ['C', 'Slide']],
-  gamepad: [['Left stick', 'Move'], ['X', 'Light'], ['Y', 'Heavy'], ['LB', 'Parry, hold to block'], ['B', 'Dodge, sprint'], ['RT', 'Shoot, throw'], ['RB', 'Take down, pick up'], ['LB + RB', 'Finish'], ['LT', 'Focus: aim in slow time'], ['A', 'Jump, climb, vault'], ['B at full speed', 'Slide']],
-};
+const HINTS: [readonly Prompt[], string][] = [
+  [['move'], 'Move'], [['light'], 'Light'], [['heavy'], 'Heavy'], [['parry'], 'Parry, hold to block'], [['sprint'], 'Dodge, hold to sprint'], [['shoot'], 'Shoot, throw'], [['grab'], 'Take down, pick up'],
+  [['parry', 'grab'], 'Finish'], [['focus'], 'Focus: aim in slow time'], [['jump'], 'Jump, climb, wall run'], [['slide'], 'Slide, walk'], [['pause'], 'Pause'],
+];
 const VISIBLE_SECONDS = 14;
 
 /** Control hints that fade once the player is moving, and a notice for the free mouse. */
@@ -22,10 +22,10 @@ export class Hud {
 
   setDevice(device: Device) {
     this.hints.replaceChildren(
-      ...HINTS[device].map(([key, action]) => {
+      ...HINTS.map(([prompts, action]) => {
         const item = document.createElement('span');
         const cap = document.createElement('kbd');
-        cap.textContent = key;
+        cap.textContent = prompts.map((p) => label(p, device)).join(' + ');
         item.append(cap, action);
         return item;
       }),

@@ -1,42 +1,40 @@
 import type { WeaponKind } from '../combat/weapons';
+import type { Mixer } from './mixer';
 
-/** Impact sounds made in code. A small set for judging hits; the full soundtrack is a later phase. */
+/** What she and the others walk on. */
+export type Floor = 'stone' | 'tiles' | 'wood' | 'metal' | 'wet';
+
+/** Sounds of the fight, made in code. Each is built in layers and comes from where it happens. */
 export class FightSounds {
+  floor: Floor = 'stone';
   private context: AudioContext | null = null;
-  private out: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  private level = 0.7;
+  /** Five places from left to right. */
+  private seats: AudioNode[] = [];
+  private seat = 2;
+  /** Things further away are quieter and duller. */
+  private near = 1;
 
-  /** Browsers only allow sound after a click or key press, so this runs when play starts. */
-  start() {
-    try {
-      if (!this.context) {
-        const c = (this.context = new AudioContext());
-        const limit = c.createDynamicsCompressor();
-        limit.threshold.value = -10;
-        limit.ratio.value = 8;
-        this.out = c.createGain();
-        this.out.connect(limit).connect(c.destination);
-        this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
-        const data = this.noise.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-        this.volume = this.level;
-      }
-      if (this.context.state === 'suspended') void this.context.resume().catch(() => {});
-    } catch {
-      // No sound device. The game is still playable.
-      this.context = null;
-    }
+  constructor(mixer: Mixer) {
+    mixer.onReady.push(() => {
+      const c = (this.context = mixer.context!), to = mixer.bus('effects')!;
+      this.noise = mixer.noise;
+      this.seats = [-0.7, -0.35, 0, 0.35, 0.7].map((v) => {
+        const p = c.createStereoPanner();
+        p.pan.value = v;
+        p.connect(to);
+        return p;
+      });
+    });
   }
 
-  set volume(v: number) {
-    this.level = v;
-    if (this.out) this.out.gain.value = v * v;
+  /** Where the next sounds come from: -1 left to 1 right, and metres away. */
+  place(side: number, metres: number) {
+    this.seat = Math.round((Math.max(-1, Math.min(1, side)) + 1) * 2);
+    this.near = 1 / (1 + Math.max(0, metres - 3) * 0.07);
   }
-
-  /** Where other music can play, once there is sound at all. */
-  get studio() {
-    return this.context && this.out && this.noise ? { context: this.context, out: this.out, noise: this.noise } : null;
+  private get out() {
+    return this.seats[this.seat] ?? null;
   }
 
   /** Filtered noise with a fast attack: air, cloth and slaps. */
@@ -51,10 +49,10 @@ export class FightSounds {
     filter.frequency.setValueAtTime(from, t);
     filter.frequency.exponentialRampToValueAtTime(to, t + seconds);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(gain * this.near, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
     src.connect(filter).connect(g).connect(this.out);
-    src.start(t, Math.random() * 0.5);
+    src.start(t, Math.random() * 1.5);
     src.stop(t + seconds + 0.02);
   }
 
@@ -68,7 +66,7 @@ export class FightSounds {
     osc.frequency.setValueAtTime(from, t);
     osc.frequency.exponentialRampToValueAtTime(to, t + seconds);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(gain * this.near, t + 0.002);
     g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
     osc.connect(g).connect(this.out);
     osc.start(t);
@@ -80,13 +78,25 @@ export class FightSounds {
   swing(heavy: boolean) {
     this.hiss('bandpass', this.vary(heavy ? 500 : 900), heavy ? 220 : 380, 1.6, heavy ? 0.5 : 0.3, heavy ? 0.2 : 0.12, 0.03);
   }
-  hit(power: number) {
-    // Three layers: the slap on top, the body in the middle, and weight below that arrives a touch later.
+  hit(power: number, height: 'high' | 'mid' | 'low' = 'mid') {
+    // Layers: the slap on top, the body in the middle, and weight below that arrives a touch later.
+    const take = Math.random();
     if (power > 0.45) this.later(0.012, () => this.tone('sine', this.vary(82), 30, 0.55 + power * 0.7, 0.2 + power * 0.18));
     if (power > 0.7) this.hiss('bandpass', this.vary(420), 140, 1.4, 0.9, 0.13);
     this.hiss('lowpass', this.vary(3200 + power * 1500), 260, 0.7, 0.75 + power * 0.4, 0.07 + power * 0.05);
     this.tone('sine', this.vary(190 - power * 50), 44, 0.7 + power * 0.5, 0.12 + power * 0.14);
     if (power > 0.5) this.hiss('bandpass', this.vary(1500), 700, 2.5, 0.5, 0.045);
+    // A head snaps, a belly thuds, a leg slaps.
+    if (height === 'high') this.hiss('bandpass', this.vary(2500), 1500, 3, 0.32 + power * 0.25, 0.028, 0.001);
+    else if (height === 'mid') this.tone('triangle', this.vary(118), 58, 0.4 + power * 0.2, 0.13);
+    else this.hiss('bandpass', this.vary(1150), 640, 1.6, 0.55, 0.05, 0.001);
+    // Cloth goes with it, never twice the same.
+    this.later(0.03 + take * 0.03, () => this.hiss('bandpass', 1700 + take * 1900, 900, 0.9, 0.09 + power * 0.08, 0.09 + take * 0.06, 0.02));
+  }
+  /** She breathes out as she strikes. Only on the hard ones. */
+  breath(power: number) {
+    this.hiss('bandpass', this.vary(1250), 780, 2.2, 0.07 + power * 0.07, 0.13 + power * 0.06, 0.018);
+    this.hiss('bandpass', this.vary(2700), 2100, 3, 0.03 + power * 0.03, 0.1, 0.014);
   }
   /** Air rising while a running attack is charged. Called again and again as it grows. */
   charge(amount: number) {
@@ -135,6 +145,9 @@ export class FightSounds {
   /** Each gun has its own crack, body and tail. */
   shot(kind: WeaponKind, distance: number, power = 1) {
     const near = 1 / (1 + distance * 0.09);
+    // The bang rolls off the walls. A big gun rolls longer.
+    const roll = { shotgun: 0.9, revolver: 0.8, rifle: 0.55, pistol: 0.45, smg: 0.2 }[kind as string];
+    if (roll) this.later(0.05, () => this.hiss('lowpass', this.vary(900), 90, 0.6, 0.34 * roll * near, 0.35 + roll * 0.7, 0.03));
     if (kind === 'laserpistol') {
       // A falling chirp with a fizz on top.
       this.tone('sawtooth', this.vary(2300), 260, 0.2 * near, 0.13);
@@ -227,7 +240,11 @@ export class FightSounds {
     if (amount >= 1) this.tone('sine', 1240, 1260, 0.05, 0.09);
   }
   private later(seconds: number, play: () => void) {
-    setTimeout(play, seconds * 1000);
+    const { seat, near } = this;
+    setTimeout(() => {
+      Object.assign(this, { seat, near });
+      play();
+    }, seconds * 1000);
   }
   /** Aim settles on her: a rising, thin tone, unlike any melee cue. */
   aimed() {
@@ -273,36 +290,6 @@ export class FightSounds {
     this.hiss('highpass', 4600, 3000, 0.7, 0.28, 0.09);
     this.tone('triangle', this.vary(2900), 2200, 0.05, 0.1);
   }
-  /** Rain on glass, and the hum of old neon. Runs until the page closes. */
-  rain() {
-    const c = this.context;
-    if (!c || !this.out || !this.noise || this.raining) return;
-    this.raining = true;
-    for (const [type, f, gain, rate] of [['highpass', 3400, 0.022, 1], ['bandpass', 700, 0.03, 0.6], ['lowpass', 190, 0.05, 0.5]] as const) {
-      const src = c.createBufferSource(), filter = c.createBiquadFilter(), g = c.createGain();
-      src.buffer = this.noise;
-      src.loop = true;
-      src.playbackRate.value = rate;
-      filter.type = type;
-      filter.frequency.value = f;
-      g.gain.value = gain;
-      src.connect(filter).connect(g).connect(this.out);
-      src.start();
-    }
-    const hum = c.createOscillator(), low = c.createGain();
-    hum.type = 'sawtooth';
-    hum.frequency.value = 60;
-    low.gain.value = 0.004;
-    hum.connect(low).connect(this.out);
-    hum.start();
-  }
-  private raining = false;
-  /** The end of a take: a bright pair of notes, or a dull one. */
-  verdict(won: boolean) {
-    if (!won) return this.tone('sine', 110, 55, 0.5, 0.7);
-    for (const [t, f] of [[0, 392], [0.13, 587], [0.26, 784]]) this.later(t, () => this.tone('triangle', f, f * 0.995, 0.22, 0.9));
-  }
-
   /** The first instant of a parkour move: hands, cloth, shoes. */
   parkour(kind: string) {
     if (kind === 'slide') return this.hiss('bandpass', this.vary(1500), 480, 0.8, 0.5, 0.5, 0.03);
@@ -346,7 +333,25 @@ export class FightSounds {
   }
 
   step(speed: number) {
-    const k = Math.min(speed / 8, 1);
-    this.hiss('lowpass', this.vary(420 + k * 300), 110, 0.8, 0.05 + k * 0.1, 0.06);
+    const k = Math.min(speed / 8, 1), g = 0.05 + k * 0.1;
+    // Heel, then toe.
+    const soft = (gain: number) => {
+      if (this.floor === 'wood') {
+        this.tone('sine', this.vary(125 + k * 40), 72, gain * 1.6, 0.07);
+        this.hiss('lowpass', this.vary(700), 180, 0.8, gain * 0.9, 0.05);
+      } else if (this.floor === 'metal') {
+        this.tone('triangle', this.vary(340), 300, gain * 0.8, 0.12);
+        this.hiss('bandpass', this.vary(1400), 700, 1.6, gain, 0.05);
+      } else if (this.floor === 'tiles') {
+        this.hiss('bandpass', this.vary(2100 + k * 500), 1100, 1.6, gain * 0.9, 0.025);
+        this.hiss('lowpass', this.vary(420), 130, 0.8, gain, 0.05);
+      } else {
+        this.hiss('lowpass', this.vary(480 + k * 320), 110, 0.8, gain * 1.1, 0.06);
+        this.hiss('bandpass', this.vary(2600), 1700, 0.8, gain * 0.22, 0.035);
+      }
+      if (this.floor === 'wet') this.hiss('bandpass', this.vary(1900), 3400, 0.9, gain * 0.7, 0.09, 0.012);
+    };
+    soft(g);
+    if (speed > 1) this.later(0.045, () => soft(g * 0.45));
   }
 }

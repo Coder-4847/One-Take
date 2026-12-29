@@ -24,7 +24,7 @@ interface Beam { stay: boolean; color: THREE.Color; mesh: THREE.Mesh; material: 
 const BITS = 560;
 const FLAME = new THREE.Color(0xff7a24), SOUP = new THREE.Color(0xe0964a);
 const HIT = new THREE.Color(0xfff0d2), PARRY = new THREE.Color(0xffc65a), DUST = new THREE.Color(0x8d8478), DANGER = new THREE.Color(0xff3b1f);
-const MUZZLE = new THREE.Color(0xffd08a), BRASS = new THREE.Color(0xd9a441), GLASS = new THREE.Color(0x6fae7a), SIGHT = new THREE.Color(0x7fe3ff), LOCKED = new THREE.Color(0xffffff);
+const MUZZLE = new THREE.Color(0xffd08a), BRASS = new THREE.Color(0xd9a441), GLASS = new THREE.Color(0x6fae7a), SIGHT = new THREE.Color(0x7fe3ff), LOCKED = new THREE.Color(0xffffff), CLEAR = new THREE.Color(0x4aa0ff);
 const VOLT = new THREE.Color(0x6fd0ff);
 const TIMBER = new THREE.Color(0x8a5632), tint = new THREE.Color();
 const DROP = new THREE.Color(0x9fb4c8);
@@ -179,12 +179,16 @@ export class FightEffects {
     }
   }
 
+  /** Brightness of flashes, and colours that do not need red and green to be told apart. */
+  gleam = 1;
+  clearer = false;
   private flash(shape: keyof FightEffects['shapes'], at: { x: number; y: number; z: number }, color: THREE.Color, from: number, to: number, life: number, follow?: () => THREE.Vector3, turn?: number) {
     const f = this.flashes.reduce((a, b) => (a.age / (a.life || 1e-6) > b.age / (b.life || 1e-6) ? a : b));
     Object.assign(f, { age: 0, life, from, to, follow, spin: turn ?? (this.random() - 0.5) * 1.4 });
     f.mesh.geometry = this.shapes[shape];
     f.mesh.position.set(at.x, at.y, at.z);
-    f.material.color.copy(color).multiplyScalar(1.6);
+    // Warnings keep their strength, whatever is chosen for the rest.
+    f.material.color.copy(color).multiplyScalar(1.6 * (follow ? 1 : this.gleam));
     f.mesh.visible = true;
   }
 
@@ -234,9 +238,10 @@ export class FightEffects {
   /** Star: parry it. Ring in red: get out of the way. */
   warn(at: () => THREE.Vector3, unblockable: boolean, seconds: number) {
     if (unblockable) {
-      this.flash('ring', at(), DANGER, 0.5, 0.12, seconds, at);
-      this.flash('parry', at(), DANGER, 0.1, 0.32, 0.4, at);
-    } else this.flash('parry', at(), PARRY, 0.12, 0.42, Math.min(seconds, 0.45), at);
+      const c = this.clearer ? LOCKED : DANGER, k = this.clearer ? 1.5 : 1;
+      this.flash('ring', at(), c, 0.5 * k, 0.12, seconds, at);
+      this.flash('parry', at(), c, 0.1, 0.32 * k, 0.4, at);
+    } else this.flash('parry', at(), this.clearer ? CLEAR : PARRY, 0.12, 0.42, Math.min(seconds, 0.45), at);
   }
   /** Flash, light, tracers, a spent case, and sparks where the bullets end. */
   shot(muzzle: THREE.Vector3, ends: { x: number; y: number; z: number; wall: boolean }[], yaw: number, kick: number, body: boolean) {
@@ -244,7 +249,7 @@ export class FightEffects {
     this.flash('parry', muzzle, HIT, 0.05, 0.16 + kick * 0.16, 0.035);
     this.light.color.set(0xffb765);
     this.light.position.copy(muzzle);
-    this.light.intensity = 10 + kick * 9;
+    this.light.intensity = (10 + kick * 9) * this.gleam;
     this.burst(2 + Math.round(kick * 3), muzzle, yaw, { speed: 5, spread: 0.35, up: 0.1, size: 0.009, life: 0.12, color: MUZZLE, gravity: 0, drag: 6, hot: 1.6 });
     this.puffs.add(1 + kick * 2, muzzle, { angle: yaw, speed: 1.1 + kick, spread: 0.3, up: 0.1, from: 0.07, to: 0.5 + kick * 0.35, life: 0.9, thick: 0.2, hue: this.smoke, rise: 0.25 });
     this.burst(1, { x: muzzle.x - Math.sin(yaw) * 0.16, y: muzzle.y + 0.02, z: muzzle.z - Math.cos(yaw) * 0.16 }, yaw - 1.7, { speed: 2.3, spread: 0.2, up: 1.1, size: 0.012, life: 0.9, color: BRASS, gravity: 11, drag: 0.4 });
@@ -266,7 +271,7 @@ export class FightEffects {
     this.flash('parry', muzzle, tint, 0.08, 0.18 + power * 0.34, 0.08);
     this.light.color.copy(tint);
     this.light.position.copy(muzzle);
-    this.light.intensity = 9 + power * 26;
+    this.light.intensity = (9 + power * 26) * this.gleam;
     if (end.wall && !body) {
       this.flash('hit', end, tint, 0.05, 0.12 + power * 0.22, 0.2 + power * 0.3);
       this.burst(5 + Math.round(power * 16), end, yaw + Math.PI, { speed: 2.5 + power * 3, spread: 0.9, up: 0.6, size: 0.01, life: 0.6, color: tint, gravity: 7, drag: 1.4 });

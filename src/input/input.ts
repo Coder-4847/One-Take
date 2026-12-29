@@ -1,7 +1,7 @@
-import { BINDINGS, MOVE_KEYS, PAD, type Action } from './bindings';
+import { allowedKey, allowedPad, BINDINGS, MOVE_KEYS, PAD, type Action, type Device } from './bindings';
 import { shapeStick, type Vec2 } from './stick';
 
-export type Device = 'keyboard' | 'gamepad';
+export type { Device } from './bindings';
 export type MenuCommand = 'up' | 'down' | 'left' | 'right' | 'accept' | 'back';
 
 const MOVE_STICK = { inner: 0.16, outer: 0.94, exponent: 1.15 };
@@ -38,6 +38,13 @@ export class Input {
   private menuHeldDirection: MenuCommand | null = null;
 
   constructor(private readonly surface: HTMLElement) {
+    for (const type of ['keydown', 'mousedown', 'mouseup', 'click', 'contextmenu'] as const) window.addEventListener(type, (e) => {
+      if (this.listening) this.onListen(e);
+      else if (performance.now() < this.deaf && e.type !== 'keydown') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    }, true);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('mousedown', this.onMouseDown);
@@ -132,9 +139,43 @@ export class Input {
     this.pendingLook.x = this.pendingLook.y = 0;
   }
 
+  private listening: { device: Device; done: (to: string | number | null) => void } | null = null;
+  /** The next key or button goes to `done` instead of the game. Escape or Start gives null. */
+  listen(device: Device, done: (to: string | number | null) => void) {
+    this.listening = { device, done };
+  }
+  private hear(to: string | number | null) {
+    const l = this.listening;
+    this.listening = null;
+    this.releaseAll();
+    l?.done(to);
+  }
+  private readonly onListen = (e: KeyboardEvent | MouseEvent) => {
+    if (!this.listening) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type !== 'keydown' && e.type !== 'mousedown') return;
+    const code = e instanceof KeyboardEvent ? e.code : `Mouse${e.button}`;
+    if (code === 'Escape') this.hear(null);
+    else if (this.listening.device === 'keyboard' && allowedKey(code)) {
+      this.hear(code);
+      // The click that chose a mouse button must not press what lies under it.
+      this.deaf = performance.now() + 350;
+    }
+  };
+  private deaf = 0;
+
   /** Controller navigation for menus, with hold-to-repeat. Call after `poll`. */
   menuCommand(dt: number): MenuCommand | null {
     const edge = (i: number) => this.padNow[i] && !this.padPrev[i];
+    if (this.listening) {
+      if (edge(PAD.START)) this.hear(null);
+      else if (this.listening.device === 'gamepad') {
+        const i = this.padNow.findIndex((_, n) => edge(n) && allowedPad(n));
+        if (i >= 0) this.hear(i);
+      }
+      return null;
+    }
     if (edge(PAD.A)) return 'accept';
     if (edge(PAD.B)) return 'back';
     const x = this.pad?.axes[0] ?? 0;
@@ -195,7 +236,7 @@ export class Input {
 
   private onKeyDown = (e: KeyboardEvent) => {
     // Space, arrows and Tab would scroll or move focus out of the game.
-    if (this.locked && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+    if (this.locked && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'AltLeft', 'Slash', 'Quote', 'Backspace'].includes(e.code)) e.preventDefault();
     this.setDevice('keyboard');
     if (e.repeat) return;
     this.keys.add(e.code);

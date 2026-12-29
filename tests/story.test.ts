@@ -10,6 +10,7 @@ import { NOODLE_BAR } from '../src/world/noodleBar';
 import { ROOFTOPS } from '../src/world/rooftops';
 import { MOVES } from '../src/combat/moves';
 import type { StageData } from '../src/world/stageTypes';
+import { label } from '../src/input/bindings';
 import { bar, person } from './people';
 
 beforeAll(() => initPhysics());
@@ -129,7 +130,7 @@ describe('lessons', () => {
     expect([...seen]).toEqual(['move', 'light']);
   });
   it('names keys for both devices', () => {
-    for (const l of Object.values(LESSONS)) for (const d of ['keyboard', 'gamepad'] as const) expect(l.keys[d].length).toBeGreaterThan(0);
+    for (const l of Object.values(LESSONS)) for (const d of ['keyboard', 'gamepad'] as const) for (const k of l.keys) expect(label(k, d)).toBeTruthy();
   });
 });
 

@@ -68,7 +68,7 @@ export class Focus {
   constructor(private readonly fight: Fight) {}
 
   reset(full: boolean) {
-    this.value = full ? FOCUS.full : FOCUS.start;
+    this.value = full ? FOCUS.full : Math.min(FOCUS.full, FOCUS.start + this.fight.traits.focus);
     this.on = false;
     this.aim = null;
     this.recent.length = 0;
@@ -97,7 +97,7 @@ export class Focus {
     const k = this.freshness(name);
     this.recent.push(name);
     if (this.recent.length > FOCUS.memory) this.recent.shift();
-    this.add(worth * k, k < 0.2);
+    this.add(worth * k * this.fight.traits.style, k < 0.2);
   }
 
   note(e: FightEvent) {

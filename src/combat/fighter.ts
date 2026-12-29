@@ -28,6 +28,8 @@ export class Fighter {
   struck = false;
   /** Seconds of parry left. */
   parryLeft = 0;
+  /** Multiplies how fast balance comes back. */
+  steady = 1;
   /** Seconds the counter bonus lasts. */
   counter = 0;
   /** Speed from being hit or dodging, dying off quickly. */
@@ -195,7 +197,7 @@ export class Fighter {
     this.slide.x *= keep;
     this.slide.z *= keep;
     if (this.postureWait > 0) this.postureWait -= dt;
-    else if (this.state !== 'stunned') this.posture = Math.max(0, this.posture - COMBAT.postureRegen * dt);
+    else if (this.state !== 'stunned') this.posture = Math.max(0, this.posture - COMBAT.postureRegen * this.steady * dt);
     if (this.state === 'free') this.streak = Math.max(0, this.streak - dt * 2);
   }
 

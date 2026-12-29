@@ -22,7 +22,7 @@ import { SOUNDSTAGE } from './world/soundstage';
 import { buildColliders, buildProps } from './world/stageGeometry';
 import { MOVEMENT } from './player/movementConfig';
 import { PlayerController } from './player/playerController';
-import { createFighter, MARA, THUG, CREW } from './player/characterMesh';
+import { createFighter, THUG, CREW } from './player/characterMesh';
 import { Fight, type Command, type FightEvent } from './combat/fight';
 import { Fighter } from './combat/fighter';
 import type { Foe } from './combat/foe';
@@ -30,6 +30,9 @@ import { touches } from './combat/touch';
 import { COMBAT } from './combat/moves';
 import { EXTRA_TRAIL, FightEffects } from './render/fightEffects';
 import { FightSounds } from './audio/fightSounds';
+import { Mixer } from './audio/mixer';
+import { Soundtrack } from './audio/soundtrack';
+import { hearing } from './audio/places';
 import { FightHud, WeaponHud } from './ui/fightHud';
 import { CrowdHud, type Mark } from './ui/crowdHud';
 import { FlowHud } from './ui/flowHud';
@@ -54,15 +57,22 @@ import { buildPropMeshes, buildStageMesh } from './render/stageMesh';
 import type { PoseEditor } from './editor/poseEditor';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
+import { Credits } from './ui/credits';
+import { DrillHud } from './ui/drillHud';
+import { useCustom } from './input/bindings';
+import { findEntry, type Entry } from './story/moveList';
+import { Practice } from './story/practice';
+import { wearing } from './story/jackets';
+import { MAT, SAFEHOUSE, SAFEHOUSE_ID, stationAt } from './story/safehouse';
 import { StoryHud, type StoryView } from './ui/storyHud';
-import { chapterOf, findScene, SCENES, sceneAfter } from './story/chapters';
+import { chapterOf, findScene, sceneAfter } from './story/chapters';
 import { easeOf, HEAL, Progress } from './story/progress';
 import { ScenePlay } from './story/scenePlay';
 import { TuningPanel } from './ui/tuningPanel';
 
 /** The most opponents on the stage at the same time. */
 const MOST = 4;
-type Mode = 'title' | 'playing' | 'paused' | 'editor' | 'film';
+type Mode = 'title' | 'playing' | 'paused' | 'editor' | 'film' | 'credits';
 const INTRO_SECONDS = 1.1;
 
 const safeStorage = () => {
@@ -76,16 +86,18 @@ const safeStorage = () => {
 export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onFatal: (message: string) => void, shared: LevelData | null = null) {
   const params = new URLSearchParams(location.search);
   const settings = loadSettings();
+  useCustom(settings.controls);
   const store = new LevelStore(safeStorage());
   const progress = new Progress(safeStorage());
   // Without an address the story goes on where she stopped.
   const asked = params.get('stage'), scene = shared || asked !== null ? null : (findScene(params.get('scene')) ?? progress.next);
   const name = scene?.stage ?? asked ?? '';
-  const level = shared ?? findLevel(name, store);
+  const home = !shared && name === SAFEHOUSE_ID;
+  const level = shared ?? (home ? SAFEHOUSE : findLevel(name, store));
   const place = shared ? 'shared' : level || ['bar', 'sound'].includes(name) ? name : 'roofs';
   const training = place === 'sound';
   const built = level ? buildLevel(level) : training ? SOUNDSTAGE : place === 'bar' ? NOODLE_BAR : ROOFTOPS;
-  const stage = scene?.men ? { ...built, groups: scene.men.map((men, i) => ({ men: [...men], post: built.posts?.[i] })) } : built;
+  const stage = home ? { ...built, groups: undefined, opponent: { at: [...MAT.partner] as [number, number, number], facing: 0 } } : scene?.men ? { ...built, groups: scene.men.map((men, i) => ({ men: [...men], post: built.posts?.[i] })) } : built;
   const view = new Stage3D(canvas, params.get('renderer') === 'webgl', stage.mood);
   await view.init(settings.graphics);
   if (!settings.chosen) {
@@ -115,7 +127,13 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   world.step();
 
   const clips = new ClipLibrary(safeStorage());
-  const { rig: body } = createFighter(MARA);
+  const { rig: body, mesh: skin } = createFighter(wearing(progress.jacket, progress.won));
+  /** Another jacket. Only the colours of her body change, so the bones stay. */
+  const dress = (id: string) => {
+    const { geometry } = createFighter(wearing(id, progress.won)).mesh;
+    skin.geometry.dispose();
+    skin.geometry = geometry;
+  };
   const animator = new Animator(body, clips, createFloorProbe(world, player.collider));
   const mara = new Fighter('mara', player, animator, clips, COMBAT.playerHealth);
 
@@ -125,7 +143,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const onTraining = [THUG, CREW.blade, CREW.runner, CREW.porter];
   const thugs = Array.from({ length: MOST }, (_, i) => {
     const b = new PlayerController(world, { ...MOVEMENT, runSpeed: 4.4, strafeSpeed: 1.9, acceleration: 24, turnRate: 12 }, thugSpawn);
-    const { rig } = createFighter(training ? onTraining[i] : THUG);
+    const { rig } = createFighter(training ? onTraining[i] : home ? CREW.runner : THUG);
     rig.root.visible = false;
     return new Fighter('thug', b, new Animator(rig, clips, createFloorProbe(world, b.collider)), clips, COMBAT.thugHealth);
   });
@@ -162,8 +180,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const recorder = new Recorder([body, ...(take ? [...crew.values()].map((a) => a.rig) : thugs.map((t) => t.animator.rig))], propMeshes);
   // What is seen and heard is written down on its way. Warnings are left out, a film does not need them.
   const effects = recorder.tape(new FightEffects(), ['hit', 'cut', 'volt', 'deflect', 'block', 'parry', 'shot', 'laser', 'gather', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'catch', 'clatter', 'trail', 'slash', 'shock', 'charge', 'dust']);
-  sounds = recorder.tape(new FightSounds(), ['swing', 'hit', 'charge', 'leap', 'finish', 'crack', 'block', 'parry', 'slam', 'break', 'shot', 'slash', 'strike', 'deflect', 'stick', 'flick', 'snap', 'draw', 'fill', 'take', 'clatter', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'parkour', 'ride', 'step']);
-  sounds.volume = settings.volume;
+  const mixer = new Mixer(), heard = hearing(place, level), soundtrack = new Soundtrack(mixer, fight, heard);
+  sounds = recorder.tape(new FightSounds(mixer), ['place', 'breath', 'swing', 'hit', 'charge', 'leap', 'finish', 'crack', 'block', 'parry', 'slam', 'break', 'shot', 'slash', 'strike', 'deflect', 'stick', 'flick', 'snap', 'draw', 'fill', 'take', 'clatter', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'parkour', 'ride', 'step']);
+  sounds.floor = heard.floor;
   view.scene.add(buildStageMesh(stage), body.root, ...(take ? [] : thugs.map((t) => t.animator.rig.root)), effects.group, weapons.group, ...propMeshes);
 
   effects.wet = wetNight;
@@ -206,6 +225,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const setEase = () => {
     fight.ease = easeOf(settings.difficulty, scene ? progress.defeats[scene.id] ?? 0 : 0);
     if (scene) fight.heal = HEAL[settings.difficulty];
+    fight.traits = progress.traits;
+    fight.lenient = settings.parryHelp;
   };
   const focusHud = new FocusHud(ui, fightHud.corner);
   const crowdHud = new CrowdHud(ui, MOST);
@@ -214,6 +235,33 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const tuning = new TuningPanel(ui);
   const filmHud = new FilmHud(ui, canvas);
   const clock = new FixedStep(TICK);
+  const credits = new Credits(ui), drillHud = new DrillHud(ui);
+
+  /** Somebody to train with, on the stage and in the safehouse. */
+  const practice = training || home ? new Practice(fight) : null;
+  /** In the safehouse she is alone until she asks for him. */
+  let onMat = !home;
+  if (home) {
+    fight.active = false;
+    practice!.setPartner('still');
+  }
+  if (practice) {
+    practice.onDone = (e) => soundtrack.ui?.[progress.practised(e.id) ? 'gain' : 'accept']();
+    practice.onStep = (n) => soundtrack.ui?.tick(n - 1);
+  }
+  /** Everything chosen in the options that is not read each time it is needed. */
+  const applySettings = () => {
+    mixer.set({ master: settings.volume, effects: settings.effects, music: settings.music, ambience: settings.ambience });
+    useCustom(settings.controls);
+    ui.style.setProperty('--hud', String(settings.hudSize));
+    ui.style.setProperty('--said', String(settings.captionSize));
+    ui.classList.toggle('silent', !settings.captions);
+    ui.classList.toggle('grounded', settings.captionGround);
+    ui.classList.toggle('clear', settings.clearColours);
+    effects.gleam = settings.flashes;
+    effects.clearer = settings.clearColours;
+    setEase();
+  };
 
   let mode: Mode = 'title';
   let time = 0;
@@ -221,6 +269,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   let introFrom: Shot | null = null;
   let walkToggle = false;
   let sprintLatch = false;
+  let blockLatch = false;
+  let focusLatch = 0;
   let jumpArmed = false;
   let fps = 60;
   const steady = new SteadyRate();
@@ -293,8 +343,21 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   /** The side a blow comes from decides how a cut runs across him. */
   const tilt = (clip: string, side: number) => (/Over|Chop|Up|Rise|Lunge/.test(clip) ? 1.3 : /Slash|Cut|Swing/.test(clip) ? -0.6 : 0.12) * (side < 0 ? -1 : 1);
   const muzzle = (f: Fighter) => (f.held ? weapons.muzzle(f.held) : limb(f, 'handR')());
-  /** Everything you see, hear and feel when something happens in the fight. */
+  /** Turns the ear of the player toward a place in the world. */
+  const hear = (at: { x: number; z: number } | null) => {
+    if (!at) return sounds.place(0, 0);
+    const dx = at.x - rig.position.x, dz = at.z - rig.position.z, d = Math.hypot(dx, dz);
+    sounds.place(((dz * Math.sin(rig.yaw) - dx * Math.cos(rig.yaw)) / Math.max(d, 2)) * 1.1, Math.hypot(at.x - mara.x, at.z - mara.z));
+  };
   fight.onEvent = (e: FightEvent) => {
+    hear(e);
+    soundtrack.on(e, !!fight.stunt.duet?.finisher);
+    practice?.on(e);
+    present(e);
+    hear(null);
+  };
+  /** Everything you see, hear and feel when something happens in the fight. */
+  const present = (e: FightEvent) => {
     const side = 'angle' in e ? -Math.cos(rig.yaw) * Math.sin(e.angle) + Math.sin(rig.yaw) * Math.cos(e.angle) : 0;
     quiet = 0;
     story?.on(e);
@@ -321,6 +384,13 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       case 'swing':
         if (e.move.armed && e.who.melee?.sound === 'blade') sounds.slash(e.who.melee.style === 'katana' || !!e.move.heavy);
         else sounds.swing(!!e.move.heavy);
+        if (e.who === mara && (e.move.heavy || Math.random() < 0.3)) sounds.breath(e.move.heavy ? 1 : 0.4);
+        break;
+      case 'saved':
+        flow.slowMotion(0.9);
+        effects.shock(e, 1);
+        rig.kick(0, 0.4, 2.2);
+        flowHud.say('One more take');
         break;
       case 'hit': {
         const power = clamp(e.move.damage / 18 + (e.counter ? 0.25 : 0), 0.2, 1);
@@ -332,7 +402,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         if (steel?.sound === 'shock') effects.volt(e, power);
         if (power > 0.6) effects.shock(e, power);
         if (steel) sounds.strike(steel.sound, power);
-        else sounds.hit(power);
+        else sounds.hit(power, e.move.height);
         const mine = e.who === mara ? 1.4 : 1;
         rig.kick(side * power * 2.3 * mine, (e.move.lift > 4 ? 2.2 : -1) * power * mine, power * 1.7);
         if (e.who === mara) buzz(0.9 * power, 0.5, 160);
@@ -483,7 +553,11 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         break;
     }
   };
-  for (const f of [mara, ...thugs]) f.animator.onStep = (_, speed) => sounds.step((f === mara ? speed : speed * 0.4));
+  for (const f of [mara, ...thugs]) f.animator.onStep = (_, speed) => {
+    hear(f === mara ? null : f);
+    sounds.step(f === mara ? speed : speed * 0.4);
+    hear(null);
+  };
 
   fight.onLand = (speed, rolled) => {
     if (rolled) speed *= 0.45;
@@ -520,8 +594,14 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     story?.reset(takes === 0);
     counted = false;
     view.alarm = 0;
-    fight.reset();
     setEase();
+    fight.active = onMat;
+    fight.reset();
+    practice?.choose(practice.entry);
+    soundtrack.intensity.reset();
+    if (mode === 'playing') soundtrack.playPlace();
+    blockLatch = sprintLatch = false;
+    focusLatch = 0;
     recorder.clear();
     takes++;
     entered = 0;
@@ -548,6 +628,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     Object.assign(pose, spawn, { speed: 0, verticalSpeed: 0, turnSpeed: 0, lookYaw: spawn.facing, lookPitch: 0 });
     pose.action = pose.hold = null;
     pose.guard = false;
+    if (home && onMat) {
+      for (let i = 0; i < 2; i++) player.place(...MAT.mara, Math.PI);
+      Object.assign(pose, { x: MAT.mara[0], y: MAT.mara[1], z: MAT.mara[2], facing: Math.PI, lookYaw: Math.PI });
+    }
     rig.reset(pose);
     animator.snap(pose);
     newcomer = null;
@@ -562,8 +646,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
   const play = () => {
     if (mode === 'playing') return;
-    sounds.start();
-    if (wetNight) sounds.rain();
+    mixer.start();
+    mixer.duck(1);
     if (mode === 'title') {
       introFrom = titleShot(pose, time, stage.titleSide);
       intro = 0;
@@ -571,6 +655,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       if (!scene) hud.showHints();
     }
     mode = 'playing';
+    if (!fightHud.over) soundtrack.playPlace();
     jumpArmed = false;
     input.releaseAll();
     menu.show('hidden');
@@ -584,6 +669,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     input.unlock();
     input.releaseAll();
     ui.classList.remove('playing');
+    mixer.duck(0.45);
     menu.show('paused');
   };
 
@@ -603,11 +689,11 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   };
   const roll = () => {
     score?.stop();
-    const s = sounds.studio, { film: cut } = film!;
-    score = s && new FilmScore(s.context, s.out, s.noise, cut);
+    const { film: cut } = film!, to = mixer.bus('music');
+    score = to && new FilmScore(mixer.context!, to, mixer.noise!, cut);
   };
   /** Shows the take again as a film. From the pause menu only the last stretch. */
-  const openFilm = () => {
+  const openFilm = (rolling = false) => {
     if (film || (mode !== 'playing' && mode !== 'paused') || recorder.to - recorder.from < 1.5) return;
     back = { mode, broken: breakables?.list.map((f) => f.broken) ?? [] };
     const whole = fightHud.over;
@@ -616,7 +702,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     const to = take?.won && whole && last ? Math.min(recorder.to, last.t + 2.6) : recorder.to;
     recorder.on = false;
     mode = 'film';
-    sounds.start();
+    mixer.start();
+    mixer.duck(1);
+    soundtrack.play(rolling ? 'credits' : null);
     menu.show('hidden');
     ui.classList.remove('playing');
     ui.classList.add('filming');
@@ -631,9 +719,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         bar?.spill();
       },
     }, { from: whole ? recorder.from : Math.max(recorder.from, to - 75), to });
-    film.open(style);
-    if (wetNight) sounds.rain();
-    roll();
+    film.open(rolling ? 'cuts' : style);
+    if (!rolling) roll();
     filmHud.show(stage.name, `Take ${takes}`);
   };
   const closeFilm = () => {
@@ -652,11 +739,13 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     ui.classList.remove('filming');
     recorder.on = true;
     input.releaseAll();
+    if (!fightHud.over) soundtrack.playPlace();
     const { mode: before } = back;
     back = null;
     if (before === 'paused') {
       mode = 'paused';
       input.unlock();
+      mixer.duck(0.45);
       menu.show('paused');
     } else {
       mode = 'playing';
@@ -667,18 +756,22 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   /** Bodies as the puddles and lanterns see them. */
   const ghosts = recorder.rigs.map(() => ({ x: 0, z: 0, speed: 0, facing: 0 }));
   const filmFrame = (dt: number) => {
-    const f = film!;
-    if (input.wasPressed('jump')) {
+    const f = film!, rolling = credits.on;
+    if (rolling) {
+      if (rollOn(dt)) return;
+      // The film is shorter than the names, so it begins again.
+      if (f.done) f.open('cuts');
+    } else if (input.wasPressed('jump')) {
       f.playing = !f.playing;
       filmHud.wake();
     }
-    if (input.wasPressed('grab')) {
+    if (!rolling && input.wasPressed('grab')) {
       style = style === 'take' ? 'cuts' : 'take';
       f.open(style, true);
       roll();
       filmHud.wake();
     }
-    if (input.wasPressed('pause') || (f.done && f.playing)) return closeFilm();
+    if (!rolling && (input.wasPressed('pause') || (f.done && f.playing))) return closeFilm();
     const passed = f.update(dt), cam = view.camera, { view: v } = f;
     recorder.rigs.forEach(({ root: { position: p, visible } }, i) => {
       const g = ghosts[i], x = visible ? p.x : 0, z = visible ? p.z : -500;
@@ -743,24 +836,126 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
   const go = (change: Record<string, string>) => {
     const next = new URLSearchParams(location.search);
-    for (const k of ['stage', 'scene', 'from']) next.delete(k);
+    for (const k of ['stage', 'scene', 'from', 'drill', 'men']) next.delete(k);
     for (const [k, v] of Object.entries(change)) next.set(k, v);
+    leaving = true;
     location.assign(`${location.pathname}?${next}`);
   };
+  /** On the way to another place nothing more is started here. */
+  let leaving = false;
   /** From the end card of a scene that was won. */
   const goOn = () => {
     const next = sceneAfter(scene!);
-    go(next ? { scene: next.id } : {});
+    if (next) go({ scene: next.id });
+    else rollCredits(true);
+  };
+
+  // ---- The credits
+  let rolled = 0, last = false;
+  /** After the last scene her own film runs behind the names. From the menu it is the place itself. */
+  const rollCredits = (ending: boolean) => {
+    last = ending;
+    rolled = 0;
+    credits.show(progress, last, input.device);
+    ui.classList.add('rolling');
+    if (last) openFilm(true);
+    if (mode !== 'film') {
+      mode = 'credits';
+      mixer.start();
+      mixer.duck(1);
+      soundtrack.play('credits');
+      menu.show('hidden');
+      ui.classList.remove('playing');
+      input.releaseAll();
+    }
+    input.unlock();
+  };
+  const endCredits = () => {
+    if (!credits.on) return;
+    if (last) {
+      progress.sawCredits();
+      go({ stage: SAFEHOUSE_ID });
+      return;
+    }
+    credits.hide();
+    ui.classList.remove('rolling');
+    mode = 'title';
+    soundtrack.play(home ? 'home' : 'title');
+    menu.show('title');
+  };
+  /** Moves the names on. True when they are over. */
+  const rollOn = (dt: number) => {
+    if (leaving) return true;
+    rolled += dt;
+    const skip = input.wasPressed('pause') || (input.wasPressed('light') && rolled > 0.5);
+    if (!skip && credits.update(dt, input.isHeld('jump'))) return false;
+    endCredits();
+    return true;
+  };
+
+  // ---- The training mat
+  /** Asked for in the list of moves, somewhere else. */
+  let wish = findEntry(params.get('drill') ?? '');
+  const practise = (entry: Entry | null) => {
+    const came = !onMat;
+    onMat = true;
+    if (came || !fight.thug.standing || !mara.standing) {
+      practice!.entry = entry;
+      restart();
+    }
+    practice!.choose(entry);
+    play();
+  };
+  const leaveMat = () => {
+    onMat = false;
+    practice!.entry = null;
+    restart();
+    play();
+  };
+  /** Where she stands in the safehouse, when the hand button would open something. */
+  const station = () => {
+    if (!home || mode !== 'playing' || mara.state !== 'free' || fight.guns.choice()) return null;
+    const s = stationAt(mara.x, mara.z);
+    return s && !(onMat && s.name === 'mat') ? s : null;
+  };
+  const enter = (s: NonNullable<ReturnType<typeof station>>) => {
+    if (s.name === 'out' && !progress.complete) return go({ scene: progress.next.id });
+    pause();
+    menu.station(s.name === 'out' ? 'chapters' : s.name);
+    soundtrack.ui?.accept();
   };
   const menu = new Menu(ui, settings, {
-    slate: scene && {
+    slate: home ? { scene: null, chapter: 'Between the scenes', title: 'Safehouse', lead: 'An old prop workshop by the harbour. Nobody knows about it, and everything in here has been broken on purpose at least once.' } : scene && {
       scene: scene.id, title: scene.title, lead: scene.lead,
       chapter: `Chapter ${chapterOf(scene).number}: ${chapterOf(scene).title}. Scene ${chapterOf(scene).scenes.indexOf(scene) + 1} of ${chapterOf(scene).scenes.length}`,
     },
-    scenes: SCENES.map((s) => ({ id: s.id, title: s.title, grade: progress.won[s.id]?.grade ?? null, open: progress.open(s) })),
+    progress, practice, practise, leaveMat,
+    onMat: () => (home ? onMat : null),
+    practiseThere: (e) => go({ stage: SAFEHOUSE_ID, drill: e.id }),
+    credits: () => rollCredits(false),
+    leave: () => go({}),
+    saveChanged: () => go({}),
+    learned: setEase,
+    wear: (id) => {
+      progress.wear(id);
+      dress(id);
+    },
+    device: () => input.device,
+    listen: (d, done) => input.listen(d, done),
+    sound: (cue) => {
+      mixer.start();
+      soundtrack.ui?.[cue]();
+    },
     toScene: (id) => go({ scene: id }),
-    start: play,
+    start: () => {
+      const entry = practice && wish;
+      wish = null;
+      if (entry?.drill) practise(entry);
+      else play();
+    },
     restart: () => {
+      if (home) onMat = false;
+      if (practice) practice.entry = null;
       restart();
       play();
     },
@@ -782,8 +977,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     fromEditor: params.get('from') === 'edit',
     settingsChanged: () => {
       saveSettings(settings);
-      sounds.volume = settings.volume;
-      setEase();
+      applySettings();
+      hud.setDevice(input.device);
     },
     graphicsChanged: () => {
       saveSettings(settings);
@@ -798,15 +993,27 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     },
   });
   input.onDeviceChange = (d) => hud.setDevice(d);
+  applySettings();
+  hud.setDevice(input.device);
+  // Browsers allow sound after the first press.
+  for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => {
+    if (mode !== 'title' || leaving) return;
+    mixer.start();
+    soundtrack.play(home ? 'home' : 'title');
+  });
 
   // Escape releases the mouse in the browser before we see the key, so losing the lock is the pause.
   document.addEventListener('pointerlockchange', () => {
-    if (input.locked || input.device !== 'keyboard' || tuning.open) return;
+    if (input.locked || input.device !== 'keyboard' || tuning.open || credits.on || leaving) return;
     if (mode === 'film') closeFilm();
     else pause();
   });
-  document.addEventListener('visibilitychange', () => document.hidden && pause());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pause();
+    mixer.hush(document.hidden);
+  });
   canvas.addEventListener('mousedown', () => {
+    if (credits.on && rolled > 0.5) return endCredits();
     if (mode === 'playing' && !input.locked) void input.lock();
   });
   window.addEventListener('resize', () => view.resize());
@@ -829,8 +1036,9 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     const dodge = input.wasPressed('sprint') && fight.threatened && !fight.parkour.active;
     if (input.device === 'gamepad' && input.wasPressed('sprint') && !dodge && (player.speed > 6.6 || fight.parkour.kind === 'hang' || fight.parkour.kind === 'zip')) command.slide = true;
     // On a controller a tap of sprint keeps going until the stick is released.
-    if (input.device === 'gamepad' && input.wasPressed('sprint') && amount > 0.5 && !dodge) sprintLatch = true;
-    if (amount < 0.4 || input.device !== 'gamepad') sprintLatch = false;
+    const latches = input.device === 'gamepad' || settings.toggleSprint;
+    if (latches && input.wasPressed('sprint') && amount > 0.5 && !dodge) sprintLatch = !(settings.toggleSprint && sprintLatch);
+    if (amount < 0.4 || !latches) sprintLatch = false;
     const sin = Math.sin(rig.yaw), cos = Math.cos(rig.yaw);
     command.x = sin * y - cos * x;
     command.z = cos * y + sin * x;
@@ -839,7 +1047,11 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     // The A press that chose "Start" must not also make her jump.
     if (!input.isHeld('jump')) jumpArmed = true;
     command.jumpHeld = input.isHeld('jump') && jumpArmed;
-    command.guard = input.isHeld('parry');
+    if (settings.toggleBlock) {
+      if (input.wasPressed('parry')) blockLatch = true;
+      if (['light', 'heavy', 'grab', 'shoot', 'jump', 'sprint'].some((a) => input.wasPressed(a as 'light')) || (!fight.threatened && amount > 0.5)) blockLatch = false;
+    }
+    command.guard = settings.toggleBlock ? blockLatch : input.isHeld('parry');
     // A press waits here until a simulation tick has seen it, even during hit-stop.
     if (dodge) command.dodge = true;
     if (input.wasPressed('light')) command.light = true;
@@ -852,7 +1064,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     command.slideHeld = input.isHeld('walk') || (input.device === 'gamepad' && input.isHeld('sprint'));
     command.lookYaw = rig.yaw;
     command.lookPitch = rig.pitch;
-    command.focus = input.isHeld('focus');
+    if (settings.toggleFocus) {
+      if (input.wasPressed('focus')) focusLatch = focusLatch ? 0 : 0.3;
+      // It ends by itself when nothing is left.
+      else if (focusLatch && !fight.focus.on && (focusLatch -= 1 / 60) <= 0) focusLatch = 0;
+    }
+    command.focus = settings.toggleFocus ? focusLatch > 0 : input.isHeld('focus');
     command.eye = rig.position;
     if (input.wasPressed('jump') && jumpArmed) command.jump = true;
     if (input.wasPressed('recenter')) rig.recenter();
@@ -862,6 +1079,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     props.forEach((b, i) => (propPrevious[i] = { p: b.translation(), r: b.rotation() }));
     fight.tick(dt, command);
     story?.tick(dt);
+    practice?.tick(dt);
+    soundtrack.intensity.tick(dt);
     command.light = command.heavy = command.dodge = command.parry = command.shoot = command.grab = command.jump = command.slide = false;
     world.step();
     if (player.current.y < -5) restart();
@@ -1082,13 +1301,17 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       view.render();
       return;
     }
+    const calm = mode === 'title' || mode === 'paused' ? 0.1 : credits.on ? Math.min(0.9, 0.12 + rolled / 45) : null;
+    if (!leaving) soundtrack.update(dt, calm, mode === 'playing' ? clock.timeScale / settings.gameSpeed : 1);
     if (mode === 'film') return filmFrame(dt);
-    if (mode === 'playing') {
+    if (mode === 'credits') rollOn(dt);
+    else if (mode === 'playing') {
       if (input.wasPressed('pause')) pause();
     } else {
       const command = input.menuCommand(dt);
       if (input.wasPressed('pause') && mode === 'paused') play();
       else if (command) menu.command(command);
+      if (input.device === 'gamepad') menu.turn(Number(input.wasPressed('grab')) - Number(input.wasPressed('parry')));
     }
 
     let alpha = 1;
@@ -1104,11 +1327,15 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) {
           if (scene && take?.won && !input.wasPressed('heavy')) return goOn();
           restart();
-        }
-      } else readCommand();
+        } else if (fightHud.over && scene && take?.won && input.wasPressed('shoot')) return go({ stage: SAFEHOUSE_ID });
+      } else {
+        const s = input.wasPressed('grab') ? station() : null;
+        if (s) return enter(s);
+        readCommand();
+      }
       // Hit-stop, then slow motion that eases back to full speed.
       flow.pace = fight.focus.pace;
-      clock.timeScale = flow.update(dt);
+      clock.timeScale = flow.update(dt) * settings.gameSpeed;
       gameDt = Math.min(dt, 0.1) * clock.timeScale;
       recorder.now += gameDt;
       alpha = clock.advance(dt, tick);
@@ -1166,7 +1393,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     show();
     if (mode === 'playing') recorder.sample(weapons.record(), recorder.body(fight.thug));
     let shot: Shot = rig;
-    if (mode === 'title') shot = titleShot(pose, time, stage.titleSide);
+    if (mode === 'title' || mode === 'credits') shot = titleShot(pose, time, stage.titleSide);
     else if (introFrom) {
       if (mode === 'playing') intro += dt / INTRO_SECONDS;
       shot = blendShots(introFrom, rig, pose, smooth(intro));
@@ -1183,14 +1410,17 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       cam.updateProjectionMatrix();
     }
     // Squeezed against a wall the camera would sit inside her head, so hide the body.
-    body.root.visible = mode === 'title' || !!introFrom || rig.armLength > 0.62;
+    body.root.visible = mode === 'title' || mode === 'credits' || !!introFrom || rig.armLength > 0.62;
 
     // Sparks fly a little even while the bodies are frozen.
     effects.update(mode === 'playing' ? Math.max(gameDt, dt * 0.35) : 0, cam);
-    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: sceneAfter(scene)?.title ?? null, ending: chapterOf(scene).ending } : undefined, onEnd: (won, result) => {
-      sounds.verdict(won);
-      if (scene && won) progress.finish(scene, { grade: result.grade, points: result.points });
+    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: sceneAfter(scene)?.title ?? null, ending: chapterOf(scene).ending, home: true } : undefined, onEnd: (won, result) => {
+      if (!scene) return 0;
+      progress.count({ takes: 1, knockouts: fight.knockouts, seconds: result.seconds });
+      return won ? progress.finish(scene, { grade: result.grade, points: result.points }) : 0;
     } });
+    if (mode === 'playing' && (mara.state === 'dead' || take?.won)) soundtrack.end(mara.state !== 'dead');
+    drillHud.update(mode === 'playing' && !fightHud.over, practice, station(), input.device);
     if (scene && mara.state === 'dead' && !counted) {
       counted = true;
       progress.fail(scene);

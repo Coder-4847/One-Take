@@ -4,7 +4,7 @@ import { COMBAT } from '../combat/moves';
 import type { GrabKind } from '../combat/fight';
 import { WEAPONS } from '../combat/weapons';
 import type { Result } from '../combat/take';
-import type { Device } from '../input/input';
+import { label, type Device } from '../input/bindings';
 
 const div = (className: string, parent: HTMLElement) => {
   const e = document.createElement('div');
@@ -99,10 +99,9 @@ export class WeaponHud {
     if (item) {
       const { name, ammo, shot } = item.weapon;
       const { melee, stack } = item.weapon;
-      const now = `${name} ${item.ammo} ${device}`;
+      const throwKey = label('shoot', device), now = `${name} ${item.ammo} ${throwKey}`;
       if (now !== this.shown) {
         this.shown = now;
-        const throwKey = device === 'gamepad' ? 'RT' : 'F';
         this.label.textContent = shot && item.ammo > 0 ? name : shot?.recharge ? `${name}: recharging` : `${name}: ${throwKey} to throw`;
         this.root.classList.toggle('worn', !!melee && item.ammo <= 4);
         const total = shot || melee || stack ? Math.max(stack ? 0 : ammo, item.ammo) : 0;
@@ -121,9 +120,9 @@ export class WeaponHud {
     this.prompt.classList.toggle('on', !!show);
     if (show) {
       const end = choice.kind === 'finish';
-      this.key.textContent = end ? (device === 'gamepad' ? 'LB' : 'Q') : device === 'gamepad' ? 'RB' : 'E';
+      this.key.textContent = label(end ? 'parry' : 'grab', device);
       this.second.hidden = !end;
-      this.second.textContent = device === 'gamepad' ? 'RB' : 'E';
+      this.second.textContent = label('grab', device);
       this.prompt.classList.toggle('finish', end);
       this.action.textContent = choice.item && choice.kind === 'pick' ? `Pick up ${WEAPONS[choice.item.kind].name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : GRABS[choice.kind];
       this.prompt.classList.toggle('now', choice.kind === 'catch' || (choice.kind === 'disarm' && !!choice.now));
@@ -136,8 +135,8 @@ export class WeaponHud {
 
 /** What the end card needs to know about a take. */
 /** Where the story goes from the end card. `next` is null after the last scene of a chapter. */
-export interface StoryEnd { next: string | null; ending: string }
-export interface TakeView { story?: StoryEnd; boss?: Fighter; result: () => Result; since: number; won: boolean; count: [number, number]; onEnd: (won: boolean, result: Result) => void }
+export interface StoryEnd { next: string | null; ending: string; /** The safehouse can be reached from here. */ home: boolean }
+export interface TakeView { story?: StoryEnd; boss?: Fighter; result: () => Result; since: number; won: boolean; count: [number, number]; /** Returns the style points it added. */ onEnd: (won: boolean, result: Result) => number }
 
 const BEST = 'one-take/best';
 interface Best { points: number; grade: string; seconds: number }
@@ -222,7 +221,7 @@ export class FightHud {
     if (!take) this.score.textContent = knockouts === 0 ? 'Nobody down.' : knockouts === 1 ? 'One knockout.' : `${knockouts} knockouts.`;
     else {
       const r = take.result();
-      take.onEnd(r.won, r);
+      const paid = take.onEnd(r.won, r);
       if (r.won) {
         this.title.textContent = take.story && !take.story.next ? 'That’s a wrap' : "That's a take";
         this.grade.hidden = false;
@@ -236,14 +235,14 @@ export class FightHud {
         }
         const line = [clockText(r.seconds), r.hits === 1 ? '1 hit taken' : `${r.hits} hits taken`, r.moves === 1 ? '1 move' : `${r.moves} different moves`];
         this.score.replaceChildren(...line.map((t) => Object.assign(document.createElement('span'), { textContent: t })), Object.assign(document.createElement('span'), { className: 'best', textContent: better ? (best ? `New best. It was ${best.grade}, ${clockText(best.seconds)}` : 'Your first full take') : `Best: ${best!.grade}, ${clockText(best!.seconds)}` }));
+        if (paid) this.score.append(Object.assign(document.createElement('span'), { className: 'paid', textContent: `${paid} style points to spend in the safehouse` }));
         if (take.story && !take.story.next) this.score.append(Object.assign(document.createElement('span'), { className: 'ending', textContent: take.story.ending }));
       } else this.score.textContent = r.down === 0 ? `Nobody down. ${r.of} to go.` : r.down === r.of - 1 ? 'Only the last one was left.' : `${r.down} of ${r.of} down.`;
     }
     this.cut.classList.toggle('won', !!take?.won);
-    const pad = device === 'gamepad';
     this.prompt.replaceChildren(...(take?.won && take.story
-      ? [[pad ? 'X' : 'Click', take.story.next ? 'Next scene' : 'End the chapter'], [pad ? 'Y' : 'Right click', 'New take'], [pad ? 'RB' : 'E', 'Watch your film']]
-      : [[pad ? 'RB' : 'E', 'Watch your film'], [pad ? 'X' : 'Click', take ? 'New take' : 'Go again']]).map(([key, text]) => {
+      ? [[label('light', device), take.story.next ? 'Next scene' : 'End the chapter'], [label('heavy', device), 'New take'], [label('grab', device), 'Watch your film'], ...(take.story.home ? [[label('shoot', device), 'Safehouse']] : [])]
+      : [[label('grab', device), 'Watch your film'], [label('light', device), take ? 'New take' : 'Go again']]).map(([key, text]) => {
       const s = document.createElement('span'), k = document.createElement('kbd');
       k.textContent = key;
       s.append(k, text);

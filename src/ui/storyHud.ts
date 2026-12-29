@@ -1,4 +1,4 @@
-import type { Device } from '../input/input';
+import { label, type Device } from '../input/bindings';
 import { LESSONS, type LessonName } from '../story/lessons';
 import type { Caption } from '../story/scenePlay';
 
@@ -55,12 +55,12 @@ export class StoryHud {
       }
       this.caption.classList.toggle('on', !!v.caption);
     }
-    const taught = v.lesson ? `${v.lesson} ${v.device}` : '';
+    const taught = v.lesson ? `${v.lesson} ${LESSONS[v.lesson].keys.map((p) => label(p, v.device)).join()}` : '';
     if (taught !== this.taught) {
       this.taught = taught;
       if (v.lesson) {
         const l = LESSONS[v.lesson];
-        this.lesson.replaceChildren(...l.keys[v.device].map((k) => Object.assign(document.createElement('kbd'), { textContent: k })), Object.assign(document.createElement('span'), { textContent: l.text }));
+        this.lesson.replaceChildren(...l.keys.map((p) => Object.assign(document.createElement('kbd'), { textContent: label(p, v.device) })), Object.assign(document.createElement('span'), { textContent: l.text }));
       }
       this.lesson.classList.toggle('on', !!v.lesson);
     }

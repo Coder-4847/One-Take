@@ -1,4 +1,4 @@
-import type { Device } from '../input/input';
+import { label, type Device } from '../input/bindings';
 import type { Style } from '../film/director';
 
 const make = (className: string, parent: HTMLElement, text = '') => {
@@ -72,8 +72,7 @@ export class FilmHud {
     const blur = o.smear > 0.02 ? Math.round(o.smear * 46) : 0;
     if (blur) this.shutter.setAttribute('stdDeviation', `${blur} 0`);
     this.canvas.style.filter = blur ? 'url(#whip)' : '';
-    const pad = o.device === 'gamepad';
-    const words = [[pad ? 'A' : 'Space', o.playing ? 'Pause' : 'Play'], [pad ? 'RB' : 'E', o.style === 'take' ? 'Show it with cuts' : 'Show it as one take'], [pad ? 'Start' : 'Esc', 'Close']];
+    const words = [[label('jump', o.device), o.playing ? 'Pause' : 'Play'], [label('grab', o.device), o.style === 'take' ? 'Show it with cuts' : 'Show it as one take'], [label('pause', o.device), 'Close']];
     const said = words.flat().join();
     if (said === this.said) return;
     this.said = said;

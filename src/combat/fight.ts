@@ -3,6 +3,7 @@ import { angleDelta, clamp, DEG, remap, seededRandom } from '../core/math';
 import type { Fighter } from './fighter';
 import type { Beat } from './duets';
 import { Gunplay } from './gunplay';
+import { PLAIN, type Traits } from '../story/upgrades';
 import { Stunt } from './stunt';
 import type { Item, ItemSpawn } from './items';
 import type { WeaponKind } from './weapons';
@@ -63,7 +64,7 @@ export type FightEvent =
   /** `angle` is the direction the force travels in. */
   | ({ type: 'hit'; who: Fighter; by: Fighter; move: Move; angle: number; counter: boolean; ko: boolean } & Spot)
   | ({ type: 'block' | 'parry'; who: Fighter; by: Fighter; move: Move; angle: number } & Spot)
-  | ({ type: 'evade' | 'break' | 'slam' | 'ko' | 'rise' | 'leap' | 'enter' | 'focus'; who: Fighter; strength: number } & Spot)
+  | ({ type: 'evade' | 'break' | 'slam' | 'ko' | 'rise' | 'leap' | 'enter' | 'focus' | 'saved'; who: Fighter; strength: number } & Spot)
   /** `ends` holds where each bullet stopped, and whether that was a surface. */
   | ({ type: 'shot'; who: Fighter; item: Item; ends: (Spot & { wall: boolean })[]; close: boolean; reaches: boolean; power: number; /** Who takes it, if it reaches. */ at?: Fighter; /** Aimed in Focus at the first of `ends`. */ aimed?: boolean } & Spot)
   | ({ type: 'take'; who: Fighter; item: Item; how: 'catch' | 'disarm' | 'kick' | 'scoop' } & Spot)
@@ -76,8 +77,12 @@ export type FightEvent =
   /** The trigger clicks on an empty cell. */
   | ({ type: 'dry'; who: Fighter } & Spot);
 
+/** `still` only stands there, `attack` never defends himself, `spar` is a real opponent. */
+export type Partner = 'spar' | 'still' | 'attack';
 type Buffered = 'light' | 'heavy' | 'dodge' | 'parry' | 'shoot' | 'grab';
 const dt120 = 1 / 120;
+/** What leaves her hand: shots, and what she throws. */
+const THROWN = new Set(['thugAim', 'toss', 'flick', 'flickBack']);
 const HEIGHT = { high: 1.5, mid: 1.1, low: 0.32 };
 
 /**
@@ -105,6 +110,16 @@ export class Fight {
   ease = 1;
   /** What a knockout gives her back in a take. */
   heal: number = COMBAT.takeHeal;
+  /** What she has learned between the scenes. */
+  traits: Readonly<Traits> = PLAIN;
+  /** Multiplies the time in which a parry counts. */
+  lenient = 1;
+  /** What the man on the training mat does. */
+  partner: Partner = 'spar';
+  /** On the training mat her next string begins with this one. */
+  script: { button: 'light' | 'heavy'; name: MoveName } | null = null;
+  /** She has already been saved in this take. */
+  private saved = false;
   /** A line of opponents, or null when one man keeps getting up. */
   readonly take: Take | null;
   /** Someone new comes in. The game gives him his body here. */
@@ -200,7 +215,10 @@ export class Fight {
   }
 
   reset() {
+    this.mara.maxHealth = COMBAT.playerHealth + this.traits.health;
+    this.mara.steady = this.traits.balance;
     this.mara.reset();
+    this.saved = false;
     this.nav?.home({ x: this.mara.x, y: this.mara.y, z: this.mara.z });
     this.crowd.reset();
     this.heat.reset();
@@ -370,7 +388,7 @@ export class Fight {
     const left = thug.health / thug.maxHealth;
     return this.active && this.alert && thug.standing && mara.standing && thug.body.grounded && mara.body.grounded && thug.state !== 'dodge' && !this.floor(thug)
       && Math.abs(mara.y - thug.y) < 0.4 && mara.toward(thug).distance < COMBAT.finishReach
-      && (left <= COMBAT.finishHealth || (thug.state === 'stunned' && left <= COMBAT.finishStunned));
+      && (left <= COMBAT.finishHealth + this.traits.finish || (thug.state === 'stunned' && left <= COMBAT.finishStunned));
   }
   private canFinish() {
     return this.finishable && (this.guns.canGrab() || this.mara.state === 'guard' || (this.mara.state === 'attack' && this.mara.time < 0.1));
@@ -429,6 +447,11 @@ export class Fight {
       delete thug.intent.face;
       if (left <= 0 || thug.state !== 'free') foe.entrance = null;
     } else if (!thug.limp && thug.state !== 'rise' && thug.state !== 'duet') {
+      brain.open = this.partner !== 'spar';
+      if (this.partner === 'still') {
+        if (thug.state === 'free') Object.assign(thug.intent, { x: 0, z: 0, sprint: false, face: thug.toward(mara).angle });
+        return;
+      }
       brain.tick(dt, {
         me: thug, foe: mara,
         attack: (m, lead) => this.sendThug(m, lead, foe),
@@ -788,7 +811,7 @@ export class Fight {
       return true;
     };
     if (mara.charge !== null) {
-      mara.charge = Math.min(1, mara.charge + dt / COMBAT.chargeTime);
+      mara.charge = Math.min(1, mara.charge + dt / (COMBAT.chargeTime * this.traits.charge));
       if (!running) mara.charge = null;
       else if (!c.heavyHeld) return leap(mara.charge < COMBAT.chargeKick ? 'flyingknee' : 'flyingkick', 1 + mara.charge * COMBAT.chargePower);
       this.buffered = null;
@@ -862,7 +885,7 @@ export class Fight {
     }
     if (what === 'parry') {
       mara.enter('guard', mara.defence('block'), { fade: 0.045 });
-      mara.parryLeft = this.sinceParry > 0.42 ? COMBAT.parryWindow : COMBAT.mashWindow;
+      mara.parryLeft = this.sinceParry > 0.42 ? (COMBAT.parryWindow + this.traits.parry) * this.lenient : COMBAT.mashWindow;
       this.sinceParry = 0;
       this.combo = null;
       return;
@@ -894,7 +917,7 @@ export class Fight {
     const recent = this.opener && this.opener.ago < 3 ? this.opener.name : null;
     const { melee } = this.mara;
     const list = (melee ? ARMED_OPENERS[melee.style] : OPENERS)[what][way];
-    const name = list.find((n) => n !== recent) ?? list[0];
+    const name = this.script?.button === what && !melee ? this.script.name : list.find((n) => n !== recent) ?? list[0];
     this.opener = { name, ago: 0 };
     return name;
   }
@@ -1178,8 +1201,14 @@ export class Fight {
     const counter = f.counter > 0;
     f.counter = 0;
     const stunned = foe.state === 'stunned';
-    const damage = move.damage * f.power * (f !== this.mara ? (this.mind(f).temper.force ?? 1) * (f.sore ? COMBAT.sore : 1) : 1) * (foe === this.mara ? this.ease : 1) * (counter ? COMBAT.counterDamage : 1) * (stunned ? COMBAT.stunDamage : 1);
+    const aim = f === this.mara && THROWN.has(move.clip) ? this.traits.aim : 1;
+    const damage = move.damage * aim * f.power * (f !== this.mara ? (this.mind(f).temper.force ?? 1) * (f.sore ? COMBAT.sore : 1) : 1) * (foe === this.mara ? this.ease : 1) * (counter ? COMBAT.counterDamage + (f === this.mara ? this.traits.counter : 0) : 1) * (stunned ? COMBAT.stunDamage : 1);
     foe.health = Math.max(this.floor(foe), foe.health - damage);
+    if (foe === this.mara && foe.health <= 0 && this.traits.lastStand && !this.saved && this.take) {
+      this.saved = true;
+      foe.health = this.traits.lastStand;
+      this.emit({ type: 'saved', who: foe, strength: 1, ...this.spot(foe, 1.2) });
+    }
     foe.streak++;
     const ko = foe.health <= 0;
     // A committed kick shrugs off light hits.
@@ -1263,7 +1292,7 @@ export class Fight {
     for (const o of this.foes) if (o.target && foe !== this.mara && o.fighter.toward(foe).distance < 3) o.brain.startled();
     if (f === this.mara) {
       this.knockouts++;
-      f.health = Math.min(f.maxHealth, f.health + (this.take ? this.heal : COMBAT.knockoutHeal / this.men));
+      f.health = Math.min(f.maxHealth, f.health + (this.take ? this.heal + this.traits.heal : COMBAT.knockoutHeal / this.men));
       f.posture = 0;
     }
     // When a boss goes down it is over, whoever is left.
