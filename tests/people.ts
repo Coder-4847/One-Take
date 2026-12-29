@@ -30,7 +30,7 @@ export function bar(seed: number, stage: StageData = NOODLE_BAR) {
   const breakables = new Breakables(world, stage);
   world.step();
   const random = seededRandom(seed);
-  const fight = new Fight(world, mara, thugs, random, { items: stage.items, doors: stage.doors, breakables, shuffle: random, groups: stage.groups, posts: stage.posts, zips: stage.zips, nav });
+  const fight = new Fight(world, mara, thugs, random, { items: stage.items, doors: stage.doors, breakables, shuffle: random, groups: stage.groups, posts: stage.posts, zips: stage.zips, nav, hot: stage.hot, exit: stage.exit });
   fight.onEntrance = (_, f) => (f.animator = animator());
   const events: FightEvent[] = [];
   fight.onEvent = (e) => events.push(e);
@@ -71,7 +71,15 @@ export function person(fight: Fight, { skill, mash, rhythm = [0.16, 0.3] }: Habi
   return (): Partial<Command> => {
     t += TICK;
     const men = fight.foes.filter((f) => f.target).map((f) => f.fighter), c: Partial<Command> = {};
-    if (!men.length) return c;
+    if (!men.length) {
+      // Nobody left: to the way out.
+      const { take } = fight;
+      if (!take?.open || take.won) return c;
+      const [x, y, z] = take.exit!, d = { x: x - mara.x, z: z - mara.z };
+      map?.aim({ x, y, z });
+      const a = map?.way({ x: mara.x, y: mara.y, z: mara.z }) ?? Math.atan2(d.x, d.z);
+      return { x: Math.sin(a), z: Math.cos(a), sprint: true };
+    }
     const near = men.reduce((a, b) => (mara.toward(b).distance < mara.toward(a).distance ? b : a)), to = mara.toward(near);
     // With walls about she looks for the way round them.
     if (map && to.distance > 1.9) map.aim({ x: near.x, y: near.y, z: near.z });

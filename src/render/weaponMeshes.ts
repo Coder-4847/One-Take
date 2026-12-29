@@ -249,6 +249,26 @@ const MODELS: Record<WeaponKind, () => Model> = {
   ], steel: [
     plate(0.56, -0.53, -0.47, -0.108, 0.078, 0.024, C.steel, 0.98), plate(0.5, 0.46, 0.51, -0.108, 0.07, 0.024, C.steel, 0.98),
   ], glow: [plate(0.3, 0.25, 0.37, -0.122, 0.03, 0.006, 0x3d7f9c, 0.94), plate(0.3, -0.105, -0.085, -0.12, 0.028, 0.006, 0xff9a3c, 1)] }),
+  pole: () => ({ body: [
+    // Bamboo: a joint every hand's width or two, bound with cloth where the hands go.
+    ...[-0.72, -0.47, -0.23, 0.02, 0.27, 0.51, 0.75].map((z, i) => round([[z, 0.0001], [z, 0.0165], [z + 0.012, 0.0145], [z + 0.12, 0.0138], [z + 0.232, 0.0148], [z + 0.24, 0.017], [z + 0.24, 0.0001]], 0, 0, i % 2 ? 0xc2a45a : 0xb3954c, 8)),
+    ...[-0.4, -0.37, -0.34, -0.31, -0.03, 0, 0.03, 0.06].map((z) => ring(0.0165, 0.004, z, C.red, 0, 8)),
+  ], steel: [round([[0.93, 0.0001], [0.93, 0.019], [0.985, 0.018], [0.99, 0.0001]], 0, 0, C.steel, 8), round([[-0.735, 0.0001], [-0.735, 0.018], [-0.69, 0.018], [-0.69, 0.0001]], 0, 0, C.steel, 8)] }),
+  pot: () => {
+    // Hangs from its handle, which lies along z.
+    const y = (g: THREE.BufferGeometry, color: number) => {
+      const f = (g.index ? g.toNonIndexed() : g).deleteAttribute('uv');
+      f.computeVertexNormals();
+      return paint(f, color, 0.06, false);
+    };
+    const lathe = (rings: [number, number][]) => new THREE.LatheGeometry(rings.map(([r, h]) => new THREE.Vector2(r, h)), 16);
+    return { body: [
+      y(lathe([[0.0001, -0.32], [0.12, -0.32], [0.142, -0.3], [0.146, -0.12], [0.152, -0.115], [0.152, -0.105], [0.138, -0.105], [0.136, -0.14]]), 0x5b6469),
+      y(lathe([[0.137, -0.145], [0.0001, -0.142]]), 0xb4662a),
+      y(new THREE.TorusGeometry(0.143, 0.006, 5, 16, Math.PI).rotateY(Math.PI / 2).translate(0, -0.11, 0).scale(1, 0.92, 1), C.dark),
+      round([[-0.05, 0.0001], [-0.05, 0.012], [0.05, 0.012], [0.05, 0.0001]], 0, 0.022, C.wood, 7),
+    ] };
+  },
   shuriken: () => {
     const pos: number[] = [], tint: number[] = [];
     const dark = new THREE.Color(C.steel), bright = new THREE.Color(C.edge);

@@ -56,20 +56,20 @@ const RECIPES: Record<Surface, { metres: number; relief: number; make: () => Rec
     };
   } },
   plaster: { metres: 3, relief: 1.3, make: () => {
-    const fine = layers(31, 20, 5), big = layers(12, 4, 4), peel = layers(44, 5, 5);
+    const fine = layers(31, 20, 5), big = layers(12, 4, 4), peel = layers(44, 9, 5);
     return (u, v) => {
-      const n = fine(u, v), off = clamp((peel(u, v) - 0.6) * 26, 0, 1);
-      return [0.7 + n * 0.16 - off * 0.34, (0.94 + (big(u, v) - 0.5) * 0.5 + (n - 0.5) * 0.16) * (1 - off * 0.36), 0.8 + off * 0.14];
+      const n = fine(u, v), off = clamp((peel(u, v) - 0.63) * 9, 0, 1);
+      return [0.7 + n * 0.16 - off * 0.34, (0.94 + (big(u, v) - 0.5) * 0.5 + (n - 0.5) * 0.16) * (1 - off * 0.24), 0.8 + off * 0.14];
     };
   } },
   metal: { metres: 2, relief: 1.7, make: () => {
-    const brush = noise(256, 8), big = layers(18, 4, 4), rust = layers(61, 7, 5);
+    const brush = noise(256, 8), big = layers(18, 4, 4), rust = layers(61, 15, 5);
     return (u, v) => {
       const px = (u * 2) % 1, py = (v * 2) % 1, seam = Math.min(edge(px, 0.012), edge(py, 0.012));
       const rx = Math.min(Math.abs(px - 0.06), Math.abs(px - 0.94)), ry = Math.abs(((py * 6) % 1) - 0.5) / 6;
-      const rivet = clamp(1 - Math.hypot(rx, ry) / 0.014, 0, 1), worn = clamp((rust(u, v) - 0.57) * 14, 0, 1);
+      const rivet = clamp(1 - Math.hypot(rx, ry) / 0.014, 0, 1), worn = clamp((rust(u, v) - 0.6) * 7, 0, 1);
       const b = brush(u, v * 0.06);
-      return [0.6 * seam + rivet * 0.4 - worn * 0.1 + b * 0.03, (0.94 + (b - 0.5) * 0.12 + (big(u, v) - 0.5) * 0.3) * (1 - worn * 0.42) * (0.65 + seam * 0.35), 0.36 + worn * 0.5 + (big(u, v) - 0.5) * 0.3];
+      return [0.6 * seam + rivet * 0.4 - worn * 0.1 + b * 0.03, (0.94 + (b - 0.5) * 0.12 + (big(u, v) - 0.5) * 0.3) * (1 - worn * 0.3) * (0.65 + seam * 0.35), 0.36 + worn * 0.5 + (big(u, v) - 0.5) * 0.3];
     };
   } },
   wood: { metres: 1.6, relief: 1.8, make: () => {

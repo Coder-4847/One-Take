@@ -94,6 +94,8 @@ export function buildLevel(level: LevelData): StageData {
     breakables: out.breakables,
     items: out.items,
     zips: out.zips,
+    hot: out.hot,
+    exit: out.exit ?? undefined,
     doors: openings.map((o) => {
       const [x, z] = onWall(o, 0.75, size);
       return { at: [x, 0, z], facing: INWARD[o.side] };

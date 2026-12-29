@@ -1,5 +1,6 @@
 import type { MenuCommand } from '../input/input';
 import type { Settings } from '../core/settings';
+import { DIFFICULTIES, type Difficulty } from '../story/progress';
 import { GraphicsPage, type GraphicsHost } from './graphicsPage';
 
 type Row =
@@ -25,6 +26,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   return e;
 };
 
+/** One line of the scene list. */
+export interface SceneRow { id: string; title: string; grade: string | null; open: boolean }
+/** What the title says about the scene that comes now. */
+export interface Slate { chapter: string; title: string; lead: string; scene: string }
+
 export type Place = string;
 const PLACES: [Place, string][] = [['roofs', 'Market rooftops'], ['bar', 'Noodle bar'], ['sound', 'Training stage']];
 
@@ -44,6 +50,10 @@ export interface MenuActions {
   /** Goes to another place. */
   stage: (to: Place) => void;
   place: Place;
+  /** Null outside the story. */
+  slate: Slate | null;
+  scenes: SceneRow[];
+  toScene: (id: string) => void;
   /** How many opponents stand on the training stage. Null where the place decides. */
   opponents: number | null;
   setOpponents: (n: number) => void;
@@ -62,6 +72,10 @@ export class Menu {
   private readonly editorButton = el('button', '', 'Pose editor') as HTMLButtonElement;
   private readonly levelButton = el('button', '', 'Level editor') as HTMLButtonElement;
   private readonly places = el('div', 'places');
+  private readonly placesButton = el('button', '', 'Free play') as HTMLButtonElement;
+  private readonly slate = el('div', 'slate-card has-slate');
+  private readonly scenes = el('div', 'scenes');
+  private readonly scenesButton = el('button', '', 'Scenes') as HTMLButtonElement;
   private readonly crowd = el('div', 'places');
   private readonly settingsPanel = el('div', 'settings');
   private readonly settingsButton = el('button', '', 'Settings') as HTMLButtonElement;
@@ -93,6 +107,32 @@ export class Menu {
       b.addEventListener('click', () => id !== actions.place && actions.stage(id));
       this.places.append(b);
     }
+    const fold = (button: HTMLButtonElement, panel: HTMLElement, id: string, open: boolean) => {
+      const set = (o: boolean) => {
+        panel.hidden = !o;
+        button.setAttribute('aria-expanded', String(o));
+      };
+      panel.id = id;
+      button.setAttribute('aria-controls', id);
+      button.addEventListener('click', () => set(!!panel.hidden));
+      set(open);
+    };
+    fold(this.placesButton, this.places, 'places', !actions.slate);
+    fold(this.scenesButton, this.scenes, 'scenes', false);
+    this.root.classList.toggle('told', !!actions.slate);
+    if (actions.slate) {
+      const { chapter, title, lead } = actions.slate;
+      this.slate.append(el('p', 'where', chapter), el('h2', '', title), el('p', '', lead));
+    } else this.slate.hidden = true;
+    for (const [i, s] of actions.scenes.entries()) {
+      const b = el('button') as HTMLButtonElement;
+      b.append(el('span', '', String(i + 1)), el('span', '', s.title), el('b', '', s.grade ?? ''));
+      b.setAttribute('aria-label', `Scene ${i + 1}, ${s.title}${s.grade ? `, grade ${s.grade}` : s.open ? '' : ', not reached yet'}`);
+      b.disabled = !s.open;
+      if (s.id === actions.slate?.scene) b.setAttribute('aria-current', 'true');
+      b.addEventListener('click', () => (s.id === actions.slate?.scene ? actions.start() : actions.toScene(s.id)));
+      this.scenes.append(b);
+    }
     if (actions.opponents !== null) {
       this.crowd.setAttribute('role', 'group');
       this.crowd.setAttribute('aria-label', 'Opponents');
@@ -113,7 +153,7 @@ export class Menu {
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.filmButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.levelButton, this.editorButton, this.graphicsButton, this.settingsButton, this.settingsPanel);
+    column.append(this.heading, this.slate, this.startButton, this.restartButton, this.filmButton, this.scenesButton, this.scenes, this.placesButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.levelButton, this.editorButton, this.graphicsButton, this.settingsButton, this.settingsPanel);
     this.root.append(column, this.page.root);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {
@@ -143,6 +183,9 @@ export class Menu {
     this.startButton.textContent = mode === 'title' ? 'Start' : 'Resume';
     if (this.actions.place === 'sound') this.restartButton.textContent = 'Back to start mark';
     this.restartButton.hidden = this.filmButton.hidden = mode === 'title';
+    this.slate.hidden = !this.actions.slate || mode !== 'title';
+    this.scenes.hidden = true;
+    this.scenesButton.setAttribute('aria-expanded', 'false');
     this.toggleSettings(false);
     this.startButton.focus({ preventScroll: true });
   }
@@ -186,6 +229,15 @@ export class Menu {
   }
 
   private buildSettings() {
+    const line = el('label', 'row'), choice = el('select');
+    for (const [id, name] of Object.entries(DIFFICULTIES)) choice.append(Object.assign(el('option', '', name), { value: id }));
+    this.refreshers.push(() => (choice.value = this.settings.difficulty));
+    choice.addEventListener('change', () => {
+      this.settings.difficulty = choice.value as Difficulty;
+      this.actions.settingsChanged();
+    });
+    line.append(el('span', '', 'Difficulty'), choice);
+    this.settingsPanel.append(line);
     for (const row of ROWS) {
       const line = el('label', 'row');
       line.append(el('span', '', row.label));

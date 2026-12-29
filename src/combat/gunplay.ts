@@ -563,7 +563,7 @@ export class Gunplay {
     const { posture, breaks } = item.weapon.thrown;
     const damage = f !== this.fight.mara ? item.weapon.thug?.damage ?? item.weapon.thrown.damage : item.weapon.thrown.damage;
     const at = { x: foe.x - Math.sin(angle) * 0.16, y: item.p.y, z: foe.z - Math.cos(angle) * 0.16 };
-    if (breaks) this.shatter(item);
+    if (breaks) this.shatter(item, f);
     else if (light) item.pinTo(foe.animator.rig.joints[y > 1.05 ? 'chest' : 'hips'].bone, item.v);
     else {
       // It bounces up off him, high enough to catch again.
@@ -576,14 +576,20 @@ export class Gunplay {
     item.aimed = null;
   }
 
-  private knock(item: Item, speed: number) {
-    if (item.weapon.thrown.breaks && speed > 5) return this.shatter(item);
+  private knock(item: Item, speed: number, thrower = item.thrower) {
+    if (item.weapon.thrown.breaks && speed > (item.weapon.thrown.scalds ? 2 : 5)) return this.shatter(item, thrower);
     if (item.stuck) return this.fight.emit({ type: 'stick', who: this.fight.mara, item, strength: speed, x: item.p.x, y: item.p.y, z: item.p.z });
     this.fight.emit({ type: 'clatter', who: this.fight.mara, item, strength: speed, x: item.p.x, y: item.p.y, z: item.p.z });
   }
-  private shatter(item: Item) {
+  /** A pot that is knocked over where it stands. */
+  spill(item: Item, at: Spot) {
+    item.p.set(at.x, at.y, at.z);
+    this.shatter(item);
+  }
+  private shatter(item: Item, thrower: Fighter | null = null) {
     item.gone = true;
     item.state = 'rest';
+    if (item.weapon.thrown.scalds) return this.fight.heat.splash(item, thrower);
     this.fight.emit({ type: 'shatter', who: this.fight.mara, item, strength: 1, x: item.p.x, y: item.p.y, z: item.p.z });
   }
 }

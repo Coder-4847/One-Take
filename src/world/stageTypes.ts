@@ -38,6 +38,9 @@ export interface Tape {
 /** Gives way in a fight. `at` is the centre of its foot. */
 export interface Breakable { kind: 'table' | 'bottle' | 'bowl' | 'jar'; at: Vec3; size?: Vec3; color: number }
 
+/** Burns whoever is driven into it. `size` is its width and depth. */
+export interface HotSpot { at: Vec3; size: [number, number]; height: number; turn: number }
+
 export type WallName = 'houses' | 'tiles' | 'brick' | 'concrete' | 'panels';
 export type GroundName = 'asphalt' | 'paving' | 'tiles' | 'planks' | 'concrete';
 export type RoofName = 'open' | 'beams' | 'slab' | 'trusses';
@@ -92,6 +95,10 @@ export interface StageData {
   breakables?: Breakable[];
   /** Ways in for the opponents of a take. A stage without doors has one opponent who keeps getting up. */
   doors?: { at: Vec3; facing: number }[];
+  /** Stoves and fires. */
+  hot?: HotSpot[];
+  /** Where she leaves when everybody is down. Without one the last man ends the take. */
+  exit?: Vec3;
   /** How the room around the pieces is built. */
   shell?: 'warehouse' | 'bar' | 'roofs' | 'level';
   /** Half the width and depth between the walls you see, when the bounds lie further out. */

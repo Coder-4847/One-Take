@@ -9,7 +9,7 @@ export interface ItemSpawn { kind: WeaponKind; at: [number, number, number]; tur
 
 const GRAVITY = 12;
 /** Height of the grip above what it lies on. */
-const LIE: Partial<Record<WeaponKind, number>> = { bottle: 0.036, wok: 0.055, shuriken: 0.006 };
+const LIE: Partial<Record<WeaponKind, number>> = { bottle: 0.036, wok: 0.055, shuriken: 0.006, pot: 0.32 };
 const euler = new Euler();
 const step = new Vector3();
 const spinQ = new Quaternion();
@@ -77,7 +77,7 @@ export class Item {
     this.q.setFromEuler(euler.set(0, turn, this.flat ? 0 : Math.PI / 2, 'YXZ'));
   }
   private get flat() {
-    return this.kind === 'shuriken' || this.kind === 'wok';
+    return this.kind === 'shuriken' || this.kind === 'wok' || this.kind === 'pot';
   }
   settleHeight(floor: number) {
     this.p.y = floor + (LIE[this.kind] ?? 0.022);
@@ -150,7 +150,7 @@ export class Item {
         if (world.castRay(new RAPIER.Ray(this.p, step), this.weapon.muzzle + 0.12, true, undefined, GROUPS.groundQuery)) return;
         this.stuck = false;
       }
-      const down = world.castRay(new RAPIER.Ray({ x: this.p.x, y: this.p.y + 0.05, z: this.p.z }, { x: 0, y: -1, z: 0 }), 0.14, true, undefined, GROUPS.groundQuery);
+      const down = world.castRay(new RAPIER.Ray({ x: this.p.x, y: this.p.y + 0.05, z: this.p.z }, { x: 0, y: -1, z: 0 }), this.kind === 'pot' ? 0.56 : 0.14, true, undefined, GROUPS.groundQuery);
       if (!down) {
         this.state = 'air';
         this.v.set(0, 0, 0);

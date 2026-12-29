@@ -84,6 +84,7 @@ export const LIGHT_PARTS = define({
     label: 'Fire barrel', group: 'Light',
     build: (k) => {
       k.pillar([0, 0, 0], 0.3, 0.86, 0x5a3a2a, { sides: 16, surface: 'metal', solid: true });
+      k.hot([0, 0, 0], [0.42, 0.42], 0.9);
       for (const y of [0.02, 0.29, 0.57, 0.83]) k.pillar([0, y, 0], 0.315, 0.035, 0x3a2a24, { sides: 16, surface: 'metal' });
       for (const a of [0.4, 2, 3.6, 5.2]) k.box([Math.sin(a) * 0.3, 0.38, Math.cos(a) * 0.3], [0.07, 0.07, 0.03], 0xff6a1c, undefined, { glow: true, noShadow: true, turn: (a * 180) / Math.PI });
       k.pillar([0, 0.8, 0], 0.26, 0.05, 0xff5a14, { sides: 12, glow: true });

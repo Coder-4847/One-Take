@@ -62,7 +62,7 @@
     {"part":"railing","at":[4.3,0.96,-11.8],"size":[4.2,0,0]},
     {"part":"railing","at":[-2.4,0.96,-11.8],"size":[2.4,0,0]},
     {"part":"shutter","at":[0,0.96,-17],"color":"#8a3a2c","size":[4.4,2.7,0]},
-    {"part":"neon","at":[0,4.6,-17],"text":"THE COLLECTOR","color":"#ff3d2e","size":[0,0.8,0]},
+    {"part":"neon","at":[0,4.6,-17],"text":"CASH LOANS","color":"#ff3d2e","size":[0,0.8,0]},
     {"part":"barrel","at":[-5.4,0.96,-15.8],"kind":"three"},
     {"part":"rack","at":[5.5,0.96,-15],"turn":270,"size":[2.6,2.2,0]},
     {"part":"firebarrel","at":[-3.6,0,-9]},

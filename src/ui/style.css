@@ -188,3 +188,40 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .cut .again { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; margin-top: 10px; }
 .cut .again span { display: flex; align-items: center; gap: 9px; }
 @media (max-width: 700px) { .graphics .row { grid-template-columns: 1fr 104px 40px; gap: 10px; min-height: 48px; line-height: 1.1; } .presets button { padding: 8px 10px 10px; font-size: 20px; }  .menu { background: rgb(12 15 18 / 0.68); } }
+
+/* The story: what is said, what to try, and where to go. */
+.story { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; pointer-events: none; text-shadow: 0 1px 6px rgb(0 0 0 / 0.9); }
+.story.on { opacity: 1; }
+.story .caption { position: absolute; left: 50%; bottom: 7vh; width: max-content; max-width: min(720px, 86vw); transform: translateX(-50%); text-align: center; font-size: 27px; line-height: 1.2; opacity: 0; transition: opacity 0.2s; }
+.story .caption.on { opacity: 1; }
+.story .caption b { display: block; font-size: 19px; font-weight: 600; color: var(--accent); }
+.story .goal { position: absolute; left: clamp(18px, 4vw, 64px); top: clamp(16px, 4vh, 40px); font-size: 25px; font-weight: 600; opacity: 0; transition: opacity 0.4s; }
+.story .goal.on { opacity: 1; }
+.story .lesson { position: absolute; left: clamp(18px, 4vw, 64px); top: calc(clamp(16px, 4vh, 40px) + 40px); max-width: min(330px, 70vw); font-size: 22px; line-height: 1.2; padding: 10px 14px 12px; background: rgb(12 15 18 / 0.66); opacity: 0; transition: opacity 0.2s, background 0.2s; }
+.story .lesson.on { opacity: 1; }
+.story .lesson kbd { display: inline-block; margin-right: 6px; }
+.story .lesson span { display: block; margin-top: 8px; }
+.story .lesson.done { background: rgb(38 92 62 / 0.9); }
+.story .way { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; opacity: 0; transition: opacity 0.3s; }
+.story .way.on { opacity: 1; }
+.story .way::before { content: ''; position: absolute; inset: 2px; background: #4fe08a; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); transform: rotate(var(--to, 180deg)); filter: drop-shadow(0 1px 3px #000); }
+.story .way span { position: absolute; left: 50%; top: -28px; transform: translateX(-50%); font-size: 19px; white-space: nowrap; }
+.story .way.edge span { top: 26px; }
+.bars.thug .name { display: flex; justify-content: center; margin-bottom: 5px; font-size: 23px; font-weight: 600; line-height: 1; text-shadow: 0 1px 5px rgb(0 0 0 / 0.8); }
+.bars.thug .name[hidden] { display: none; }
+.bars.thug.boss { width: min(560px, 70vw); }
+.slate-card { margin: 0 0 18px; max-width: 400px; }
+.slate-card h2 { margin: 0 0 8px; font-size: 40px; font-weight: 600; line-height: 1; }
+.slate-card p { margin: 0; font-size: 21px; line-height: 1.35; color: var(--paper); }
+.slate-card .where { margin-bottom: 6px; color: var(--accent); }
+.slate-card[hidden] { display: none; }
+.menu .scenes { width: 100%; margin: 4px 0 8px; }
+.menu .scenes button { width: 100%; display: grid; grid-template-columns: 32px 1fr auto; gap: 8px; font-size: 22px; padding: 8px 12px 10px 16px; margin: 0 0 0 -16px; }
+.menu .scenes button:disabled { opacity: 0.42; cursor: default; }
+.menu .scenes button[aria-current='true'] { color: var(--accent); }
+.menu .scenes b { font-weight: 600; }
+.menu .places[hidden], .menu .scenes[hidden] { display: none; }
+.column > * { flex-shrink: 0; }
+.menu.told h1 { font-size: clamp(44px, 9vh, 92px); margin-bottom: 18px; }
+.menu.told .column > button:not(.primary) { font-size: 23px; padding-top: 8px; padding-bottom: 10px; }
+@media (max-width: 700px), (max-height: 560px) { .story .caption { font-size: 22px; } .story .lesson { font-size: 19px; max-width: 250px; } .slate-card h2 { font-size: 32px; } .slate-card p { font-size: 19px; } }

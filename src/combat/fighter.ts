@@ -120,7 +120,7 @@ export class Fighter {
   }
 
   attack(name: MoveName, aim: number, power = 1) {
-    this.enter('attack', MOVES[name].clip, { fade: name.startsWith('thug') ? 0.14 : 0.07 });
+    this.enter('attack', MOVES[name].clip, { fade: /^(thug|pole)/.test(name) ? 0.14 : 0.07 });
     this.moveName = name;
     this.aim = aim;
     this.power = power;
@@ -164,7 +164,7 @@ export class Fighter {
     const style = this.melee?.style;
     if (!style) return clip;
     if (style === 'shield') return clip === 'parry' ? 'shieldParry' : 'shieldBlock';
-    return `${style === 'katana' ? 'katana' : 'club'}${clip === 'parry' ? 'Parry' : 'Block'}`;
+    return `${style === 'katana' || style === 'staff' ? style : 'club'}${clip === 'parry' ? 'Parry' : 'Block'}`;
   }
 
   /** Behind a shield that is up. It is not while he strikes, or when he has lost his balance. */

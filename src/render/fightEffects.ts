@@ -22,6 +22,7 @@ interface Flash { mesh: THREE.Mesh; age: number; life: number; from: number; to:
 interface Beam { stay: boolean; color: THREE.Color; mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; from: THREE.Vector3; to: THREE.Vector3; age: number; life: number; width: number }
 
 const BITS = 560;
+const FLAME = new THREE.Color(0xff7a24), SOUP = new THREE.Color(0xe0964a);
 const HIT = new THREE.Color(0xfff0d2), PARRY = new THREE.Color(0xffc65a), DUST = new THREE.Color(0x8d8478), DANGER = new THREE.Color(0xff3b1f);
 const MUZZLE = new THREE.Color(0xffd08a), BRASS = new THREE.Color(0xd9a441), GLASS = new THREE.Color(0x6fae7a), SIGHT = new THREE.Color(0x7fe3ff), LOCKED = new THREE.Color(0xffffff);
 const VOLT = new THREE.Color(0x6fd0ff);
@@ -320,6 +321,18 @@ export class FightEffects {
   shatter(at: { x: number; y: number; z: number }) {
     this.flash('hit', at, HIT, 0.1, 0.3, 0.08);
     this.burst(26, at, 0, { speed: 4.2, spread: 2.2, up: 0.7, size: 0.017, life: 0.7, color: GLASS, gravity: 12, drag: 1 });
+  }
+  /** Somebody touches a stove or a fire. */
+  scorch(at: { x: number; y: number; z: number }) {
+    this.flash('hit', at, FLAME, 0.14, 0.42, 0.16);
+    this.burst(30, at, 0, { speed: 3.4, spread: 2.2, up: 1.5, size: 0.011, life: 0.9, color: FLAME, gravity: 3, drag: 1.8, hot: 2.2 });
+    this.puffs.add(7, at, { speed: 0.9, spread: 0.6, up: 1, from: 0.2, to: 0.9, life: 1.2, thick: 0.5, hue: 0x4a4038, rise: 0.8 });
+  }
+  /** A pot bursts: soup, steam, and a wet ring as wide as it reaches. */
+  scald(at: { x: number; y: number; z: number }, reach: number) {
+    this.flash('wave', { ...at, y: at.y + 0.1 }, SOUP, 0.2, reach * 0.42, 0.2);
+    this.burst(46, at, 0, { speed: 2.2 + reach * 1.6, spread: 2.2, up: 1.1, size: 0.015, life: 0.7, color: SOUP, gravity: 11, drag: 1 });
+    this.puffs.add(18, { ...at, y: at.y + 0.2 }, { speed: reach * 1.1, spread: 0.6, up: 0.5, from: 0.3, to: 1.3, life: 1.7, thick: 0.6, hue: 0xe6dccb, rise: 0.7 });
   }
   /** Splinters and dust where a table was. */
   timber(at: { x: number; y: number; z: number }, angle: number) {

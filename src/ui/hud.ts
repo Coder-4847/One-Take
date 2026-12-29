@@ -37,9 +37,10 @@ export class Hud {
     this.remaining = VISIBLE_SECONDS;
   }
 
-  update(dt: number, playing: boolean, needsMouse: boolean) {
+  /** On pause all controls can be read. */
+  update(dt: number, playing: boolean, needsMouse: boolean, paused = false) {
     if (playing) this.remaining = Math.max(0, this.remaining - dt);
-    this.hints.classList.toggle('on', playing && this.remaining > 0);
+    this.hints.classList.toggle('on', paused || (playing && this.remaining > 0));
     this.notice.classList.toggle('on', playing && needsMouse);
   }
 }

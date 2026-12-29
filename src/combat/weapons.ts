@@ -8,7 +8,7 @@ export type WeaponKind =
   | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun'
   | 'laserpistol' | 'laserrifle'
   | 'knife' | 'katana' | 'baton' | 'wok' | 'shield'
-  | 'shuriken' | 'bottle';
+  | 'pole' | 'shuriken' | 'bottle' | 'pot';
 
 export interface Shot {
   /** Per trigger pull, up close and beyond `far` metres. */
@@ -40,7 +40,7 @@ export interface Shot {
 }
 
 /** Which set of moves a hand weapon is used with. */
-export type Style = 'katana' | 'knife' | 'club' | 'shield';
+export type Style = 'katana' | 'knife' | 'club' | 'shield' | 'staff';
 
 export interface Melee {
   style: Style;
@@ -71,7 +71,7 @@ export interface Weapon {
   /** Height of the barrel above the grip. */
   bore: number;
   /** What it does when thrown at someone. */
-  thrown: { damage: number; posture: number; breaks?: boolean; sticks?: boolean; light?: boolean; speed?: number };
+  thrown: { damage: number; posture: number; breaks?: boolean; /** Bursts and burns everyone this close, in metres. */ scalds?: number; sticks?: boolean; light?: boolean; speed?: number };
   /** Several in one hand, thrown one by one. */
   stack?: boolean;
   /** Rounds in the thug's copy, shots per attack, and damage of each to Mara. */
@@ -153,10 +153,16 @@ export const WEAPONS: Record<WeaponKind, Weapon> = {
     thrown: { damage: 11, posture: 15, sticks: true, light: true, speed: 24 },
     thug: { ammo: 9, burst: 1, interval: 0, damage: 9, reaction: 'body' },
   },
+  pole: {
+    name: 'Bamboo pole', ammo: 26, muzzle: 0.98, bore: 0,
+    melee: { style: 'staff', length: 0.5, force: 1, heft: 1.2, edge: [0.35, 0.98], trail: 0xe8dcae, sound: 'club' },
+    thrown: { damage: 16, posture: 40, speed: 15 },
+  },
+  pot: { name: 'Boiling pot', ammo: 0, muzzle: 0.2, bore: 0, thrown: { damage: 12, posture: 50, breaks: true, scalds: 1.9, speed: 11 } },
   bottle: { name: 'Bottle', ammo: 0, muzzle: 0.2, bore: 0, thrown: { damage: 8, posture: 45, breaks: true } },
 };
 
 /** What the thug brings, round after round. */
 export const ROUNDS: (WeaponKind | null)[] = [
-  'pistol', null, 'shotgun', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'shield', 'revolver',
+  'pistol', null, 'shotgun', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'shield', 'pole', 'revolver',
 ];

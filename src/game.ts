@@ -54,6 +54,10 @@ import { buildPropMeshes, buildStageMesh } from './render/stageMesh';
 import type { PoseEditor } from './editor/poseEditor';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
+import { StoryHud, type StoryView } from './ui/storyHud';
+import { chapterOf, findScene, SCENES, sceneAfter } from './story/chapters';
+import { easeOf, HEAL, Progress } from './story/progress';
+import { ScenePlay } from './story/scenePlay';
 import { TuningPanel } from './ui/tuningPanel';
 
 /** The most opponents on the stage at the same time. */
@@ -73,10 +77,15 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const params = new URLSearchParams(location.search);
   const settings = loadSettings();
   const store = new LevelStore(safeStorage());
-  const level = shared ?? findLevel(params.get('stage') ?? '', store);
-  const place = shared ? 'shared' : level || ['bar', 'sound'].includes(params.get('stage') ?? '') ? params.get('stage')! : 'roofs';
+  const progress = new Progress(safeStorage());
+  // Without an address the story goes on where she stopped.
+  const asked = params.get('stage'), scene = shared || asked !== null ? null : (findScene(params.get('scene')) ?? progress.next);
+  const name = scene?.stage ?? asked ?? '';
+  const level = shared ?? findLevel(name, store);
+  const place = shared ? 'shared' : level || ['bar', 'sound'].includes(name) ? name : 'roofs';
   const training = place === 'sound';
-  const stage = level ? buildLevel(level) : training ? SOUNDSTAGE : place === 'bar' ? NOODLE_BAR : ROOFTOPS;
+  const built = level ? buildLevel(level) : training ? SOUNDSTAGE : place === 'bar' ? NOODLE_BAR : ROOFTOPS;
+  const stage = scene?.men ? { ...built, groups: scene.men.map((men, i) => ({ men: [...men], post: built.posts?.[i] })) } : built;
   const view = new Stage3D(canvas, params.get('renderer') === 'webgl', stage.mood);
   await view.init(settings.graphics);
   if (!settings.chosen) {
@@ -128,7 +137,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     men,
     items: stage.items, rounds: ROUNDS, doors: stage.doors, posts: stage.posts, zips: stage.zips, pit: stage.pit, shuffle: Math.random,
     breakables: stage.breakables && new Breakables(world, stage),
-    groups: stage.groups, nav,
+    groups: stage.groups, nav, hot: stage.hot, exit: stage.exit,
   });
   const { take, breakables } = fight;
   const weapons = new WeaponMeshes();
@@ -152,8 +161,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   }) : []);
   const recorder = new Recorder([body, ...(take ? [...crew.values()].map((a) => a.rig) : thugs.map((t) => t.animator.rig))], propMeshes);
   // What is seen and heard is written down on its way. Warnings are left out, a film does not need them.
-  const effects = recorder.tape(new FightEffects(), ['hit', 'cut', 'volt', 'deflect', 'block', 'parry', 'shot', 'laser', 'gather', 'shatter', 'timber', 'crockery', 'catch', 'clatter', 'trail', 'slash', 'shock', 'charge', 'dust']);
-  sounds = recorder.tape(new FightSounds(), ['swing', 'hit', 'charge', 'leap', 'finish', 'crack', 'block', 'parry', 'slam', 'break', 'shot', 'slash', 'strike', 'deflect', 'stick', 'flick', 'snap', 'draw', 'fill', 'take', 'clatter', 'shatter', 'timber', 'crockery', 'parkour', 'ride', 'step']);
+  const effects = recorder.tape(new FightEffects(), ['hit', 'cut', 'volt', 'deflect', 'block', 'parry', 'shot', 'laser', 'gather', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'catch', 'clatter', 'trail', 'slash', 'shock', 'charge', 'dust']);
+  sounds = recorder.tape(new FightSounds(), ['swing', 'hit', 'charge', 'leap', 'finish', 'crack', 'block', 'parry', 'slam', 'break', 'shot', 'slash', 'strike', 'deflect', 'stick', 'flick', 'snap', 'draw', 'fill', 'take', 'clatter', 'shatter', 'timber', 'crockery', 'scorch', 'scald', 'parkour', 'ride', 'step']);
   sounds.volume = settings.volume;
   view.scene.add(buildStageMesh(stage), body.root, ...(take ? [] : thugs.map((t) => t.animator.rig.root)), effects.group, weapons.group, ...propMeshes);
 
@@ -181,7 +190,15 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
   const input = new Input(canvas);
   const hud = new Hud(ui);
-  const fightHud = new FightHud(ui, stage.shell === 'roofs' ? 'roofs' : '');
+  const fightHud = new FightHud(ui, scene ? `scene-${scene.id}` : place === 'bar' ? '' : place);
+  const storyHud = new StoryHud(ui);
+  const story = scene && new ScenePlay(fight, scene);
+  /** A lost take counts once, for the quiet help in the next one. */
+  let counted = false;
+  const setEase = () => {
+    fight.ease = easeOf(settings.difficulty, scene ? progress.defeats[scene.id] ?? 0 : 0);
+    if (scene) fight.heal = HEAL[settings.difficulty];
+  };
   const focusHud = new FocusHud(ui, fightHud.corner);
   const crowdHud = new CrowdHud(ui, MOST);
   const weaponHud = new WeaponHud(ui);
@@ -272,6 +289,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   fight.onEvent = (e: FightEvent) => {
     const side = 'angle' in e ? -Math.cos(rig.yaw) * Math.sin(e.angle) + Math.sin(rig.yaw) * Math.cos(e.angle) : 0;
     quiet = 0;
+    story?.on(e);
     recorder.note(e, mara, { name: fight.stunt.name, finisher: !!fight.stunt.duet?.finisher });
     if (e.type === 'hit') knock(e.x, e.z, clamp(e.move.damage / 22, 0.15, 0.9));
     else if (e.type === 'slam') knock(e.x, e.z, clamp(e.strength / 7, 0.2, 1));
@@ -402,6 +420,22 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         sounds.shatter();
         effects.shatter(e);
         break;
+      case 'burn':
+        effects.scorch(e);
+        sounds.scorch();
+        flow.hit(0.05, !!fight.stunt.name);
+        rig.kick(0, 0.8, 1.2);
+        break;
+      case 'spill':
+        effects.scald(e, e.strength);
+        sounds.scald();
+        knock(e.x, e.z, 0.8);
+        break;
+      case 'phase':
+        flow.slowMotion(0.9);
+        rig.kick(0, 0.4, 2.4);
+        sounds.finish();
+        break;
       case 'block':
         flow.hit(0.045);
         shaken = e.who;
@@ -475,7 +509,11 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   /** Takes since the page was opened, for the slate. */
   let takes = 0;
   const restart = () => {
+    story?.reset(takes === 0);
+    counted = false;
+    view.alarm = 0;
     fight.reset();
+    setEase();
     recorder.clear();
     takes++;
     entered = 0;
@@ -521,7 +559,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     if (mode === 'title') {
       introFrom = titleShot(pose, time, stage.titleSide);
       intro = 0;
-      hud.showHints();
+      // The story teaches one thing at a time. All controls are on the pause screen.
+      if (!scene) hud.showHints();
     }
     mode = 'playing';
     jumpArmed = false;
@@ -694,7 +733,24 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     else menu.show('title');
   };
 
+  const go = (change: Record<string, string>) => {
+    const next = new URLSearchParams(location.search);
+    for (const k of ['stage', 'scene', 'from']) next.delete(k);
+    for (const [k, v] of Object.entries(change)) next.set(k, v);
+    location.assign(`${location.pathname}?${next}`);
+  };
+  /** From the end card of a scene that was won. */
+  const goOn = () => {
+    const next = sceneAfter(scene!);
+    go(next ? { scene: next.id } : {});
+  };
   const menu = new Menu(ui, settings, {
+    slate: scene && {
+      scene: scene.id, title: scene.title, lead: scene.lead,
+      chapter: `Chapter ${chapterOf(scene).number}: ${chapterOf(scene).title}. Scene ${chapterOf(scene).scenes.indexOf(scene) + 1} of ${chapterOf(scene).scenes.length}`,
+    },
+    scenes: SCENES.map((s) => ({ id: s.id, title: s.title, grade: progress.won[s.id]?.grade ?? null, open: progress.open(s) })),
+    toScene: (id) => go({ scene: id }),
     start: play,
     restart: () => {
       restart();
@@ -702,12 +758,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     },
     film: () => openFilm(),
     editor: () => void openEditor(),
-    stage: (to) => {
-      const next = new URLSearchParams(location.search);
-      next.set('stage', to);
-      next.delete('from');
-      location.assign(`${location.pathname}?${next}`);
-    },
+    stage: (to) => go({ stage: to }),
     opponents: training ? men : null,
     setOpponents: (n) => {
       fight.men = n;
@@ -724,6 +775,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     settingsChanged: () => {
       saveSettings(settings);
       sounds.volume = settings.volume;
+      setEase();
     },
     graphicsChanged: () => {
       saveSettings(settings);
@@ -800,6 +852,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const tick = (dt: number) => {
     props.forEach((b, i) => (propPrevious[i] = { p: b.translation(), r: b.rotation() }));
     fight.tick(dt, command);
+    story?.tick(dt);
     command.light = command.heavy = command.dodge = command.parry = command.shoot = command.grab = command.jump = command.slide = false;
     world.step();
     if (player.current.y < -5) restart();
@@ -831,7 +884,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     out.charge = f.charge === null ? 0 : 0.35 + f.charge * 0.65;
     const w = f.held?.weapon;
     out.hold = f.held && w && f.held.join > 0.35
-      ? { long: !!w.long, fore: w.fore ?? 0, gun: !!w.shot, low: w.melee?.style === 'katana', shield: w.melee?.style === 'shield', aiming: f.aiming > 0 && f.armedOrSpent, close: f.toward(foe).distance < COMBAT.pointBlank && foe.standing, yaw: angleDelta(out.facing, f.gunYaw), pitch: f.gunPitch }
+      ? { long: !!w.long, fore: w.fore ?? 0, gun: !!w.shot, low: w.melee?.style === 'katana' || w.melee?.style === 'staff', shield: w.melee?.style === 'shield', aiming: f.aiming > 0 && f.armedOrSpent, close: f.toward(foe).distance < COMBAT.pointBlank && foe.standing, yaw: angleDelta(out.facing, f.gunYaw), pitch: f.gunPitch }
       : null;
     out.guard = !out.owned && (f.intent.face !== undefined || f.acting);
     // In a fight both keep their eyes on each other.
@@ -996,6 +1049,20 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       return { x: ((point.x + 1) / 2) * canvas.clientWidth, y: ((1 - point.y) / 2) * canvas.clientHeight, part: p.part, chosen: p === nearest };
     });
   };
+  const boss = () => fight.foes.find((f) => f.present && f.role?.phases) ?? null;
+  /** Where the arrow of the story stands: over its goal, or at the edge of the picture. */
+  const wayMark = (cam: typeof view.camera): StoryView['way'] => {
+    const to = mode === 'playing' && !fight.stunt.name && quiet > 1.2 ? story?.way : null;
+    if (!to) return null;
+    cam.updateMatrixWorld();
+    point.set(...to).applyMatrix4(cam.matrixWorldInverse);
+    const behind = point.z > 0, w = canvas.clientWidth, h = canvas.clientHeight, side = Math.atan2(point.x, -point.z);
+    point.set(...to).project(cam);
+    const x = ((point.x + 1) / 2) * w, y = ((1 - point.y) / 2) * h, metres = Math.hypot(to[0] - mara.x, to[2] - mara.z);
+    if (!behind && x > 60 && x < w - 60 && y > 60 && y < h - 60) return { x, y, metres, edge: null };
+    const kx = Math.sin(side), ky = -Math.cos(side), reach = Math.min((w / 2 - 60) / Math.max(Math.abs(kx), 1e-3), (h / 2 - 90) / Math.max(Math.abs(ky), 1e-3));
+    return { x: w / 2 + kx * reach, y: h / 2 + ky * reach, metres, edge: (side * 180) / Math.PI };
+  };
   const frame = (dt: number) => {
     time += dt;
     input.poll();
@@ -1025,7 +1092,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       }, dt);
       if (mara.state === 'dead' || fightHud.over) {
         if (fightHud.over && input.wasPressed('grab')) return openFilm();
-        if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) restart();
+        if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) {
+          if (scene && take?.won && !input.wasPressed('heavy')) return goOn();
+          restart();
+        }
       } else readCommand();
       // Hit-stop, then slow motion that eases back to full speed.
       flow.pace = fight.focus.pace;
@@ -1108,7 +1178,17 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
     // Sparks fly a little even while the bodies are frozen.
     effects.update(mode === 'playing' ? Math.max(gameDt, dt * 0.35) : 0, cam);
-    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], onEnd: sounds.verdict.bind(sounds) });
+    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: sceneAfter(scene)?.title ?? null, ending: chapterOf(scene).ending } : undefined, onEnd: (won, result) => {
+      sounds.verdict(won);
+      if (scene && won) progress.finish(scene, { grade: result.grade, points: result.points });
+    } });
+    if (scene && mara.state === 'dead' && !counted) {
+      counted = true;
+      progress.fail(scene);
+    }
+    const red = (boss()?.phase ?? 0) >= 2 && !take?.won ? 1 : 0;
+    view.alarm = damp(view.alarm, red * (0.8 + Math.sin(time * 3.2) * 0.2), 0.25, dt);
+    if (story) storyHud.update(dt, { playing: mode === 'playing' && !fightHud.over && !fight.stunt.duet?.finisher, caption: story.caption, lesson: story.lessons.current, done: story.lessons.done, goal: story.goal, device: input.device, way: wayMark(cam) });
     let target: { x: number; y: number; locked: boolean } | null = null;
     if (mode === 'playing' && mara.held && mara.state !== 'dead') {
       const { locked } = fight.guns;
@@ -1124,7 +1204,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     weaponHud.update(mode === 'playing' && !fightHud.over, mara, mode === 'playing' && !fight.focus.on ? (fight.finishable ? { kind: 'finish', item: null } : offer()) : null, fight.stunt.name || fight.focus.on ? null : target, input.device);
     flowHud.update(dt, mode === 'playing' && !fightHud.over, fight.parkour.links);
     if (mode === 'playing' && fight.parkour.kind) sounds.ride(fight.parkour.kind, player.speed, dt);
-    hud.update(dt, mode === 'playing' && !fightHud.over, input.device === 'keyboard' && !input.locked && !tuning.open);
+    hud.update(dt, mode === 'playing' && !fightHud.over, input.device === 'keyboard' && !input.locked && !tuning.open, mode === 'paused');
     const now = performance.now(), real = (now - lastFrame) / 1000;
     lastFrame = now;
     if (settings.graphics.steady && steady.update(real)) view.setShare(steady.share);
@@ -1148,7 +1228,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   // The place without its people is what metal and puddles mirror.
   if (settings.graphics.surroundings || settings.graphics.reflections) view.photograph({ x: spawn.x, y: spawn.y + 1.7, z: spawn.z }, [body.root, effects.group, weapons.group, ...[...crew.values()].map((a) => a.rig.root)]);
 
-  return { settings, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
+  return { story, scene, progress, settings, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;

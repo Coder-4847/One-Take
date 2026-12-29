@@ -53,12 +53,14 @@ export type MoveName =
   | 'knifeSlash' | 'knifeBack' | 'knifeStab' | 'knifeSpin' | 'knifeLunge'
   | 'clubSwing' | 'clubBack' | 'clubLow' | 'clubUp' | 'clubOver'
   | 'shieldBash' | 'shieldEdge' | 'shieldSlam' | 'shieldRush'
+  | 'staffSwing' | 'staffBack' | 'staffLow' | 'staffSpin' | 'staffOver' | 'staffThrust' | 'staffVault'
   | 'aimHead' | 'aimHand' | 'aimLeg'
   | ThugMove;
 export type ThugMove =
   | 'thugStraight' | 'thugSwing' | 'thugKick' | 'thugShoot' | 'thugHook' | 'thugElbow' | 'thugBody' | 'thugKnee' | 'thugUpper'
   | 'thugBack' | 'thugLow' | 'thugPush' | 'thugRound' | 'thugLeap' | 'thugSweep'
-  | 'thugSlash' | 'thugBackSlash' | 'thugChop' | 'thugStab' | 'thugFlick' | 'thugBash' | 'thugCharge';
+  | 'thugSlash' | 'thugBackSlash' | 'thugChop' | 'thugStab' | 'thugFlick' | 'thugBash' | 'thugCharge'
+  | 'poleSwing' | 'poleBack' | 'poleSweep' | 'poleThrust' | 'poleSlam';
 
 /**
  * How a string can begin, by where the stick points compared with the opponent. The first one that
@@ -88,9 +90,13 @@ export const ARMED_OPENERS: Record<Style, Openers> = {
     light: { none: ['shieldBash', 'shieldEdge'], toward: ['shieldBash', 'shieldEdge'], side: ['shieldEdge', 'shieldBash'], away: ['shieldEdge', 'shieldBash'] },
     heavy: { none: ['shieldSlam', 'pushkick'], toward: ['shieldSlam', 'pushkick'], side: ['legkick', 'shieldSlam'], away: ['pushkick', 'shieldSlam'] },
   },
+  staff: {
+    light: { none: ['staffSwing', 'staffThrust'], toward: ['staffThrust', 'staffSwing'], side: ['staffBack', 'staffSwing'], away: ['staffBack', 'staffSwing'] },
+    heavy: { none: ['staffOver', 'staffLow'], toward: ['staffOver', 'staffLow'], side: ['staffLow', 'staffSpin'], away: ['staffSpin', 'pushkick'] },
+  },
 };
 /** Out of a sprint. Without an entry she leaps as she does with empty hands. */
-export const ARMED_RUN: Partial<Record<Style, MoveName>> = { katana: 'katanaDash', shield: 'shieldRush' };
+export const ARMED_RUN: Partial<Record<Style, MoveName>> = { katana: 'katanaDash', shield: 'shieldRush', staff: 'staffVault' };
 
 /**
  * What the thug strings together. `far` ones start outside arm's length and close the distance.
@@ -141,6 +147,19 @@ export const ARMED_STRINGS: ThugString[] = [
   { moves: ['thugStab'], far: true, weight: 1.4 },
   { moves: ['thugChop'], far: true },
   { moves: ['thugPush', 'thugSlash'], far: true },
+];
+
+/** With a long pole he keeps her at its end. Inside it he only has a shove. The leg sweep cannot be blocked. */
+export const POLE_STRINGS: ThugString[] = [
+  { moves: ['poleSwing', 'poleBack'], weight: 1.4 },
+  { moves: ['poleBack'] },
+  { moves: ['poleSwing', 'poleSweep'], weight: 1.2 },
+  { moves: ['poleSweep'] },
+  { moves: ['poleSlam'] },
+  { moves: ['thugPush'], weight: 0.8 },
+  { moves: ['poleThrust'], far: true, weight: 1.6 },
+  { moves: ['poleThrust', 'poleSwing'], far: true },
+  { moves: ['poleSlam'], far: true, weight: 0.7 },
 ];
 
 /** Behind a shield he shoves and rams. Each one opens him for a moment. */
@@ -216,6 +235,15 @@ export const MOVES: Record<MoveName, Move> = {
   shieldSlam: { clip: 'shieldSlam', armed: true, damage: 17, posture: 32, range: 0.86, reach: 1.4, arc: 80, lunge: 1.8, reaction: 'down', push: 2, lift: 1, side: 1, height: 'high', stop: 0.16, heavy: true, next: {} },
   shieldRush: { clip: 'shieldRush', armed: true, damage: 14, posture: 40, range: 0.86, reach: 1.6, arc: 150, lunge: 4, reaction: 'down', push: 8, lift: 2.4, side: 1, height: 'mid', stop: 0.15, heavy: true, leap: true, next: { light: 'shieldEdge', heavy: 'shieldSlam' } },
 
+  // Pole: wide circles that catch everybody, a sweep along the floor, and a kick swung over its end.
+  staffSwing: { clip: 'staffSwing', armed: true, damage: 9, posture: 14, range: 0.9, reach: 1.45, arc: 150, lunge: 1.7, reaction: 'turn', push: 3.4, lift: 0, side: 1, height: 'high', stop: 0.085, next: { light: 'staffBack', heavy: 'staffLow' } },
+  staffBack: { clip: 'staffBack', armed: true, damage: 10, posture: 15, range: 0.9, reach: 1.45, arc: 160, lunge: 1.5, reaction: 'body', push: 3.4, lift: 0, side: -1, height: 'mid', stop: 0.09, next: { light: 'staffThrust', heavy: 'staffOver' } },
+  staffThrust: { clip: 'staffThrust', armed: true, damage: 13, posture: 20, range: 1.0, reach: 1.7, arc: 46, lunge: 2.2, reaction: 'stagger', push: 6.4, lift: 0, side: 1, height: 'mid', stop: 0.11, heavy: true, next: { light: 'staffSpin', heavy: 'staffLow' } },
+  staffLow: { clip: 'staffLow', armed: true, damage: 11, posture: 24, range: 0.9, reach: 1.45, arc: 180, lunge: 1.5, reaction: 'down', push: 2, lift: 1.6, side: 1, height: 'low', stop: 0.12, heavy: true, next: { light: 'staffBack', heavy: 'staffOver' } },
+  staffSpin: { clip: 'staffSpin', armed: true, damage: 18, posture: 28, range: 0.9, reach: 1.55, arc: 330, lunge: 1.4, reaction: 'down', push: 7, lift: 2.2, side: 1, height: 'mid', stop: 0.15, heavy: true, next: {} },
+  staffOver: { clip: 'staffOver', armed: true, damage: 18, posture: 36, range: 0.94, reach: 1.5, arc: 50, lunge: 1.9, reaction: 'down', push: 2, lift: 0.8, side: 1, height: 'high', stop: 0.16, heavy: true, next: { light: 'staffSwing', heavy: 'staffSpin' } },
+  staffVault: { clip: 'staffVault', damage: 19, posture: 38, range: 1.06, reach: 1.8, arc: 90, lunge: 4, reaction: 'down', push: 9, lift: 2.8, side: 1, height: 'mid', stop: 0.17, heavy: true, leap: true, limb: 'footR', next: { light: 'staffBack', heavy: 'staffLow' } },
+
   // In Focus. A palm under the chin, a kick that empties his hand, a heel against the knee.
   aimHead: { clip: 'aimHead', aimed: 'head', damage: 20, posture: 70, range: 0.8, reach: 1.7, arc: 160, lunge: 3.8, reaction: 'stagger', push: 3, lift: 0, side: 1, height: 'high', stop: 0.15, heavy: true, unblockable: true, leap: true, limb: 'handR', next: { light: 'elbow', heavy: 'axekick' } },
   aimHand: { clip: 'aimHand', aimed: 'hand', damage: 10, posture: 34, range: 0.98, reach: 1.8, arc: 160, lunge: 3.6, reaction: 'turn', push: 2.2, lift: 0, side: -1, height: 'mid', stop: 0.13, heavy: true, unblockable: true, leap: true, limb: 'footR', next: { light: 'backfist', heavy: 'spinkick' } },
@@ -244,6 +272,12 @@ export const MOVES: Record<MoveName, Move> = {
   // From behind a shield. The charge cannot be blocked.
   thugBash: { clip: 'thugBash', armed: true, damage: 9, posture: 34, range: 0.96, reach: 1.42, arc: 80, lunge: 1.8, reaction: 'stagger', push: 5.2, lift: 0, side: 1, height: 'mid', stop: 0.1, heavy: true, next: {} },
   thugCharge: { clip: 'thugCharge', armed: true, damage: 14, posture: 0, range: 0.9, reach: 1.5, arc: 70, lunge: 4.2, reaction: 'down', push: 6.5, lift: 2, side: 1, height: 'mid', stop: 0.13, heavy: true, leap: true, unblockable: true, next: {} },
+  // The catcher's pole. Long, and slow enough to walk in under.
+  poleSwing: { clip: 'poleSwing', armed: true, damage: 10, posture: 28, range: 0.98, reach: 1.42, arc: 130, lunge: 1.5, reaction: 'turn', push: 3.4, lift: 0, side: 1, height: 'high', stop: 0.09, next: {} },
+  poleBack: { clip: 'poleBack', armed: true, damage: 10, posture: 28, range: 0.98, reach: 1.42, arc: 130, lunge: 1.4, reaction: 'body', push: 3.4, lift: 0, side: -1, height: 'mid', stop: 0.09, next: {} },
+  poleSweep: { clip: 'poleSweep', armed: true, damage: 9, posture: 0, range: 0.98, reach: 1.42, arc: 150, lunge: 1.3, reaction: 'down', push: 1.8, lift: 1.5, side: 1, height: 'low', stop: 0.1, heavy: true, unblockable: true, next: {} },
+  poleThrust: { clip: 'poleThrust', armed: true, damage: 13, posture: 32, range: 1.05, reach: 1.5, arc: 34, lunge: 2.1, reaction: 'stagger', push: 5.4, lift: 0, side: 1, height: 'mid', stop: 0.1, heavy: true, next: {} },
+  poleSlam: { clip: 'poleSlam', armed: true, damage: 16, posture: 44, range: 1, reach: 1.45, arc: 40, lunge: 1.8, reaction: 'stagger', push: 2.6, lift: 0, side: 1, height: 'high', stop: 0.12, heavy: true, next: {} },
   thugFlick: { clip: 'thugFlick', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 1.6, lift: 0, side: 1, height: 'mid', stop: 0.05, effect: 'toss', next: {} },
   thugShoot: { clip: 'thugAim', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 2.4, lift: 0, side: 1, height: 'mid', stop: 0.06, effect: 'shoot', next: {} },
 };

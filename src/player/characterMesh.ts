@@ -99,6 +99,14 @@ export const CREW: Record<LookName, Look> = {
     palette: { skin: 0x9c7258, hair: 0x1c1a1a, jacket: 0x2a3540, jacketDark: 0x1a222a, shirt: 0x12171c, trousers: 0x222b34, belt: 0x0f1215, shoe: 0x16191c, sole: 0x0d0e10, lips: 0x7f5244 },
     build: { shoulders: 0.046, torso: 1.3, arms: 1.42, legs: 1.28, neck: 1.35, head: 1.04, hair: 'helmet', hat: 0x33424f, vest: 0x3f5260, pads: 0x4d6272 },
   },
+  catcher: {
+    palette: { skin: 0xa87a5c, hair: 0x1b1918, jacket: 0x1d8a86, jacketDark: 0x115a5a, shirt: 0xd9d2bd, trousers: 0x2a2d33, belt: 0xd8b04a, shoe: 0x1b1c1f, sole: 0x0f0f11, lips: 0x7f5244 },
+    build: { shoulders: 0.03, torso: 1.16, arms: 1.26, legs: 1.1, neck: 1.25, head: 1.01, hair: 'headband', hat: 0xe0b23c, coat: 0x1d8a86 },
+  },
+  collector: {
+    palette: { skin: 0xb88a70, hair: 0xe9e4da, jacket: 0xe4d8bd, jacketDark: 0xb7a888, shirt: 0x8c1626, trousers: 0x2b2024, belt: 0xc99a3f, shoe: 0x3a1a16, sole: 0x151213, lips: 0x8d5a4a },
+    build: { shoulders: 0.042, torso: 1.24, arms: 1.34, legs: 1.16, neck: 1.32, head: 1.05, hair: 'short', beard: true, coat: 0xe4d8bd, pads: 0xa9803a },
+  },
   shooter: {
     palette: { skin: 0xc89a7a, hair: 0x5b4a3a, jacket: 0x2b4a63, jacketDark: 0x1c3245, shirt: 0xd8d4c8, trousers: 0x23262b, belt: 0x5a3b24, shoe: 0x3b2a1e, sole: 0x141313, lips: 0x9b6552 },
     build: { shoulders: 0.022, torso: 1.12, arms: 1.18, legs: 1.08, neck: 1.2, head: 1.02, hair: 'short', beard: true },

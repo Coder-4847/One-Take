@@ -51,7 +51,7 @@ export interface LevelData {
 
 export const LIMITS = { width: [8, 44], depth: [8, 44], height: [3, 9], groups: 6, men: 4, all: 14, parts: 400, name: 40 } as const;
 export const MEN: Record<ManName, string> = {
-  any: 'Surprise me', cook: 'Cook', porter: 'Porter', runner: 'Runner', blade: 'Sword fighter', shooter: 'Gunman', spotter: 'Rifleman', bruiser: 'Bruiser', guard: 'Shield guard', boss: 'Boss',
+  any: 'Surprise me', cook: 'Cook', porter: 'Porter', runner: 'Runner', blade: 'Sword fighter', shooter: 'Gunman', spotter: 'Rifleman', bruiser: 'Bruiser', guard: 'Shield guard', catcher: 'Catcher', boss: 'Boss', collector: 'The Collector',
 };
 export const WALLS: Record<WallName, string> = { houses: 'Houses', tiles: 'Tiles and plaster', brick: 'Brick', concrete: 'Concrete', panels: 'Wood panels' };
 export const GROUNDS: Record<GroundName, string> = { asphalt: 'Asphalt', paving: 'Paving stones', tiles: 'Tiles', planks: 'Floorboards', concrete: 'Concrete' };

@@ -14,7 +14,7 @@ export type AngleName = (typeof ANGLES)[number];
  * - reachL/R: x, y, z of the wrist, weight 0 to 1, and how far the elbow lifts outward in degrees.
  * - gripL/R: 0 open hand, 1 fist.
  * - blade: x, y, z direction in which a hand weapon points out of the right fist, weight, and roll in degrees.
- * - both: 0 to 1, how much the left hand holds the handle too.
+ * - both: 0 to 1, how much the left hand holds the handle too. What is above 1 is how much further back it holds, in metres, as on a pole.
  */
 export const VALUES = {
   move: [0, 0, 0],

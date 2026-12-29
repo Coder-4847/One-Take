@@ -23,7 +23,8 @@ export const STREET_PARTS = define({
         k.box([x, 1.98, d / 2 + 0.52], [w / stripes + 0.01, 0.2 + (i % 2) * 0.03, 0.02], c);
       }
       if (kind === 'food') {
-        k.pillar([-w * 0.24, 0.96, 0.24], 0.24, 0.34, 0x8b979c, { sides: 14, surface: 'metal' });
+        k.item('pot', [-w * 0.24, 0.96, 0.24], 90);
+        k.hot([w * 0.18, 0, 0.24], [w * 0.38, 0.6], 1.05);
         k.steam([-w * 0.24, 1.25, 0.24], 0.9, 1.6, 0.42, 0xffe0bd);
         k.box([w * 0.18, 0.96, 0.24], [w * 0.38, 0.1, 0.44], DARK, 'metal');
         k.box([w * 0.18, 1.055, 0.24], [w * 0.36, 0.012, 0.4], 0xff5a1c, undefined, { glow: true, noShadow: true });

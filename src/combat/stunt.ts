@@ -200,7 +200,8 @@ export class Stunt {
     };
     if (b.kind === 'shot') this.fight.guns.showpiece(at);
     const last = b.kind === 'release';
-    const damage = last ? b.damage : Math.min(b.damage, thug.health - 1);
+    const floor = this.fight.floor(thug);
+    const damage = Math.min(b.damage, thug.health - (last ? floor : floor + 1));
     if (damage > 0) thug.health = Math.max(0, thug.health - damage);
     const ko = last && (d.finisher || thug.health <= 0);
     if (ko) thug.health = 0;

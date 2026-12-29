@@ -98,12 +98,14 @@ export const ROOM_PARTS = define({
       k.box([0, 0, 0], [w, 0.9, 0.76], STEEL, 'metal');
       k.box([0, 0.9, 0], [w + 0.04, 0.05, 0.8], DARK, 'metal');
       k.box([0, 0.9, -0.37], [w, 0.5, 0.05], shade(STEEL, 0.1), 'metal');
+      k.hot([0, 0, 0], [w, 0.8], 0.95);
       const n = Math.max(1, Math.floor(w / 0.85));
       for (let i = 0; i < n; i++) {
         const x = -w / 2 + ((i + 0.5) * w) / n;
         k.pillar([x, 0.94, 0], 0.17, 0.05, 0x17191b, { sides: 12 });
         k.fire([x, 0.97, 0], 0.19, 0.07, true);
-        if (i % 2) k.pillar([x, 1.03, 0], 0.22, 0.32, 0x5a656a, { sides: 14, surface: 'metal' });
+        // Every other one is a pot she can take.
+        if (i % 2) k.item('pot', [x, 1.03, 0], 90);
         else k.pillar([x, 1.03, 0], 0.12, 0.11, 0x24282a, { sides: 12, top: 0.29 });
         k.steam([x, 1.2, 0], 0.8, 1.5, 0.36, 0xffd9b0);
         for (const dx of [-0.12, 0.12]) k.pillar([x + dx, 0.72, 0.39], 0.035, 0.05, 0x1c1d1f, { sides: 8 });

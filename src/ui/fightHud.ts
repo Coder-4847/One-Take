@@ -23,9 +23,12 @@ class Bars {
   private hold = 0;
   private last = 1;
   readonly root: HTMLElement;
+  private readonly name: HTMLElement;
 
   constructor(parent: HTMLElement, who: string, label: string) {
     const root = (this.root = div(`bars ${who}`, parent));
+    this.name = div('name', root);
+    this.name.hidden = true;
     const bar = div('bar', root);
     bar.setAttribute('role', 'meter');
     bar.setAttribute('aria-label', label);
@@ -47,6 +50,14 @@ class Bars {
     this.lost.style.transform = `scaleX(${this.trail.toFixed(3)})`;
     this.balance.style.transform = `scaleX(${(f.posture / COMBAT.posture).toFixed(3)})`;
     this.balanceBar.classList.toggle('broken', f.state === 'stunned');
+  }
+
+  /** A boss has a name and a longer bar. */
+  title(name: string | null) {
+    if (this.name.textContent === (name ?? '')) return;
+    this.name.textContent = name ?? '';
+    this.name.hidden = !name;
+    this.root.classList.toggle('boss', !!name);
   }
 
   reset() {
@@ -124,7 +135,9 @@ export class WeaponHud {
 }
 
 /** What the end card needs to know about a take. */
-export interface TakeView { result: () => Result; since: number; won: boolean; count: [number, number]; onEnd: (won: boolean) => void }
+/** Where the story goes from the end card. `next` is null after the last scene of a chapter. */
+export interface StoryEnd { next: string | null; ending: string }
+export interface TakeView { story?: StoryEnd; boss?: Fighter; result: () => Result; since: number; won: boolean; count: [number, number]; onEnd: (won: boolean, result: Result) => void }
 
 const BEST = 'one-take/best';
 interface Best { points: number; grade: string; seconds: number }
@@ -198,7 +211,8 @@ export class FightHud {
     }
     this.root.classList.toggle('on', playing && !dead && (fighting || mara.health < mara.maxHealth));
     this.mara.update(dt, mara);
-    this.thug.update(dt, thug);
+    this.thug.title(take?.boss ? 'The Collector' : null);
+    this.thug.update(dt, take?.boss ?? thug);
     if (!(dead || take?.won) || !playing) return;
     this.since += dt;
     if (this.since < (take?.won ? 2.6 : 1.6) || this.over) return;
@@ -208,9 +222,9 @@ export class FightHud {
     if (!take) this.score.textContent = knockouts === 0 ? 'Nobody down.' : knockouts === 1 ? 'One knockout.' : `${knockouts} knockouts.`;
     else {
       const r = take.result();
-      take.onEnd(r.won);
+      take.onEnd(r.won, r);
       if (r.won) {
-        this.title.textContent = "That's a take";
+        this.title.textContent = take.story && !take.story.next ? 'That’s a wrap' : "That's a take";
         this.grade.hidden = false;
         this.grade.textContent = r.grade;
         this.grade.dataset.grade = r.grade;
@@ -222,11 +236,14 @@ export class FightHud {
         }
         const line = [clockText(r.seconds), r.hits === 1 ? '1 hit taken' : `${r.hits} hits taken`, r.moves === 1 ? '1 move' : `${r.moves} different moves`];
         this.score.replaceChildren(...line.map((t) => Object.assign(document.createElement('span'), { textContent: t })), Object.assign(document.createElement('span'), { className: 'best', textContent: better ? (best ? `New best. It was ${best.grade}, ${clockText(best.seconds)}` : 'Your first full take') : `Best: ${best!.grade}, ${clockText(best!.seconds)}` }));
+        if (take.story && !take.story.next) this.score.append(Object.assign(document.createElement('span'), { className: 'ending', textContent: take.story.ending }));
       } else this.score.textContent = r.down === 0 ? `Nobody down. ${r.of} to go.` : r.down === r.of - 1 ? 'Only the last one was left.' : `${r.down} of ${r.of} down.`;
     }
     this.cut.classList.toggle('won', !!take?.won);
     const pad = device === 'gamepad';
-    this.prompt.replaceChildren(...[[pad ? 'RB' : 'E', 'Watch your film'], [pad ? 'X' : 'Click', take ? 'New take' : 'Go again']].map(([key, text]) => {
+    this.prompt.replaceChildren(...(take?.won && take.story
+      ? [[pad ? 'X' : 'Click', take.story.next ? 'Next scene' : 'End the chapter'], [pad ? 'Y' : 'Right click', 'New take'], [pad ? 'RB' : 'E', 'Watch your film']]
+      : [[pad ? 'RB' : 'E', 'Watch your film'], [pad ? 'X' : 'Click', take ? 'New take' : 'Go again']]).map(([key, text]) => {
       const s = document.createElement('span'), k = document.createElement('kbd');
       k.textContent = key;
       s.append(k, text);

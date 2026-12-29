@@ -101,6 +101,30 @@ export class Nav {
     return { x: this.x(this.cell[n]), y: this.height[n], z: this.z(this.cell[n]) };
   }
 
+  private main: Uint8Array | null = null;
+  /** Remembers every place from which this point can be reached. The rest are holes and roofs nobody walks off. */
+  home(p: P) {
+    if (this.main) return;
+    this.aim(p);
+    this.main = Uint8Array.from(this.cost, (c) => (c < Infinity ? 1 : 0));
+  }
+  /** Null while somebody here can walk to everybody else. Otherwise the nearest place where he can. */
+  rescue(p: P): P | null {
+    if (!this.main) return null;
+    const here = this.at(p, 0.9);
+    if (here >= 0 && this.main[here]) return null;
+    let best = -1, least = 7;
+    for (let n = 0; n < this.count; n++) {
+      if (!this.main[n]) continue;
+      const c = this.cell[n], far = Math.hypot(this.x(c) - p.x, this.z(c) - p.z) + Math.abs(this.height[n] - p.y) * 0.5;
+      if (far < least) {
+        least = far;
+        best = n;
+      }
+    }
+    return best < 0 ? null : this.spot(best);
+  }
+
   /** Measures the way to a goal from everywhere. */
   aim(p: P) {
     const goal = this.at(p);

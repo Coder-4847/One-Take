@@ -1,5 +1,5 @@
 import type { Fighter } from './fighter';
-import type { Role } from './take';
+import type { Phase, Role } from './take';
 import { ThugBrain } from './thug';
 
 /** One opponent: his body, his head, and his place in the group. */
@@ -14,6 +14,9 @@ export class Foe {
   entrance: { angle: number; left: number } | null = null;
   /** There is a wall between him and her. */
   lost = false;
+  /** Seconds in a hole or on a roof from which no way leads anywhere, and the nearest place with one. */
+  stranded = 0;
+  wayOut: { x: number; y: number; z: number } | null = null;
   /** Which way round he last went past furniture. */
   way = 1;
   /** Allowed to attack right now. */
@@ -29,6 +32,9 @@ export class Foe {
   taunt = 3;
   /** Outside the picture. */
   unseen = false;
+  /** How often a boss has changed, and what he takes up when he stands again. */
+  phase = 0;
+  next: Phase | null = null;
   /** People his flying body has already hit. */
   readonly bowled = new Set<Fighter>();
 

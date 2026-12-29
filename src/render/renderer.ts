@@ -100,6 +100,9 @@ export class Stage3D {
     }
   }
 
+  /** 1 turns the lamps red and takes the rest of the light away, for the end of a boss fight. */
+  alarm = 0;
+  private readonly red = new THREE.Color(0xff1f14);
   private readonly spot = new THREE.Vector3();
   /** Keeps light and shadow with her in a big place. */
   follow(x: number, y: number, z: number) {
@@ -113,10 +116,11 @@ export class Stage3D {
       if (!lamp.visible) return;
       const { l, d } = ranked[i];
       lamp.position.set(...l.at);
-      lamp.color.set(l.color);
+      lamp.color.set(l.color).lerp(this.red, this.alarm * 0.85);
       lamp.distance = l.distance;
       lamp.intensity = l.intensity * Math.min(1, Math.max(0, (last - d) / 5));
     });
+    this.key.intensity = this.mood.key.intensity * (1 - this.alarm * 0.62);
     const { from, area } = this.mood.key, grid = (area * 2) / this.key.shadow.mapSize.x * 8;
     this.spot.set(Math.round(x / grid) * grid, Math.round(y / grid) * grid, Math.round(z / grid) * grid);
     this.key.target.position.copy(this.spot);

@@ -54,7 +54,7 @@ export const PARTS: Part[] = [
     channel: 'blade', label: 'Weapon', group: 'Right', joint: 'tipsR', drag: 'none',
     sliders: [metres('Side', -1, 1), metres('Height', -1, 1), metres('Forward', -1, 1), { label: 'Strength', min: 0, max: 1, step: 0.05 }, deg('Roll', 180)],
   },
-  { channel: 'both', label: 'Left hand on handle', group: 'Left', joint: 'tipsL', drag: 'none', sliders: [{ label: 'Hold', min: 0, max: 1, step: 0.05 }] },
+  { channel: 'both', label: 'Left hand on handle', group: 'Left', joint: 'tipsL', drag: 'none', sliders: [{ label: 'Hold', min: 0, max: 1.6, step: 0.05 }] },
 ];
 
 export const GAIT_SLIDERS: Record<string, Slider> = {
@@ -84,6 +84,8 @@ export const CLIP_LABELS: Record<string, string> = {
   katanaGuard: 'Katana: guard', katanaCut: 'Katana: cut', katanaBack: 'Katana: return cut', katanaRise: 'Katana: rising cut', katanaSpin: 'Katana: spinning cut', katanaOver: 'Katana: overhead', katanaThrust: 'Katana: thrust', katanaDash: 'Katana: running cut', katanaBlock: 'Katana: block', katanaParry: 'Katana: parry',
   knifeGuard: 'Knife: guard', knifeSlash: 'Knife: slash', knifeBack: 'Knife: return slash', knifeStab: 'Knife: stab', knifeSpin: 'Knife: spin', knifeLunge: 'Knife: lunge',
   clubGuard: 'Club: guard', clubSwing: 'Club: swing', clubBack: 'Club: backhand', clubLow: 'Club: low', clubUp: 'Club: upswing', clubOver: 'Club: overhead', clubBlock: 'Club: block', clubParry: 'Club: parry',
+  staffGuard: 'Pole: guard', staffSwing: 'Pole: swing', staffBack: 'Pole: return swing', staffLow: 'Pole: leg sweep', staffSpin: 'Pole: spin', staffOver: 'Pole: overhead', staffThrust: 'Pole: thrust', staffVault: 'Pole: vault kick', staffBlock: 'Pole: block', staffParry: 'Pole: parry',
+  poleSwing: 'Catcher swing', poleBack: 'Catcher return swing', poleSweep: 'Catcher leg sweep', poleThrust: 'Catcher thrust', poleSlam: 'Catcher overhead',
   flick: 'Throw star', flickBack: 'Throw star: back', thugSlash: 'Thug slash', thugBackSlash: 'Thug backhand slash', thugChop: 'Thug chop', thugStab: 'Thug stab', thugFlick: 'Thug throws a star',
   shieldGuard: 'Shield stance', shieldBlock: 'Shield block', shieldParry: 'Shield parry', shieldBash: 'Shield bash', shieldEdge: 'Shield rim', shieldSlam: 'Shield slam', shieldRush: 'Shield rush', thugBash: 'Guard bash', thugCharge: 'Guard charge',
   tauntCome: 'Taunt: come on', tauntPoint: 'Taunt: point', tauntRoll: 'Taunt: neck roll',

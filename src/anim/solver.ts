@@ -114,7 +114,7 @@ function handleReach(rig: Rig, pose: Pose) {
   const k = saturate(pose.v.both[0]), from = pose.v.reachL, hand = rig.joints.handR;
   for (let i = 0; i < 5; i++) held[i] = from[i];
   if (k < 0.002) return held;
-  end.copy(PALM).addScaledVector(HELD, -POMMEL).applyQuaternion(hand.q).add(hand.p);
+  end.copy(PALM).addScaledVector(HELD, -POMMEL - Math.max(0, pose.v.both[0] - 1)).applyQuaternion(hand.q).add(hand.p);
   updateJoint(rig.joints.armL);
   const shoulder = rig.joints.armL.p;
   dir.subVectors(end, shoulder).normalize();

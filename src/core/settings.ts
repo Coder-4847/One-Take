@@ -1,5 +1,6 @@
 import { graphicsOf, PRESET_NAMES, sanitizeGraphics, type Graphics, type Preset } from './graphics';
 import { clamp } from './math';
+import { DIFFICULTY, type Difficulty } from '../story/progress';
 
 export interface Settings {
   mouseSensitivity: number;
@@ -9,6 +10,7 @@ export interface Settings {
   cameraMotion: number;
   rumble: boolean;
   volume: number;
+  difficulty: Difficulty;
   graphics: Graphics;
 }
 
@@ -20,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cameraMotion: 1,
   rumble: true,
   volume: 0.7,
+  difficulty: 'normal',
   graphics: graphicsOf('high'),
 };
 
@@ -38,6 +41,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     fieldOfView: num(r.fieldOfView, d.fieldOfView, 45, 75),
     cameraMotion: num(r.cameraMotion, d.cameraMotion, 0, 1),
     rumble: typeof r.rumble === 'boolean' ? r.rumble : d.rumble,
+    difficulty: typeof r.difficulty === 'string' && Object.hasOwn(DIFFICULTY, r.difficulty) ? (r.difficulty as Difficulty) : d.difficulty,
     volume: num(r.volume, d.volume, 0, 1),
     // Older saves only knew one word for all of it.
     graphics: sanitizeGraphics(r.graphics, graphicsOf(PRESET_NAMES.includes(r.quality as Preset) ? (r.quality as Preset) : d.graphics.preset as Preset)),

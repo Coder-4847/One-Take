@@ -256,6 +256,19 @@ export class FightSounds {
     this.tone('triangle', 170, 52, 0.7, 0.2);
     for (const t of [0.04, 0.09, 0.17, 0.26]) this.later(t, () => this.hiss('bandpass', this.vary(1300), 500, 3, 0.45, 0.05));
   }
+  /** Skin or cloth on a hot plate. */
+  scorch() {
+    this.hiss('highpass', 2600, 5200, 0.6, 0.5, 0.7, 0.01);
+    this.hiss('bandpass', 900, 300, 1.2, 0.6, 0.22);
+    this.tone('triangle', 120, 48, 0.5, 0.16);
+  }
+  /** A pot of soup. */
+  scald() {
+    this.tone('triangle', this.vary(620), 310, 0.35, 0.3);
+    this.tone('sine', this.vary(1480), 1390, 0.12, 0.5);
+    this.hiss('lowpass', 2400, 500, 0.7, 0.8, 0.3);
+    this.later(0.08, () => this.hiss('highpass', 3000, 6000, 0.6, 0.4, 1.1, 0.03));
+  }
   crockery() {
     this.hiss('highpass', 4600, 3000, 0.7, 0.28, 0.09);
     this.tone('triangle', this.vary(2900), 2200, 0.05, 0.1);

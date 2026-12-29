@@ -4,6 +4,7 @@ import { WEAPONS, type WeaponKind } from '../combat/weapons';
 import { BUILDING_PARTS } from './parts/building';
 import { ROOM_PARTS } from './parts/room';
 import { STREET_PARTS } from './parts/street';
+import { MARKET_PARTS } from './parts/market';
 import { LIGHT_PARTS } from './parts/light';
 
 const PLAY_PARTS = define({
@@ -25,6 +26,14 @@ const PLAY_PARTS = define({
       }
     },
   },
+  exit: {
+    label: 'Way out', group: 'Fight', step: 15,
+    build: (k) => {
+      k.out.exit = k.to([0, 0, 0]);
+      k.box([0, 0.004, 0], [1.5, 0.008, 1.5], 0x1f4a3a, undefined, { noShadow: true });
+      for (const [x, z, w, d] of [[0, 0.72, 1.5, 0.06], [0, -0.72, 1.5, 0.06], [0.72, 0, 0.06, 1.5], [-0.72, 0, 0.06, 1.5]]) k.box([x, 0.01, z], [w, 0.01, d], 0x4fe08a, undefined, { glow: true, noShadow: true });
+    },
+  },
   zip: {
     label: 'Zip line', group: 'Fight', size: [null, [4.2, 3, 7.5], [10, 5, 30]],
     build: (k, { size: [, h, l] }) => {
@@ -41,5 +50,5 @@ const PLAY_PARTS = define({
 });
 
 /** Everything a level can be made of. */
-export const PARTS = { ...PLAY_PARTS, ...BUILDING_PARTS, ...ROOM_PARTS, ...STREET_PARTS, ...LIGHT_PARTS };
+export const PARTS = { ...PLAY_PARTS, ...BUILDING_PARTS, ...ROOM_PARTS, ...STREET_PARTS, ...MARKET_PARTS, ...LIGHT_PARTS };
 export type PartName = keyof typeof PARTS;

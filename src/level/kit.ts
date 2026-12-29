@@ -1,4 +1,4 @@
-import type { Breakable, Decor, Piece, StageData, Surface, Vec3 } from '../world/stageTypes';
+import type { Breakable, Decor, Piece, StageData, HotSpot, Surface, Vec3 } from '../world/stageTypes';
 import type { WeaponKind } from '../combat/weapons';
 import { DEG, seededRandom } from '../core/math';
 
@@ -14,10 +14,12 @@ export interface Pile {
   zips: NonNullable<StageData['zips']>;
   lamps: Lamp[];
   doors: { at: Vec3; kind: string }[];
+  hot: HotSpot[];
+  exit: Vec3 | null;
   decor: Pick<Decor, 'signs' | 'steams' | 'shafts' | 'hanging' | 'posters' | 'panes' | 'fires' | 'houses'>;
 }
 export const pile = (): Pile => ({
-  pieces: [], props: [], breakables: [], items: [], zips: [], lamps: [], doors: [],
+  pieces: [], props: [], breakables: [], items: [], zips: [], lamps: [], doors: [], hot: [], exit: null,
   decor: { signs: [], steams: [], shafts: [], hanging: [], posters: [], panes: [], fires: [], houses: [] },
 });
 
@@ -106,6 +108,10 @@ export class Kit {
     this.out.decor.fires.push({ at: this.to(at), radius, height, gas });
   }
 
+  /** Burns whoever is thrown into it. */
+  hot(at: Vec3, size: [number, number], height: number) {
+    this.out.hot.push({ at: this.to(at), size, height, turn: this.turn });
+  }
   breaks(kind: Breakable['kind'], at: Vec3, color: number, size?: Vec3) {
     // Tables stand square to the room.
     const across = Math.abs(this.s) > 0.7;
