@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "check:browser": "node tests/browser/check.mjs",
     "check:editor": "node tests/browser/editor.mjs",
+    "check:level": "node tests/browser/level.mjs",
     "check:motion": "node tests/browser/motion.mjs"
   },
   "dependencies": {

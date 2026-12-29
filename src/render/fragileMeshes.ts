@@ -34,12 +34,13 @@ export class FragileMeshes {
   private readonly wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: true });
   private next = 0;
 
-  constructor(private readonly list: readonly Fragile[]) {
+  constructor(private readonly list: readonly Fragile[], planks = 36) {
     const glaze = new THREE.MeshStandardMaterial({ roughness: 0.18, metalness: 0.05, flatShading: true });
     for (const kind of ['bowl', 'bottle', 'jar'] as const) {
       const ids = list.filter((f) => f.kind === kind).map((f) => f.index);
+      if (!ids.length) continue;
       const g = SHAPES[kind]();
-      const mesh = new THREE.InstancedMesh(g.toNonIndexed(), glaze, Math.max(ids.length, 1));
+      const mesh = new THREE.InstancedMesh(g.toNonIndexed(), glaze, ids.length);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       ids.forEach((id, i) => mesh.setColorAt(i, new THREE.Color(list[id].color)));
@@ -54,7 +55,7 @@ export class FragileMeshes {
       this.group.add(mesh);
     }
     const board = mergeGeometries([plain(new THREE.BoxGeometry(0.2, 0.045, 0.72), 0x6b3d26)]), leg = plain(new THREE.BoxGeometry(0.065, 0.065, 0.62), 0x3a2119);
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < planks; i++) {
       const mesh = new THREE.Mesh(i % 3 === 2 ? leg : board, this.wood);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.visible = false;

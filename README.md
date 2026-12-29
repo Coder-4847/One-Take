@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-The game opens on the market rooftops. Choose the noodle bar or the training stage in the menu, or add `?stage=bar` or `?stage=sound`.
+The game opens on the market rooftops. Choose another place in the menu, or add `?stage=` with `bar`, `sound`, `lantern-alley` or `boiler-room`.
 
 Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the address to force WebGL2.
 
@@ -126,6 +126,22 @@ All of them lie on the two tables of the training stage.
 - Only the lasers refill. Throw the empty gun, then take another.
 - He learns to sidestep if you only shoot.
 
+## Level editor
+
+Open it from the title or pause menu. It works with a mouse or by touch. Playing needs a keyboard or a controller.
+
+1. Start with an empty street, an empty room, or a copy of a finished level.
+2. Choose a part on the shelf, then click where it should go. Signs and pipes go onto walls, small things onto tables.
+3. Drag it to move it. The panel changes its size, colour, direction and kind.
+4. **Level** sets light, size, walls, ground and weather. **Opponents** sets who comes, and whether they wait or use the doors.
+5. **Check** names anything that is in the way. Then press **Play**.
+
+Houses, pipes, posters, cables and litter around your parts are added by themselves. "Small detail" sets how much.
+
+Levels save themselves in that browser only. **Save file** keeps one for good. **Copy link** lets somebody else play it. To add a level to the game, put its file in `src/levels`: it appears in the menu by itself.
+
+Shortcuts: R turns, arrows move one step, Ctrl+D copies, Delete removes, Ctrl+Z undoes, F goes closer, Shift+click places several, Alt while dragging moves in small steps.
+
 ## Pose editor
 
 Open it from the title or pause menu. It works with a mouse or by touch.
@@ -147,6 +163,7 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `npm run build` | Type check and production build |
 | `npm run check:browser` | Plays the build in a browser on both graphics backends. Add `-- roofs` for the rooftops or `-- bar` for the noodle bar (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
+| `npm run check:level` | Builds, shares and plays levels with real clicks and touches. Add `-- desk`, `-- phone` or `-- play` for one part (needs Playwright) |
 | `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last` (needs Playwright) |
 
 ## Where things are
@@ -188,5 +205,13 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/render/fightEffects.ts` | Sparks, muzzle flashes, warnings and dust |
 | `src/audio/fightSounds.ts` | Temporary fight sounds, made in code |
 | `src/player/characterMesh.ts` | Bodies, faces and clothes of Mara and the thug |
-| `src/editor/` | Pose editor |
+| `src/levels/` | Levels of the game, one file each |
+| `src/level/format.ts` | What a level file holds, and how a damaged one is put right |
+| `src/level/parts/` | Every part a level can be made of. Add one here and it is on the shelf |
+| `src/level/moods.ts` | The light of a level |
+| `src/level/build.ts` | Turns a level into a stage |
+| `src/level/check.ts` | Finds what is in the way |
+| `src/render/levelSet.ts` | Houses, walls, ceilings, wet ground and small detail around a level |
+| `src/combat/nav.ts` | How opponents find their way round walls |
+| `src/editor/` | Level editor and pose editor |
 | `src/game.ts` | Connects the systems and runs each frame |

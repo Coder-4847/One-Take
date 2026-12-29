@@ -41,35 +41,55 @@ export class Stage3D {
   private readonly depth = uniform(6);
   private post = true;
 
-  constructor(canvas: HTMLCanvasElement, forceWebGL: boolean, private readonly mood: Mood = STUDIO) {
+  constructor(canvas: HTMLCanvasElement, forceWebGL: boolean, private mood: Mood = STUDIO) {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = mood.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.light();
+  }
+  private lights: THREE.Object3D[] = [];
+  private readonly pool: THREE.PointLight[] = [];
 
+  /** Another light for the same place. */
+  setMood(mood: Mood) {
+    const same = JSON.stringify({ ...mood, lamps: 0 }) === JSON.stringify({ ...this.mood, lamps: 0 });
+    this.mood = mood;
+    if (same) return;
+    this.scene.remove(...this.lights);
+    for (const l of this.lights) if (l instanceof THREE.Light) l.dispose();
+    this.pool.length = 0;
+    this.light();
+    if (this.key) this.createKeyLight(this.key.shadow.mapSize.x);
+    this.buildPipeline();
+  }
+  private light() {
+    const { mood } = this;
+    this.renderer.toneMappingExposure = mood.exposure;
     this.scene.background = new THREE.Color(mood.background);
     this.scene.fog = new THREE.Fog(mood.fog.color, mood.fog.near, mood.fog.far);
-    this.scene.add(new THREE.HemisphereLight(mood.hemi.sky, mood.hemi.ground, mood.hemi.intensity));
+    const hemi = new THREE.HemisphereLight(mood.hemi.sky, mood.hemi.ground, mood.hemi.intensity);
 
     // Cool rim from behind, so the character separates from the dark walls.
     const rim = new THREE.DirectionalLight(mood.rim.color, mood.rim.intensity);
     rim.position.set(...mood.rim.from);
-    this.scene.add(rim, rim.target);
+    this.lights = [hemi, rim, rim.target];
+    this.scene.add(...this.lights);
     // Only the lamps around her are lit, so a long level costs no more than a small room.
     if (mood.roaming) for (let i = 0; i < NEAR_LAMPS; i++) {
       const lamp = new THREE.PointLight(0xffffff, 0, 10, 1.7);
       this.pool.push(lamp);
+      this.lights.push(lamp);
       this.scene.add(lamp);
     }
     else for (const l of mood.lamps) {
       const lamp = new THREE.PointLight(l.color, l.intensity, l.distance, 1.7);
       lamp.position.set(...l.at);
+      this.lights.push(lamp);
       this.scene.add(lamp);
     }
   }
 
-  private readonly pool: THREE.PointLight[] = [];
   private readonly spot = new THREE.Vector3();
   /** Keeps light and shadow with her in a big place. */
   follow(x: number, y: number, z: number) {
@@ -78,6 +98,8 @@ export class Stage3D {
     // They fade out before they are swapped for a nearer one.
     const last = Math.min(ranked[NEAR_LAMPS]?.d ?? 40, 40);
     this.pool.forEach((lamp, i) => {
+      lamp.visible = i < ranked.length;
+      if (!lamp.visible) return;
       const { l, d } = ranked[i];
       lamp.position.set(...l.at);
       lamp.color.set(l.color);

@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 10 is ready to test. Phase 11 waits for approval.
+**Now:** Phase 11 is ready to test. Phase 12 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -19,8 +19,45 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 7. Parkour, on detailed market rooftops | Done |
 | 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Done |
 | 9. Enemy AI and group behaviour | Done |
-| 10. Focus, finishers, replay camera | Ready to test |
-| 11 to 17 | Not started |
+| 10. Focus, finishers, replay camera | Done |
+| 11. Level format and editor | Ready to test |
+| 12 to 17 | Not started |
+
+## Phase 11: level format and editor
+
+Done when: a new level takes under an hour.
+
+### Built
+- **Level editor** in the title and pause menu, for mouse and touch. Shelf with pictures of all parts, drag and drop, undo, a check in plain words, and Play. Levels save themselves, and can be shared as a file or a link.
+- **53 parts**: walls, stairs, platforms and houses, bar and kitchen furniture, market stalls, vending machines, scooters, pipes, neon signs with your own words, lanterns, fire barrels, enemy doors, weapons and zip lines. Most have sizes, colours or kinds.
+- **Surroundings by themselves.** Houses with lit windows, cables, air conditioners, posters, pipes, ceilings, litter, puddles that mirror, rain and sky fill in around the parts.
+- **Six kinds of light**: neon night, lantern light, cold light, moonlight, last sun and grey fog.
+- **Two new levels made in the format**: Lantern Alley, a night market that ends at a loading platform, and Boiler Room, with eight opponents each.
+- **Opponents find their way.** Walls, stairs and different floors now work in a fight. Whoever cannot see her comes round the corner, and nobody hits through a wall.
+- **Free groups.** A level says who comes, how many, in which order, and whether they wait or use the doors.
+
+### Measured
+- Lantern Alley has 52 parts and Boiler Room 41.
+- Four simulated takes, two in each new level, with a player who cannot be knocked out: every opponent found her or was found, and nobody stayed stuck.
+- A link to Lantern Alley is about 1,600 characters long.
+
+### Decisions
+- A level is a short text file of parts. Looks come from the parts, so better parts later improve every level.
+- A damaged or strange file is put right where possible instead of being refused.
+- Rooftops, noodle bar and training stage stay as they are. They use older code of their own and cannot be opened in the editor.
+
+### Still weak
+- Parts suit the first chapter: market, alley, kitchen and cellar. Trains, forest, snow and the others need parts of their own in their phases.
+- No story events, set pieces or goals other than winning the fights. Those come with the chapters.
+- Loose boxes, glass and tables cannot be stacked freely in the editor.
+- Men wait or fight. They do not patrol, and they do not use zip lines or climb.
+- A shared link holds the whole level, so it is long. Some chat apps may cut very big levels.
+- Own levels disappear if the browser's data is cleared. Save a file of anything you want to keep.
+
+### Not verified
+- **The hour.** Only a person can tell how long a level takes to build. Please time one.
+- Frame rate on a real graphics card, above all for large levels on phones.
+- Difficulty of the two new levels in the hands of a person.
 
 ## Phase 10: Focus, finishers, replay camera
 

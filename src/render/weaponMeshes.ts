@@ -307,7 +307,7 @@ export class WeaponMeshes {
     }
   }
 
-  private build(kind: WeaponKind) {
+  build(kind: WeaponKind) {
     const g = new THREE.Group();
     for (const { part, geometry } of this.geometry.get(kind)!) {
       const mesh = new THREE.Mesh(geometry, this.materials[part]);

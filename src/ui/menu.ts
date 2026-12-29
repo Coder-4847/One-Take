@@ -26,7 +26,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   return e;
 };
 
-export type Place = 'roofs' | 'bar' | 'sound';
+export type Place = string;
 const PLACES: [Place, string][] = [['roofs', 'Market rooftops'], ['bar', 'Noodle bar'], ['sound', 'Training stage']];
 
 export interface MenuActions {
@@ -35,6 +35,13 @@ export interface MenuActions {
   /** Shows the last stretch of the take as a film. */
   film: () => void;
   editor: () => void;
+  /** Opens the level editor, with this level when it can be changed. */
+  levelEditor: () => void;
+  /** She plays a level that is being built. */
+  fromEditor: boolean;
+  /** Levels of the game made with the editor, and the player's own. */
+  levels: (readonly [id: string, name: string])[];
+  mine: (readonly [id: string, name: string])[];
   /** Goes to another place. */
   stage: (to: Place) => void;
   place: Place;
@@ -52,6 +59,7 @@ export class Menu {
   private readonly restartButton = el('button', '', 'New take') as HTMLButtonElement;
   private readonly filmButton = el('button', '', 'Watch the film') as HTMLButtonElement;
   private readonly editorButton = el('button', '', 'Pose editor') as HTMLButtonElement;
+  private readonly levelButton = el('button', '', 'Level editor') as HTMLButtonElement;
   private readonly places = el('div', 'places');
   private readonly crowd = el('div', 'places');
   private readonly settingsPanel = el('div', 'settings');
@@ -68,9 +76,12 @@ export class Menu {
     this.restartButton.addEventListener('click', () => actions.restart());
     this.filmButton.addEventListener('click', () => actions.film());
     this.editorButton.addEventListener('click', () => actions.editor());
+    this.levelButton.addEventListener('click', () => actions.levelEditor());
+    if (actions.fromEditor) this.levelButton.textContent = 'Back to the editor';
+    const [sound] = PLACES.slice(-1);
     this.places.setAttribute('role', 'group');
     this.places.setAttribute('aria-label', 'Place');
-    for (const [id, name] of PLACES) {
+    for (const [id, name] of [...PLACES.slice(0, -1), ...actions.levels, sound, ...actions.mine]) {
       const b = el('button', '', name) as HTMLButtonElement;
       b.setAttribute('aria-pressed', String(id === actions.place));
       b.addEventListener('click', () => id !== actions.place && actions.stage(id));
@@ -96,7 +107,7 @@ export class Menu {
     this.settingsButton.setAttribute('aria-controls', 'settings');
     this.settingsButton.addEventListener('click', () => this.toggleSettings());
     this.buildSettings();
-    column.append(this.heading, this.startButton, this.restartButton, this.filmButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.editorButton, this.settingsButton, this.settingsPanel);
+    column.append(this.heading, this.startButton, this.restartButton, this.filmButton, this.places, ...(actions.opponents !== null ? [this.crowd] : []), this.levelButton, this.editorButton, this.settingsButton, this.settingsPanel);
     this.root.append(column);
     parent.append(this.root);
     this.root.addEventListener('keydown', (e) => {

@@ -4,6 +4,7 @@ import { attribute, cameraPosition, color, float, fract, hash, instanceIndex, ma
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, seededRandom } from '../core/math';
 import { BUILDINGS, ROOFTOPS, type Building } from '../world/rooftops';
+import type { Mood } from '../world/stageTypes';
 import { box, canvasTexture, flat, neon, steam, type BarSet, type Sign } from './barSet';
 import { paint } from './stageMesh';
 import { surfaceMaterial, surfaceNodes } from './surfaces';
@@ -18,7 +19,7 @@ const cylinder = (at: V3, r0: number, r1: number, h: number, hex: number, sides 
 };
 
 /** A room behind every window: walls, floor and a lamp with true depth, worked out per pixel without any geometry. */
-function facadeMaterial(kind: Building['wall']) {
+export function facadeMaterial(kind: Building['wall']) {
   const m = new THREE.MeshStandardNodeMaterial();
   const s = surfaceNodes(kind, 0.8), info = attribute<'vec4'>('info', 'vec4'), n = normalWorldGeometry;
   const seed = info.z, lit = info.w;
@@ -82,7 +83,7 @@ function facadeMaterial(kind: Building['wall']) {
 }
 
 /** Four walls of a house, carrying what the window shader needs. */
-function walls(b: Building, seed: number) {
+export function walls(b: Pick<Building, 'box' | 'height' | 'color' | 'lit'>, seed: number) {
   const [x0, z0, x1, z1] = b.box, out: THREE.BufferGeometry[] = [];
   const c = new THREE.Color(b.color);
   for (const [nx, nz, w, x, z] of [[1, 0, z1 - z0, x1, (z0 + z1) / 2], [-1, 0, z1 - z0, x0, (z0 + z1) / 2], [0, 1, x1 - x0, (x0 + x1) / 2, z1], [0, -1, x1 - x0, (x0 + x1) / 2, z0]] as const) {
@@ -104,13 +105,13 @@ function walls(b: Building, seed: number) {
 }
 
 /** Gradient sky with the city's light on the clouds. */
-function sky() {
+export function sky(o: NonNullable<Mood['sky']> = { low: [0.115, 0.075, 0.125], high: [0.012, 0.02, 0.048], cloudLow: [0.3, 0.125, 0.15], cloudHigh: [0.035, 0.045, 0.085] }) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
   const d = normalize(positionLocal), h = d.y;
   const flow = d.xz.div(h.abs().add(0.16)).mul(0.9).add(vec2(time.mul(0.006), time.mul(0.003)));
   const cloud = smoothstep(float(-0.15), float(0.55), mx_noise_float(vec3(flow, 1)).add(mx_noise_float(vec3(flow.mul(2.6), 5)).mul(0.45)).add(mx_noise_float(vec3(flow.mul(6.1), 8)).mul(0.2)));
-  const night = mix(vec3(0.115, 0.075, 0.125), vec3(0.012, 0.02, 0.048), smoothstep(float(-0.02), float(0.5), h));
-  const lit = mix(vec3(0.3, 0.125, 0.15), vec3(0.035, 0.045, 0.085), smoothstep(float(0), float(0.6), h));
+  const night = mix(vec3(...o.low), vec3(...o.high), smoothstep(float(-0.02), float(0.5), h));
+  const lit = mix(vec3(...o.cloudLow), vec3(...o.cloudHigh), smoothstep(float(0), float(0.6), h));
   m.colorNode = mix(night, lit, cloud.mul(0.85));
   // It travels with the camera, so it is never cut off by the far limit.
   m.positionNode = positionLocal.add(cameraPosition);
@@ -122,7 +123,7 @@ function sky() {
 }
 
 /** The rest of the city, far off in the haze. */
-function skyline() {
+export function skyline() {
   const count = 150, m = new THREE.MeshBasicNodeMaterial({ fog: false });
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), m, count);
   const at = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -143,7 +144,7 @@ function skyline() {
 }
 
 /** Streaks that stay round the camera, and fall through the world rather than with it. */
-function rainfall(count: number) {
+export function rainfall(count: number) {
   const g = new THREE.PlaneGeometry(0.0075, 0.62), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending });
   const r = (k: number) => hash(instanceIndex.add(k * 7919));
   const size = vec3(22, 13, 22), speed = r(4).mul(4).add(15);
@@ -162,12 +163,11 @@ function rainfall(count: number) {
 }
 
 /** Drops bursting on the roofs: thin rings that open and fade, close to the camera. */
-function splashes(count: number) {
+export function splashes(count: number, on: Pick<Building, 'box' | 'height'>[] = BUILDINGS.slice(0, 7)) {
   const g = new THREE.RingGeometry(0.72, 1, 10).rotateX(-Math.PI / 2), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const mesh = new THREE.InstancedMesh(g, m, count), at = new THREE.Matrix4();
-  const roofs = BUILDINGS.slice(0, 7);
   for (let i = 0; i < count; i++) {
-    const b = roofs[i % roofs.length];
+    const b = on[i % on.length];
     at.makeTranslation(b.box[0] + random() * (b.box[2] - b.box[0]), b.height + 0.012, b.box[1] + random() * (b.box[3] - b.box[1]));
     mesh.setMatrixAt(i, at);
   }

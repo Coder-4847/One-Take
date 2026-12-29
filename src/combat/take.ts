@@ -18,7 +18,9 @@ export interface Temper {
 export type LookName = 'cook' | 'porter' | 'runner' | 'blade' | 'shooter' | 'spotter' | 'bruiser' | 'guard' | 'boss';
 /** A place on the way where one of them waits. `area` is the roof he stays on: x and z from, x and z to. */
 export interface Post { at: [number, number, number]; facing: number; area: [number, number, number, number]; /** How many wait here. */ men?: number }
-export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post; /** One of these is picked for every take. */ brings?: (WeaponKind | null)[] }
+export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post; /** One of these is picked for every take. */ brings?: (WeaponKind | null)[]; /** Counts men who look the same. */ copy?: number }
+/** One group of a level: who comes, and where they wait. Without a place they come through the doors. */
+export interface Plan { men: (LookName | 'any')[]; post?: Post }
 
 export interface Door { at: [number, number, number]; facing: number }
 
@@ -38,6 +40,21 @@ const CREW: Record<Exclude<LookName, 'boss'>, Role> = {
   guard: { look: 'guard', health: 66, hold: 'shield', brings: ['shield'], temper: { calm: 1, nimble: 0.45, force: 1.05 } },
 };
 const BOSS: Role = { look: 'boss', health: 135, hold: 'smg', brings: ['katana', 'smg', 'laserrifle', 'shotgun', 'rifle'], temper: { calm: 0.6, nimble: 1.25, tough: true, force: 1.3, patient: 0.8 } };
+
+/** How many bodies of each kind a plan can need at most. */
+export function bodies(plan?: readonly Plan[]): Record<LookName, number> {
+  const out = { ...Object.fromEntries(Object.keys(CREW).map((k) => [k, 1])), boss: 1 } as Record<LookName, number>;
+  if (!plan) return out;
+  const men = plan.flatMap((p) => p.men), named = men.filter((m) => m !== 'any');
+  for (const look of Object.keys(out) as LookName[]) out[look] = named.filter((m) => m === look).length;
+  // Strangers are first those who are not in the plan, then more of everybody.
+  const list = Object.keys(CREW) as LookName[];
+  let free = men.length - named.length;
+  for (const look of list) if (free > 0 && !out[look]) out[look] = 1;
+  free -= list.filter((l) => !named.includes(l)).length;
+  for (let i = 0; free > 0; i++, free--) out[list[i % list.length]]++;
+  return out;
+}
 
 /** How many come together, one number for each group. The boss is the last man of the last one. */
 const ROOM_GROUPS = [1, 2, 3, 3];
@@ -73,6 +90,8 @@ export class Take {
     private readonly random: () => number,
     /** With posts they wait along a route, one group each, and the boss at the end of it. */
     private readonly posts: readonly Post[] = [],
+    /** Or a group for group plan, as a level gives it. */
+    private readonly plan?: readonly Plan[],
   ) {
     this.reset();
   }
@@ -89,6 +108,30 @@ export class Take {
   }
 
   reset() {
+    this.groups = this.plan ? this.planned(this.plan) : this.mixed();
+    this.passed = this.flow = this.falls = 0;
+    this.index = this.seconds = this.hits = this.lost = this.reads = this.since = 0;
+    this.moves.clear();
+    this.won = false;
+  }
+
+  /** The groups of a level, with somebody new in every open place. */
+  private planned(plan: readonly Plan[]): Role[][] {
+    const free = Object.entries(bodies(plan)).flatMap(([look, n]) => Array<LookName>(n).fill(look as LookName));
+    for (const m of plan.flatMap((p) => p.men)) if (m !== 'any') free.splice(free.indexOf(m), 1);
+    const seen = new Map<LookName, number>();
+    return plan.map(({ men, post }, g) => men.map((m, i) => {
+      const look = m === 'any' ? free.splice(Math.floor(this.random() * free.length), 1)[0] : m, copy = seen.get(look) ?? 0;
+      const role = look === 'boss' ? BOSS : CREW[look];
+      seen.set(look, copy + 1);
+      // The first man comes with empty hands, so a take opens with fists. A sword fighter keeps his sword.
+      const opens = g === 0 && i === 0 && role.brings!.includes(null);
+      return { ...role, post, copy, hold: opens ? null : role.brings![Math.floor(this.random() * role.brings!.length)] };
+    }));
+  }
+
+  /** The usual mix, for places without a plan. */
+  private mixed(): Role[][] {
     const sizes = this.posts.length ? this.posts.map((p) => p.men ?? 1) : ROOM_GROUPS;
     const pick = <T>(list: T[]) => list.splice(Math.floor(this.random() * list.length), 1)[0];
     const { cook, porter, runner, blade, shooter, spotter, bruiser, guard } = CREW;
@@ -108,11 +151,7 @@ export class Take {
       if (boss) group.push(BOSS);
       line.push(group);
     }
-    this.groups = line.map((group, g) => group.map((r) => ({ ...r, post: this.posts[g], hold: g && r.brings ? r.brings[Math.floor(this.random() * r.brings.length)] : null })));
-    this.passed = this.flow = this.falls = 0;
-    this.index = this.seconds = this.hits = this.lost = this.reads = this.since = 0;
-    this.moves.clear();
-    this.won = false;
+    return line.map((group, g) => group.map((r) => ({ ...r, post: this.posts[g], hold: g && r.brings ? r.brings[Math.floor(this.random() * r.brings.length)] : null })));
   }
 
   /** A way in that is not right next to her, and that nobody is walking through. */
@@ -144,9 +183,12 @@ export class Take {
   }
 
   result(fight: Fight): Result {
-        const run = this.posts.length > 0;
+    const run = this.posts.length > 0;
+    // Fewer men are beaten sooner, and leave less room to show off.
+    const share = this.plan ? clamp(this.cast.length / 9, 0.12, 1.6) : 1;
+    const par = run ? ROUTE : { moves: Math.max(4, ROOM.moves * Math.min(1, share)), quick: ROOM.quick * share, slow: ROOM.slow * share, reads: Math.max(3, ROOM.reads * share) };
     // On a route the way counts too: links in one flow, and staying out of the street.
-    const points = this.won ? Math.max(0, score(this.seconds, this.lost, this.moves.size, this.reads + (run ? this.flow * 1.4 : 0), run ? ROUTE : ROOM) - this.passed * 14 - this.falls * 5) : 0;
+    const points = this.won ? Math.max(0, score(this.seconds, this.lost, this.moves.size, this.reads + (run ? this.flow * 1.4 : 0), par) - this.passed * 14 - this.falls * 5) : 0;
     return { won: this.won, down: fight.knockouts, of: this.cast.length, seconds: this.seconds, hits: this.hits, moves: this.moves.size, points, grade: grade(points), flow: run ? this.flow : undefined };
   }
 }

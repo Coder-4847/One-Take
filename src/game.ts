@@ -5,6 +5,12 @@ import { FragileMeshes } from './render/fragileMeshes';
 import { buildBarSet } from './render/barSet';
 import { buildRoofSet } from './render/roofSet';
 import { ROOFTOPS } from './world/rooftops';
+import { buildLevelSet } from './render/levelSet';
+import { buildLevel } from './level/build';
+import type { LevelData } from './level/format';
+import { BUILT_IN, findLevel, LevelStore } from './level/store';
+import { Nav } from './combat/nav';
+import { bodies } from './combat/take';
 import { FixedStep } from './core/fixedStep';
 import { TimeFlow } from './core/timeFlow';
 import { angleDelta, clamp, damp, lerp, lerpAngle, smooth } from './core/math';
@@ -61,17 +67,22 @@ const safeStorage = () => {
   }
 };
 
-export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onFatal: (message: string) => void) {
+export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onFatal: (message: string) => void, shared: LevelData | null = null) {
   const params = new URLSearchParams(location.search);
   const settings = loadSettings();
-  const place = params.get('stage') ?? 'roofs';
+  const store = new LevelStore(safeStorage());
+  const level = shared ?? findLevel(params.get('stage') ?? '', store);
+  const place = shared ? 'shared' : level || ['bar', 'sound'].includes(params.get('stage') ?? '') ? params.get('stage')! : 'roofs';
   const training = place === 'sound';
-  const stage = training ? SOUNDSTAGE : place === 'bar' ? NOODLE_BAR : ROOFTOPS;
+  const stage = level ? buildLevel(level) : training ? SOUNDSTAGE : place === 'bar' ? NOODLE_BAR : ROOFTOPS;
   const view = new Stage3D(canvas, params.get('renderer') === 'webgl', stage.mood);
   await view.init(settings.quality);
   view.onLost = () => {
     // WebGL2 is the safer choice after a WebGPU failure. If that fails too, say so.
-    if (view.backend === 'WebGPU') location.replace(`?renderer=webgl&stage=${place}`);
+    if (view.backend === 'WebGPU') {
+      params.set('renderer', 'webgl');
+      location.replace(`?${params}`);
+    }
     else onFatal('The graphics card stopped responding. Reload the page to continue.');
   };
 
@@ -104,30 +115,35 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   });
   world.step();
   const men = clamp(Number(params.get('men')) || 1, 1, MOST);
+  // Built before anybody stands in the way.
+  const nav = stage.maze ? new Nav(world, { x: stage.bounds.halfX, z: stage.bounds.halfZ }, Math.min(stage.bounds.height, 9) - 0.1) : undefined;
   const fight = new Fight(world, mara, thugs, undefined, {
     men,
     items: stage.items, rounds: ROUNDS, doors: stage.doors, posts: stage.posts, zips: stage.zips, pit: stage.pit, shuffle: Math.random,
     breakables: stage.breakables && new Breakables(world, stage),
+    groups: stage.groups, nav,
   });
   const { take, breakables } = fight;
   const weapons = new WeaponMeshes();
   let sounds: FightSounds;
-  const bar = stage.shell === 'bar' ? buildBarSet() : stage.shell === 'roofs' ? buildRoofSet() : null;
+  const bar = stage.shell === 'bar' ? buildBarSet() : stage.shell === 'roofs' ? buildRoofSet() : stage.shell === 'level' ? buildLevelSet(stage) : null;
+  const wetNight = !!bar && (level ? level.rain && level.roof === 'open' : true);
+  const room = stage.room ?? ROOM;
   if (bar) {
     bar.setQuality(view.mirror);
     view.onMirror = (scale) => bar.setQuality(scale);
     view.scene.add(bar.group);
   }
-  const fragile = breakables && new FragileMeshes(breakables.list);
+  const fragile = breakables && new FragileMeshes(breakables.list, breakables.list.filter((f) => f.kind === 'table').length * 9);
   if (fragile) view.scene.add(fragile.group);
   // Everyone in the take has his own body, so the ones before him stay where they fell.
-  const crew = new Map(take ? Object.entries(CREW).map(([name, look]) => {
-    const { rig } = createFighter(look);
+  const crew = new Map(take ? Object.entries(bodies(stage.groups)).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => [name, i] as const)).map(([name, copy]) => {
+    const { rig } = createFighter(CREW[name as keyof typeof CREW]);
     rig.root.visible = false;
     view.scene.add(rig.root);
     const a = new Animator(rig, clips, createFloorProbe(world, player.collider));
     a.onStep = (_, speed) => sounds.step(speed * 0.4);
-    return [name, a] as const;
+    return [`${name} ${copy}`, a] as const;
   }) : []);
   const recorder = new Recorder([body, ...(take ? [...crew.values()].map((a) => a.rig) : thugs.map((t) => t.animator.rig))], propMeshes);
   // What is seen and heard is written down on its way. Warnings are left out, a film does not need them.
@@ -174,7 +190,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const stand = ({ foe: { fighter: f }, pose }: (typeof cast)[number]) => Object.assign(pose, { x: f.x, y: f.y, z: f.z, facing: f.body.facing, speed: 0, verticalSpeed: 0, turnSpeed: 0, action: null, hold: null, guard: false, lookYaw: f.body.facing });
 
   fight.onEntrance = (role, fighter) => {
-    fighter.animator = crew.get(role.look)!;
+    fighter.animator = crew.get(`${role.look} ${role.copy ?? 0}`)!;
     const c = cast.find((o) => o.foe.fighter === fighter)!;
     stand(c);
     c.fresh = true;
@@ -469,7 +485,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const play = () => {
     if (mode === 'playing') return;
     sounds.start();
-    if (bar) sounds.rain();
+    if (wetNight) sounds.rain();
     if (mode === 'title') {
       introFrom = titleShot(pose, time, stage.titleSide);
       intro = 0;
@@ -503,7 +519,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     const hit = world.castRay(new RAPIER.Ray(a, d), 1 + 0.22 / length, true, undefined, GROUPS.cameraQuery);
     let free = hit ? hit.timeOfImpact - 0.22 / length : 1;
     // The doors of the bar are open to the ray, but there is nothing behind them.
-    if (stage.shell === 'bar') for (const [from, d1, edge] of [[a.x, d.x, ROOM.x], [a.z, d.z, ROOM.z]]) if (Math.abs(from + d1 * free) > edge - 0.25 && Math.abs(from) < edge - 0.25) free = (Math.sign(d1) * (edge - 0.25) - from) / d1;
+    if (stage.shell === 'bar' || stage.room) for (const [from, d1, edge] of [[a.x, d.x, room.x], [a.z, d.z, room.z]]) if (Math.abs(from + d1 * free) > edge - 0.25 && Math.abs(from) < edge - 0.25) free = (Math.sign(d1) * (edge - 0.25) - from) / d1;
     return clamp(free, 0.05, 1);
   };
   const roll = () => {
@@ -537,7 +553,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       },
     }, { from: whole ? recorder.from : Math.max(recorder.from, to - 75), to });
     film.open(style);
-    if (bar) sounds.rain();
+    if (wetNight) sounds.rain();
     roll();
     filmHud.show(stage.name, `Take ${takes}`);
   };
@@ -604,7 +620,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     view.focus = f.focus;
     view.drama = 0.3 + (1 - f.speed) * 0.45;
     bar?.update(passed, ghosts);
-    fragile?.update(passed, ROOM);
+    fragile?.update(passed, room);
     effects.aimLine(null);
     effects.update(passed, cam);
     score?.update(f.at, f.speed, f.playing);
@@ -657,7 +673,8 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     stage: (to) => {
       const next = new URLSearchParams(location.search);
       next.set('stage', to);
-      location.search = next.toString();
+      next.delete('from');
+      location.assign(`${location.pathname}?${next}`);
     },
     opponents: training ? men : null,
     setOpponents: (n) => {
@@ -667,7 +684,11 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       history.replaceState(null, '', `?${next}`);
       restart();
     },
-    place: training ? 'sound' : stage.shell === 'bar' ? 'bar' : 'roofs',
+    place,
+    levels: [...BUILT_IN].map(([id, l]) => [id, l.name] as const),
+    mine: store.list().slice(0, 6).map((l) => [l.id, l.name] as const),
+    levelEditor: () => location.assign(`?edit=${level && !shared ? place : 'start'}${params.get('renderer') ? `&renderer=${params.get('renderer')}` : ''}${shared ? location.hash : ''}`),
+    fromEditor: params.get('from') === 'edit',
     settingsChanged: () => {
       saveSettings(settings);
       view.setQuality(settings.quality);
@@ -879,12 +900,12 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
   const middle = { x: 0, y: 0, z: 0 };
   /** Extra distance the camera takes when several stand round her. */
-  let room = 0;
+  let spread = 0;
   /** What the camera keeps in the picture: the man she fights, drawn toward the others who are close. */
   const framing = () => {
     const { target, thug } = fight;
     const near = fight.foes.filter((f) => f.living && f.alert && mara.toward(f.fighter).distance < 7);
-    room = Math.min(0.42 * Math.max(0, near.length - 1), 1.1);
+    spread = Math.min(0.42 * Math.max(0, near.length - 1), 1.1);
     if (entered > 0 && newcomer && !near.some((f) => f.fighter !== newcomer)) return newcomer.body.current;
     if (!fight.threatened && !(target.present && thug.limp && mara.toward(thug).distance < 4)) return null;
     // Whoever is about to strike pulls the view a little.
@@ -1007,7 +1028,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       if (mode === 'playing') airTrails(gameDt);
       rig.lean = fight.parkour.roll;
       rig.low = fight.parkour.kind === 'slide';
-      rig.far = fight.parkour.kind === 'slide' ? -1.1 : fight.parkour.kind === 'zip' ? -0.7 : room;
+      rig.far = fight.parkour.kind === 'slide' ? -1.1 : fight.parkour.kind === 'zip' ? -0.7 : spread;
       view.follow(pose.x, pose.y, pose.z);
       rig.update(pose, settings.fieldOfView, settings.cameraMotion, dt);
     }
@@ -1033,7 +1054,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     }
     const cam = view.camera;
     bar?.update(mode === 'playing' ? gameDt : mode === 'paused' ? 0 : dt, walkers);
-    fragile?.update(mode === 'playing' ? gameDt : 0, ROOM);
+    fragile?.update(mode === 'playing' ? gameDt : 0, room);
     cam.position.set(shot.position.x, shot.position.y, shot.position.z);
     cam.lookAt(shot.lookAt.x, shot.lookAt.y, shot.lookAt.z);
     if (shot === rig) cam.rotateZ(rig.roll);

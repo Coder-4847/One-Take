@@ -100,7 +100,7 @@ export class Crowd {
   /** Who should go next: whoever waited longest, is close, and is in the picture. */
   private claim(f: Foe) {
     const { fight } = this, { distance } = f.fighter.toward(fight.mara);
-    return Math.min(f.waited, 8) * 0.5 - Math.max(0, distance - 2.4) * 0.45 - (f.unseen ? 1.6 : 0) + (f === fight.target ? 0.7 : 0) - (f.role?.temper.patient ?? 0) * (fight.foes.filter((o) => o.living).length - 1) + fight.random() * 1.1;
+    return Math.min(f.waited, 8) * 0.5 - Math.max(0, distance - 2.4) * 0.45 - (f.unseen ? 1.6 : 0) - (f.lost ? 4 : 0) + (f === fight.target ? 0.7 : 0) - (f.role?.temper.patient ?? 0) * (fight.foes.filter((o) => o.living).length - 1) + fight.random() * 1.1;
   }
 
   /** Those who wait stand round her instead of behind each other. The shield goes in front of a gun. */

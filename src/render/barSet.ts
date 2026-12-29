@@ -72,7 +72,7 @@ const street = () => canvasTexture(2048, 512, (c) => {
 });
 
 /** Glass with drops running down it, and the lights of the street bent in each one. */
-function windowMaterial() {
+export function windowMaterial() {
   const map = street();
   const m = new THREE.MeshBasicNodeMaterial({ fog: false });
   /** Beads that sit still, and a few that run down in fits and starts. */
@@ -152,7 +152,7 @@ export function steam(at: [number, number, number], width: number, height: numbe
 }
 
 /** A shaft of lit haze under a lamp. */
-function cone(at: [number, number, number], radius: number, height: number, hue: number, amount: number) {
+export function cone(at: [number, number, number], radius: number, height: number, hue: number, amount: number) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
   const edge = positionViewDirection.dot(normalView).abs().pow(1.7);
   const drift = mx_noise_float(positionWorld.mul(vec3(1.3, 0.7, 1.3)).add(vec3(0, time.mul(-0.1), time.mul(0.07)))).mul(0.35).add(0.75);
@@ -163,14 +163,14 @@ function cone(at: [number, number, number], radius: number, height: number, hue:
 }
 
 /** Dust that catches the light. */
-function motes(count: number) {
+export function motes(count: number, w = 14, d = 10) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const r = (k: number) => hash(instanceIndex.add(k * 977));
   const t = time.mul(0.05);
   const place = vec3(
-    r(1).sub(0.5).mul(14).add(sin(time.mul(0.3).add(r(4).mul(20))).mul(0.3)),
+    r(1).sub(0.5).mul(w).add(sin(time.mul(0.3).add(r(4).mul(20))).mul(0.3)),
     fract(r(2).sub(t.mul(r(5).add(0.4)))).mul(3.2).add(0.2),
-    r(3).sub(0.45).mul(10).add(sin(time.mul(0.23).add(r(6).mul(20))).mul(0.3)),
+    r(3).sub(0.45).mul(d).add(sin(time.mul(0.23).add(r(6).mul(20))).mul(0.3)),
   );
   m.positionNode = positionLocal.mul(r(7).add(0.4)).add(place);
   m.colorNode = vec3(1, 0.74, 0.46).mul(sin(time.mul(r(8).add(0.6)).add(r(9).mul(9))).mul(0.5).add(0.55)).mul(0.5);
@@ -220,6 +220,50 @@ function floorMaps() {
   });
   return tiles;
 }
+
+/** Eight printed sheets, four across and two down. */
+export const posterPrints = () => canvasTexture(1024, 512, (c) => {
+  const sheets: [string, string, string, string][] = [
+    ['#b8321f', '#f2dcae', 'FIGHT', 'NIGHT'], ['#e8d9b5', '#1f3f52', 'LUCKY', '8'], ['#1f5a63', '#f0c65a', 'HOT', 'SOUP'], ['#e2a233', '#6d1d15', 'BIG', 'BOWL'],
+    ['#efe6cf', '#a3291c', 'ONE', 'TAKE'], ['#2a2630', '#ff6a5a', 'LIVE', 'MUSIC'], ['#d5c39a', '#2d4a34', 'TEA', '3'], ['#8a2a4a', '#f4d9c0', 'KARA', 'OKE'],
+  ];
+  sheets.forEach(([paper, ink, one, two], i) => {
+    const x = (i % 4) * 256, y = Math.floor(i / 4) * 256;
+    c.save();
+    c.beginPath();
+    c.rect(x, y, 256, 256);
+    c.clip();
+    c.fillStyle = paper;
+    c.fillRect(x, y, 256, 256);
+    c.fillStyle = ink;
+    if (i % 3 === 0) {
+      c.globalAlpha = 0.9;
+      for (let k = 0; k < 16; k++) {
+        c.beginPath();
+        c.moveTo(x + 128, y + 150);
+        c.arc(x + 128, y + 150, 260, (k / 16) * 6.283, ((k + 0.45) / 16) * 6.283);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+      c.fillStyle = paper;
+      c.fillRect(x + 14, y + 62, 228, 142);
+      c.fillStyle = ink;
+    } else if (i % 3 === 1) {
+      c.beginPath();
+      c.arc(x + 128, y + 40, 24, 0, 7);
+      c.fill();
+    } else c.fillRect(x + 14, y + 14, 228, 26);
+    c.textAlign = 'center';
+    c.font = '600 82px "Barlow Condensed", sans-serif';
+    c.fillText(one, x + 128, y + 134);
+    c.fillText(two, x + 128, y + 208);
+    for (let k = 0; k < 60; k++) {
+      c.fillStyle = `rgba(20,14,10,${random() * 0.14})`;
+      c.fillRect(x + random() * 256, y + random() * 256, random() * 60, random() * 14);
+    }
+    c.restore();
+  });
+});
 
 export interface BarSet {
   group: THREE.Group;
@@ -326,48 +370,7 @@ export function buildBarSet(): BarSet {
   for (const s of SIGNS) group.add(neon(s));
 
   // Posters and hand-written specials, pasted over each other for years.
-  const prints = canvasTexture(1024, 512, (c) => {
-    const sheets: [string, string, string, string][] = [
-      ['#b8321f', '#f2dcae', 'FIGHT', 'NIGHT'], ['#e8d9b5', '#1f3f52', 'LUCKY', '8'], ['#1f5a63', '#f0c65a', 'HOT', 'SOUP'], ['#e2a233', '#6d1d15', 'BIG', 'BOWL'],
-      ['#efe6cf', '#a3291c', 'ONE', 'TAKE'], ['#2a2630', '#ff6a5a', 'LIVE', 'MUSIC'], ['#d5c39a', '#2d4a34', 'TEA', '3'], ['#8a2a4a', '#f4d9c0', 'KARA', 'OKE'],
-    ];
-    sheets.forEach(([paper, ink, one, two], i) => {
-      const x = (i % 4) * 256, y = Math.floor(i / 4) * 256;
-      c.save();
-      c.beginPath();
-      c.rect(x, y, 256, 256);
-      c.clip();
-      c.fillStyle = paper;
-      c.fillRect(x, y, 256, 256);
-      c.fillStyle = ink;
-      if (i % 3 === 0) {
-        c.globalAlpha = 0.9;
-        for (let k = 0; k < 16; k++) {
-          c.beginPath();
-          c.moveTo(x + 128, y + 150);
-          c.arc(x + 128, y + 150, 260, (k / 16) * 6.283, ((k + 0.45) / 16) * 6.283);
-          c.fill();
-        }
-        c.globalAlpha = 1;
-        c.fillStyle = paper;
-        c.fillRect(x + 14, y + 62, 228, 142);
-        c.fillStyle = ink;
-      } else if (i % 3 === 1) {
-        c.beginPath();
-        c.arc(x + 128, y + 40, 24, 0, 7);
-        c.fill();
-      } else c.fillRect(x + 14, y + 14, 228, 26);
-      c.textAlign = 'center';
-      c.font = '600 82px "Barlow Condensed", sans-serif';
-      c.fillText(one, x + 128, y + 134);
-      c.fillText(two, x + 128, y + 208);
-      for (let k = 0; k < 60; k++) {
-        c.fillStyle = `rgba(20,14,10,${random() * 0.14})`;
-        c.fillRect(x + random() * 256, y + random() * 256, random() * 60, random() * 14);
-      }
-      c.restore();
-    });
-  });
+  const prints = posterPrints();
   const paperMaterial = new THREE.MeshStandardMaterial({ map: prints, roughness: 0.95 });
   const sheets: THREE.BufferGeometry[] = [];
   const sheet = (i: number, side: number, along: number, y: number, w: number, tilt: number) => {

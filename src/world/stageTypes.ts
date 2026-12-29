@@ -1,3 +1,4 @@
+import type { Plan } from '../combat/take';
 import type { WeaponKind } from '../combat/weapons';
 export type Vec3 = [number, number, number];
 
@@ -6,12 +7,16 @@ export type Surface = 'concrete' | 'brick' | 'plaster' | 'metal' | 'wood' | 'tar
 
 /** Boxes and wedges sit on `at`: x and z are the centre, y is the bottom. Rotation is in degrees. */
 export type Piece =
-  | { kind: 'box'; at: Vec3; size: Vec3; color: number; turn?: number; ghost?: boolean; glow?: boolean; noShadow?: boolean; hidden?: boolean; slender?: boolean; surface?: Surface }
+  | { kind: 'box'; at: Vec3; size: Vec3; color: number; turn?: number; ghost?: boolean; glow?: boolean; noShadow?: boolean; hidden?: boolean; slender?: boolean; surface?: Surface; /** Leans over before it is turned: degrees about x, then z. Only for show. */ tilt?: [number, number] }
   /** Rises toward -z before turning. */
   | { kind: 'wedge'; at: Vec3; size: Vec3; color: number; turn?: number }
   /** Climbs toward -z before turning, starting at `at`. */
   | { kind: 'stairs'; at: Vec3; width: number; steps: number; rise: number; run: number; color: number; turn?: number }
-  | { kind: 'pillar'; at: Vec3; radius: number; height: number; color: number; sides?: number; hidden?: boolean; surface?: Surface };
+  | { kind: 'pillar'; at: Vec3; radius: number; height: number; color: number; sides?: number; hidden?: boolean; surface?: Surface; ghost?: boolean; glow?: boolean; slender?: boolean; /** Radius at the top, when it is not the same. */ top?: number }
+  /** A round bar from one point to another: pipes, legs, cables. Only for show. */
+  | { kind: 'bar'; from: Vec3; to: Vec3; radius: number; color: number; sides?: number; surface?: Surface; glow?: boolean }
+  /** A faceted lump. Only for show. */
+  | { kind: 'ball'; at: Vec3; size: Vec3; color: number; glow?: boolean };
 
 export interface Label {
   text: string;
@@ -33,6 +38,26 @@ export interface Tape {
 /** Gives way in a fight. `at` is the centre of its foot. */
 export interface Breakable { kind: 'table' | 'bottle' | 'bowl' | 'jar'; at: Vec3; size?: Vec3; color: number }
 
+export type WallName = 'houses' | 'tiles' | 'brick' | 'concrete' | 'panels';
+export type GroundName = 'asphalt' | 'paving' | 'tiles' | 'planks' | 'concrete';
+export type RoofName = 'open' | 'beams' | 'slab' | 'trusses';
+/** Everything in a level that is only there to be seen, apart from its boxes. */
+export interface Decor {
+  shell: { size: [number, number]; height: number; walls: WallName; wallColor: number; ground: GroundName; groundColor: number; roof: RoofName; rain: boolean; clutter: number; seed: number };
+  openings: { side: 0 | 1 | 2 | 3; along: number; look: 'curtain' | 'steel'; light: number }[];
+  signs: { text: string; at: Vec3; turn: number; height: number; hue: string; flicker?: number }[];
+  steams: { at: Vec3; width: number; height: number; amount: number; hue: number }[];
+  /** Shafts of light under a lamp. */
+  shafts: { at: Vec3; radius: number; height: number; hue: number; amount: number }[];
+  /** Things that hang and swing. `at` is the hook. */
+  hanging: { at: Vec3; drop: number; look: 'lantern' | 'shade'; hue: number }[];
+  posters: { at: Vec3; turn: number; width: number; tilt: number; sheet: number }[];
+  panes: { at: Vec3; turn: number; width: number; height: number }[];
+  fires: { at: Vec3; radius: number; height: number; gas?: boolean }[];
+  /** Houses with windows: x and z from, x and z to. */
+  houses: { box: [number, number, number, number]; height: number; wall: 'brick' | 'plaster' | 'concrete'; color: number; lit: number }[];
+}
+
 /** Light, air and colour of a place. */
 export interface Mood {
   background: number;
@@ -48,6 +73,7 @@ export interface Mood {
   bloom: number;
   /** The key light and its shadows travel with her, for places too big for one shadow map. */
   roaming?: boolean;
+  sky?: { low: Vec3; high: Vec3; cloudLow: Vec3; cloudHigh: Vec3 };
 }
 
 export interface StageData {
@@ -63,7 +89,17 @@ export interface StageData {
   /** Ways in for the opponents of a take. A stage without doors has one opponent who keeps getting up. */
   doors?: { at: Vec3; facing: number }[];
   /** How the room around the pieces is built. */
-  shell?: 'warehouse' | 'bar' | 'roofs';
+  shell?: 'warehouse' | 'bar' | 'roofs' | 'level';
+  /** Half the width and depth between the walls you see, when the bounds lie further out. */
+  room?: { x: number; z: number };
+  /** 0 dry to 1 soaked. */
+  wet?: number;
+  /** What a level brings that is neither a box nor breakable: signs, lamps, steam, walls. */
+  decor?: Decor;
+  /** Who comes in each group. Without it the usual mix is used. */
+  groups?: Plan[];
+  /** Opponents look for a way round walls. */
+  maze?: boolean;
   /** Where opponents wait along a route, and the lines she can ride. */
   posts?: { at: Vec3; facing: number; area: [number, number, number, number]; men?: number }[];
   zips?: { from: Vec3; to: Vec3 }[];

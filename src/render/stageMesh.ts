@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Label, StageData } from '../world/stageTypes';
+import type { Label, StageData, Surface } from '../world/stageTypes';
 import { expandPiece, type Solid, wedgePoints } from '../world/stageGeometry';
 import { clamp, lerp, seededRandom } from '../core/math';
 import { surfaceMaterial } from './surfaces';
@@ -27,11 +27,13 @@ function solidGeometry(s: Solid): THREE.BufferGeometry {
   const [w, h, l] = s.size;
   let g: THREE.BufferGeometry;
   if (s.shape === 'box') g = new THREE.BoxGeometry(w, h, l, cuts(w), cuts(h), cuts(l));
-  else if (s.shape === 'pillar') g = new THREE.CylinderGeometry(w / 2, w / 2, h, s.sides, cuts(h));
+  else if (s.shape === 'pillar') g = new THREE.CylinderGeometry(s.top ?? w / 2, w / 2, h, s.sides, cuts(h));
+  else if (s.shape === 'ball') g = new THREE.IcosahedronGeometry(0.5, 1).scale(w, h, l);
   else g = wedgeGeometry(s.size);
   if (g.index) g = g.toNonIndexed();
   g.deleteAttribute('uv');
-  g.rotateY(s.turn);
+  if (s.q) g.applyQuaternion(new THREE.Quaternion(...s.q));
+  else g.rotateY(s.turn);
   g.translate(...s.center);
   g.computeVertexNormals();
   return g;
@@ -54,7 +56,7 @@ export function paint(g: THREE.BufferGeometry, hex: number, variation = 0.05, gr
   return g;
 }
 
-function floorTexture(stage: StageData) {
+function floorTexture(stage: Pick<StageData, 'bounds' | 'pieces'>) {
   const { halfX, halfZ } = stage.bounds;
   const scale = 48;
   const canvas = document.createElement('canvas');
@@ -152,7 +154,7 @@ function labelMesh(label: Label) {
 }
 
 /** Walls, ribs, roof trusses and hanging lamps. Decoration only: the bounds are the collision. */
-function shell(stage: StageData) {
+function shell(stage: Pick<StageData, 'bounds'>) {
   const { halfX, halfZ, height } = stage.bounds;
   const wall: THREE.BufferGeometry[] = [];
   const roof: THREE.BufferGeometry[] = [];
@@ -184,7 +186,18 @@ function shell(stage: StageData) {
   return { wall, roof, glow };
 }
 
-export function buildStageMesh(stage: StageData): THREE.Group {
+const dressed = new Map<string, THREE.Material>();
+/** Materials that outlive the things drawn with them. */
+export const LASTING = new WeakSet<THREE.Material>();
+/** One material for each surface, shared by everything on the set. */
+export function sharedSurface(kind: Surface, wet = 0) {
+  const id = `${kind} ${wet}`;
+  if (!dressed.has(id)) dressed.set(id, surfaceMaterial(kind, { wet }));
+  LASTING.add(dressed.get(id)!);
+  return dressed.get(id)!;
+}
+
+export function buildStageMesh(stage: Pick<StageData, 'pieces' | 'shell' | 'wet' | 'bounds' | 'tape' | 'labels'>): THREE.Group {
   const root = new THREE.Group();
   const matte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0, flatShading: true });
   const bright = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -203,15 +216,16 @@ export function buildStageMesh(stage: StageData): THREE.Group {
   const geo = (list: Solid[]) => list.map((s) => paint(solidGeometry(s), s.color, 0.05, s.center[1] - s.size[1] / 2 < 0.1, s.shape === 'wedge' ? 3 : 6));
   add(geo(solids.filter((s) => !s.glow && !s.surface)), matte, true);
   // Outside in the rain, everything is wet.
-  const wet = stage.shell === 'roofs' ? 0.9 : 0;
-  for (const kind of new Set(solids.map((s) => s.surface))) if (kind) add(geo(solids.filter((s) => !s.glow && s.surface === kind)), surfaceMaterial(kind, { wet }), true);
-  const { wall, roof, glow } = stage.shell === 'bar' || stage.shell === 'roofs' ? { wall: [], roof: [], glow: [] } : shell(stage);
+  const wet = stage.shell === 'roofs' ? 0.9 : stage.shell === 'level' && stage.wet === 1 ? 0.55 : 0;
+  for (const kind of new Set(solids.map((s) => s.surface))) if (kind) add(geo(solids.filter((s) => !s.glow && s.surface === kind)), sharedSurface(kind, wet), true);
+  const ownShell = stage.shell === 'bar' || stage.shell === 'roofs' || stage.shell === 'level';
+  const { wall, roof, glow } = ownShell ? { wall: [], roof: [], glow: [] } : shell(stage);
   add([...wall, ...roof], matte, false);
-  matte.roughness = stage.shell === 'bar' ? 0.5 : 0.86;
+  matte.roughness = stage.shell === 'bar' ? 0.5 : stage.shell === 'level' ? 0.62 : 0.86;
   add([...geo(solids.filter((s) => s.glow)), ...glow], bright, false);
 
   // The other sets bring their own floor and walls.
-  if (stage.shell === 'bar' || stage.shell === 'roofs') return root;
+  if (ownShell) return root;
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(stage.bounds.halfX * 2, stage.bounds.halfZ * 2),
     new THREE.MeshStandardMaterial({ map: floorTexture(stage), roughness: 0.72 }),

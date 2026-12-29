@@ -10,7 +10,8 @@ import { ARMED_OPENERS, ARMED_RUN, COMBAT, MOVES, OPENERS, type Move, type MoveN
 import { Ragdoll } from './ragdoll';
 import { Crowd, CROWD } from './crowd';
 import { Foe } from './foe';
-import { Take, type Door, type Role } from './take';
+import { Take, type Door, type Role, type Plan } from './take';
+import type { Nav } from './nav';
 import type { Breakables } from '../world/breakables';
 import { Parkour, type ZipLine } from '../player/parkour';
 import { Falls } from './falls';
@@ -122,7 +123,7 @@ export class Fight {
     /** One man, or bodies for as many as can be there at the same time. */
     thugs: Fighter | Fighter[],
     readonly random = seededRandom(7),
-    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; breakables?: Breakables; shuffle?: () => number; zips?: readonly ZipLine[]; posts?: readonly Post[]; pit?: number; /** Without a take: how many stand on the stage. */ men?: number } = {},
+    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; breakables?: Breakables; shuffle?: () => number; zips?: readonly ZipLine[]; posts?: readonly Post[]; pit?: number; /** Without a take: how many stand on the stage. */ men?: number; /** Who comes in each group of a level. */ groups?: readonly Plan[]; /** The way round walls. */ nav?: Nav } = {},
   ) {
     this.foes = [thugs].flat().map((f) => new Foe(f, random));
     this.target = this.foes[0];
@@ -132,13 +133,16 @@ export class Fight {
     this.parkour = new Parkour(world, mara, stage.zips);
     mara.body.onLand = (speed) => this.landed(speed);
     this.falls = stage.pit === undefined ? null : new Falls(world, this, stage.pit);
-    this.take = stage.doors?.length || stage.posts?.length ? new Take(stage.doors ?? [], stage.shuffle ?? random, stage.posts) : null;
+    this.take = stage.doors?.length || stage.posts?.length || stage.groups?.length ? new Take(stage.doors ?? [], stage.shuffle ?? random, stage.posts, stage.groups) : null;
+    this.nav = stage.nav ?? null;
+    if (stage.breakables) this.nav?.furnish(stage.breakables.list.filter((f) => f.kind === 'table').slice(0, 250));
     this.breakables = stage.breakables ?? null;
     this.stunt = new Stunt(this, world);
     this.focus = new Focus(this);
     this.guns = new Gunplay(this, world, stage.items ?? [], stage.rounds ?? []);
   }
 
+  private readonly nav: Nav | null;
   /** How many stand on the stage when there is no take. */
   men: number;
   /** Her opponent. */
@@ -228,8 +232,9 @@ export class Fight {
     this.coming.length = 0;
     if (!group[0].post) {
       // The very first man already stands there. Later groups come in.
-      if (take!.index === 0) return this.bring(group[0], null, 0);
-      this.coming = group.map((role, i) => ({ role, left: i * 0.8 }));
+      const early = take!.index === 0;
+      if (early) this.bring(group[0], null, 0);
+      this.coming = group.slice(early ? 1 : 0).map((role, i) => ({ role, left: early ? 2 + i * 1.2 : i * 0.8 }));
       return;
     }
     // Those she ran past stay behind.
@@ -256,7 +261,9 @@ export class Fight {
     if (role.post) {
       const { at, facing, area } = role.post, a = facing * DEG, side = i ? (i % 2 ? 1.5 : -1.5) : 0, back = i ? 1.1 : 0;
       const x = clamp(at[0] + Math.cos(a) * side - Math.sin(a) * back, area[0] + 0.6, area[2] - 0.6), z = clamp(at[2] - Math.sin(a) * side - Math.cos(a) * back, area[1] + 0.6, area[3] - 0.6);
-      for (let k = 0; k < 2; k++) fighter.body.place(x, at[1], z, a);
+      // Not inside the furniture.
+      const n = this.nav?.at({ x, y: at[1], z }, 2) ?? -1, mark = n < 0 ? { x, y: at[1], z } : this.nav!.spot(n);
+      for (let k = 0; k < 2; k++) fighter.body.place(mark.x, mark.y, mark.z, a);
       return true;
     }
     if (!door) return true;
@@ -273,13 +280,14 @@ export class Fight {
   private casting(dt: number) {
     const { take, mara } = this;
     if (!take || take.won || mara.state === 'dead') return;
-    for (const c of this.coming) c.left -= dt;
+    // Friends of the first man come when the fight has begun.
+    if (take.index || this.alert) for (const c of this.coming) c.left -= dt;
     const due = this.coming[0];
     if (due && due.left <= 0) {
       const door = take.door(mara, this.foes.filter((f) => f.entrance).map((f) => f.fighter));
       if (door && this.bring(due.role, door, 0)) this.coming.shift();
     }
-    if (this.living || take.last) return;
+    if (this.living || this.coming.length || take.last) return;
     this.quiet += dt;
     // The next ones are through the door before the last has stopped moving.
     if (this.quiet < (take.groups[take.index + 1][0].post ? 0.9 : 1.15) || this.stunt.name) return;
@@ -383,7 +391,9 @@ export class Fight {
   private think(foe: Foe, dt: number) {
     const { mara } = this, { fighter: thug, brain } = foe;
     const { distance } = thug.toward(mara);
-    if (distance < (thug.ranged ? 8 : 6) || thug.health < thug.maxHealth) {
+    foe.lost = !!this.nav && !this.sees(thug, 1.15);
+    if (foe.lost && foe.alert && !foe.entrance && thug.state === 'free') return this.search(foe, distance);
+    if ((!foe.lost && distance < (thug.ranged ? 8 : 6)) || thug.health < thug.maxHealth) {
       if (!foe.alert) for (const f of this.foes) if (f.living) f.alert = true;
     } else if (distance > 13 && !this.foes.some((f) => f !== foe && f.living && f.alert && f.fighter.toward(mara).distance < 13)) foe.alert = false;
     if (!foe.alert) {
@@ -422,6 +432,21 @@ export class Fight {
     }
   }
 
+  private seeking = 0;
+  /** Nothing solid between him and her at this height. */
+  private sees(f: Fighter, y: number) {
+    const { mara } = this, d = { x: mara.x - f.x, y: mara.y - f.y, z: mara.z - f.z };
+    return !this.world.castRay(new RAPIER.Ray({ x: f.x, y: f.y + y, z: f.z }, d), 1, true, undefined, GROUPS.ragdollQuery);
+  }
+  /** Behind a wall he does not fight, he comes round it. */
+  private search(foe: Foe, distance: number) {
+    const { fighter: f } = foe, way = this.nav!.way({ x: f.x, y: f.y, z: f.z });
+    f.flourish = 0;
+    if (way === null) return void Object.assign(f.intent, { x: 0, z: 0 });
+    Object.assign(f.intent, { x: Math.sin(way), z: Math.cos(way), sprint: distance > 8 });
+    delete f.intent.face;
+  }
+
   /** While he waits he now and then plays to the crowd. Any reason to move ends it. */
   private play(foe: Foe) {
     const { fighter: f } = foe, { intent } = f, still = f.state === 'free' && !foe.turn;
@@ -447,6 +472,10 @@ export class Fight {
     const steered = this.move(dt, command);
     this.playMara(dt, command);
     if (this.active && this.take?.group[0].post) this.passBy();
+    if (this.nav && (this.seeking -= dt) <= 0) {
+      this.seeking = 0.2;
+      this.nav.aim(mara.body.current);
+    }
     if (this.active) {
       this.crowd.tick(dt, command.lookYaw);
       for (const f of this.foes) if (f.present) {
@@ -549,7 +578,19 @@ export class Fight {
   private steer(foe: Foe) {
     const { fighter: f } = foe, { intent } = f, amount = Math.hypot(intent.x, intent.z);
     if (f.state !== 'free' || amount < 0.2) return;
-    const want = Math.atan2(intent.x, intent.z);
+    let want = Math.atan2(intent.x, intent.z);
+    if (this.nav) {
+      const to = f.toward(this.mara);
+      // Tables and counters: he sees her over them, but has to walk round.
+      if (to.distance > 1.3 && Math.abs(angleDelta(want, to.angle)) < 1.2 && !this.sees(f, 0.42)) {
+        const way = this.nav.way({ x: f.x, y: f.y, z: f.z });
+        if (way !== null) {
+          intent.x = Math.sin(way) * amount;
+          intent.z = Math.cos(way) * amount;
+          want = way;
+        }
+      }
+    }
     const open = (angle: number) => !this.world.castRay(new RAPIER.Ray({ x: f.x, y: f.y + 0.42, z: f.z }, { x: Math.sin(angle), y: 0, z: Math.cos(angle) }), 1.05, true, undefined, GROUPS.cameraQuery);
     if (open(want)) return;
     for (const off of [35, 65, 95, 125]) for (const side of [foe.way, -foe.way]) {
@@ -975,6 +1016,8 @@ export class Fight {
     const { angle, distance } = f.toward(foe);
     const level = move.clip === 'divekick' ? 1.6 : 0.9;
     if (!foe.standing || distance > move.reach + f.reachWith(move) || Math.abs(angleDelta(f.body.facing, angle)) > (move.arc / 2) * DEG || Math.abs(f.y - foe.y) > level) return;
+    // Walls stop fists too.
+    if (this.nav && distance > 0.7 && !this.sees(f === this.mara ? foe : f, 1.15)) return;
     if (foe === this.mara && this.parkour.safe) {
       this.emit({ type: 'evade', who: foe, strength: 0, ...this.spot(foe, 0.8) });
       return;

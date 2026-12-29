@@ -12,6 +12,8 @@ export class Foe {
   alert = false;
   /** Walks straight through the door before he starts to think. */
   entrance: { angle: number; left: number } | null = null;
+  /** There is a wall between him and her. */
+  lost = false;
   /** Which way round he last went past furniture. */
   way = 1;
   /** Allowed to attack right now. */

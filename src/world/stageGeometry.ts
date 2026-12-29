@@ -1,8 +1,9 @@
 import type { Piece, StageData, Surface, Vec3 } from './stageTypes';
+import { Euler, Quaternion, Vector3 } from 'three';
 import { GROUPS, RAPIER, type World } from '../physics/physics';
 
 export interface Solid {
-  shape: 'box' | 'wedge' | 'pillar';
+  shape: 'box' | 'wedge' | 'pillar' | 'ball';
   /** Centre of the shape. */
   center: Vec3;
   /** Full size. For pillars: diameter, height, diameter. */
@@ -19,6 +20,10 @@ export interface Solid {
   /** Thin enough for the camera to slip past. */
   slender?: boolean;
   surface?: Surface;
+  /** Full rotation, for things that lean. */
+  q?: [number, number, number, number];
+  /** Radius at the top of a pillar. */
+  top?: number;
 }
 
 const rad = (deg = 0) => (deg * Math.PI) / 180;
@@ -41,6 +46,7 @@ export function expandPiece(p: Piece): Solid[] {
         slender: p.kind === 'box' && !!p.slender,
         surface: p.kind === 'box' ? p.surface : undefined,
         shadow: !(p.kind === 'box' && p.noShadow),
+        q: p.kind === 'box' && p.tilt ? new Quaternion().setFromEuler(new Euler(rad(p.tilt[0]), rad(p.turn), rad(p.tilt[1]), 'YZX')).toArray() : undefined,
       }];
     case 'pillar':
       return [{
@@ -52,7 +58,28 @@ export function expandPiece(p: Piece): Solid[] {
         sides: p.sides ?? 8,
         hidden: p.hidden,
         surface: p.surface,
+        ghost: !!p.ghost,
+        glow: !!p.glow,
+        slender: !!p.slender,
+        top: p.top,
       }];
+    case 'bar': {
+      const a = new Vector3(...p.from), b = new Vector3(...p.to), length = a.distanceTo(b) || 0.001;
+      return [{
+        ...base,
+        shape: 'pillar',
+        center: a.clone().lerp(b, 0.5).toArray(),
+        size: [p.radius * 2, length, p.radius * 2],
+        turn: 0,
+        sides: p.sides ?? 6,
+        ghost: true,
+        glow: !!p.glow,
+        surface: p.surface,
+        q: new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), b.sub(a).divideScalar(length)).toArray(),
+      }];
+    }
+    case 'ball':
+      return [{ ...base, shape: 'ball', center: [p.at[0], p.at[1] + p.size[1] / 2, p.at[2]], size: p.size, turn: 0, ghost: true, glow: !!p.glow }];
     case 'stairs': {
       const turn = rad(p.turn);
       return Array.from({ length: p.steps }, (_, i): Solid => {

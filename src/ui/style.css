@@ -170,3 +170,4 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 .film .whip { position: absolute; width: 0; height: 0; }
 .cut .again { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; margin-top: 10px; }
 .cut .again span { display: flex; align-items: center; gap: 9px; }
+@media (max-width: 700px) { .menu { background: rgb(12 15 18 / 0.68); } }
