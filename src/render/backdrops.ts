@@ -87,7 +87,7 @@ export function fences(b: ShellBuilder): Trees {
 }
 
 /** The forest does not end at the edge of the clearing. */
-export function forest(b: ShellBuilder): Trees {
+export function forest(b: ShellBuilder, passing = false): Trees {
   const { s, random } = b, trees: Trees = [];
   for (const side of SIDES) {
     b.where = side;
@@ -98,7 +98,7 @@ export function forest(b: ShellBuilder): Trees {
       const [x, , z] = b.point(side, a, 0, -0.35 - random() * 0.5), kind = random();
       trees.push({ kind: kind < 0.55 ? 'fern' : 'bush', at: [x, 0, z], size: kind < 0.55 ? [1.5, 0.85, 1.5] : [1.4, 1 + random() * 0.6, 1.3], turn: random() * 360, color: 0 });
     }
-    for (let a = -half + 1; a < half; a += 5 + random() * 6) if (b.free(side, a, 3, 0, 1)) {
+    if (!passing) for (let a = -half + 1; a < half; a += 5 + random() * 6) if (b.free(side, a, 3, 0, 1)) {
       const p = b.point(side, a - 1.6, 0.24, -0.5 - random()), q = b.point(side, a + 1.6, 0.3, -0.4 - random());
       b.bin('wood').push(rod(p, q, 0.22 + random() * 0.08, 0x54432f, 9));
     }
@@ -109,6 +109,8 @@ export function forest(b: ShellBuilder): Trees {
       if (deep < 5 && b.openings.some((o) => o.side === side && Math.abs(o.along - a) < 1.5)) continue;
       trees.push({ kind: random() < 0.9 ? 'pine' : 'birch', at: [x, -0.1, z], size: [tall * 0.5, tall, tall * 0.5], turn: random() * 360, color: 0 });
     }
+    // From a train the ground lies lower, and moves.
+    if (passing) continue;
     const g = new THREE.PlaneGeometry(half * 2 + 90, 45).rotateX(-Math.PI / 2).rotateY(side < 2 ? Math.PI / 2 : 0), [gx, gz] = onWall({ side, along: 0 }, 24.1, s.size);
     b.bin('matte').push(paint(flat(g.translate(gx, -0.04, gz)), 0x40382a, 0.03, false));
   }

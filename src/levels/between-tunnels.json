@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "name": "Between the Tunnels",
+  "mood": "express",
+  "size": [12,44],
+  "height": 9,
+  "walls": "forest",
+  "wallColor": "#000000",
+  "ground": "steel",
+  "groundColor": "#5b6260",
+  "roof": "open",
+  "rain": false,
+  "clutter": 0.5,
+  "lanterns": false,
+  "twist": "roof",
+  "seed": 37,
+  "light": 1.1,
+  "start": {"at":[0,0,18],"facing":180},
+  "groups": [
+    {"men":["skater"],"at":[0,0,13.4],"facing":0},
+    {"men":["officer","skater"],"at":[0,0,1.4],"facing":0},
+    {"men":["officer","officer"],"at":[0.2,0,-6],"facing":0},
+    {"men":["skater","officer","any"],"at":[0,0,-17],"facing":0}
+  ],
+  "parts": [
+    {"part":"carroof","at":[0,0,15.4],"size":[5,0,13]},
+    {"part":"gangway","at":[0,0,8.1],"size":[1.9,0,1.7]},
+    {"part":"carroof","at":[0,0,0.4],"size":[5,0,13.8],"kind":"cargo"},
+    {"part":"gangway","at":[0,0,-7.3],"size":[1.9,0,1.7]},
+    {"part":"carroof","at":[0,0,-14.9],"size":[5,0,13.6],"kind":"flat"},
+    {"part":"crates","at":[-1.7,0,3.6],"turn":10,"size":[1.2,0.9,0.8]},
+    {"part":"crates","at":[1.7,0,-3.4],"turn":80,"size":[1.2,0.9,0.8]},
+    {"part":"barrel","at":[1.8,0,4.8]},
+    {"part":"barrel","at":[-1.9,0,-4.4]},
+    {"part":"weapon","at":[-1.7,0.95,3.6],"turn":40,"kind":"bat"},
+    {"part":"weapon","at":[1.6,0.05,14.4],"turn":30,"kind":"pole"},
+    {"part":"weapon","at":[1.4,0.05,-12],"turn":60,"kind":"baton"}
+  ]
+}

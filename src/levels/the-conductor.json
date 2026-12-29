@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "name": "The Conductor",
+  "mood": "express",
+  "size": [12,34],
+  "height": 9,
+  "walls": "forest",
+  "wallColor": "#000000",
+  "ground": "steel",
+  "groundColor": "#5b6260",
+  "roof": "open",
+  "rain": false,
+  "clutter": 0.4,
+  "lanterns": false,
+  "twist": "roof",
+  "seed": 40,
+  "light": 1.12,
+  "start": {"at":[0,0,7.4],"facing":180},
+  "groups": [
+    {"men":["conductor"],"at":[0,0,-2.4],"facing":0}
+  ],
+  "parts": [
+    {"part":"carroof","at":[0,0,0],"size":[6.6,0,20],"kind":"cargo"},
+    {"part":"gangway","at":[0,0,10.9],"size":[1.9,0,1.8]},
+    {"part":"gangway","at":[0,0,-10.9],"size":[1.9,0,1.8]},
+    {"part":"carroof","at":[0,0,-14.4],"size":[5,0,6],"kind":"flat"},
+    {"part":"carroof","at":[0,0,14.4],"size":[5,0,6],"kind":"flat"},
+    {"part":"mail","at":[-2.6,0,5.4],"turn":90,"size":[2,0,0],"kind":"sacks"},
+    {"part":"mail","at":[2.6,0,-6.8],"turn":270,"size":[2,0,0],"kind":"sacks"},
+    {"part":"crates","at":[2.5,0,3.8],"turn":80,"size":[1.2,0.9,0.8]},
+    {"part":"crates","at":[-2.5,0,-4.2],"turn":100,"size":[1.2,0.9,0.8]},
+    {"part":"barrel","at":[2.7,0,8.6]},
+    {"part":"barrel","at":[-2.7,0,-8.6]},
+    {"part":"worklight","at":[-2.7,0,8.8],"turn":150},
+    {"part":"worklight","at":[2.7,0,-9],"turn":330},
+    {"part":"weapon","at":[2.5,0.95,3.8],"turn":30,"kind":"bat"},
+    {"part":"weapon","at":[-2.5,0.95,-4.2],"turn":30,"kind":"bottle"},
+    {"part":"weapon","at":[-2.4,0.05,1.4],"turn":20,"kind":"shield"}
+  ]
+}

@@ -611,7 +611,7 @@ export function buildShell(stage: StageData): ShellSet {
     ...stage.decor!.posters.map((p) => ({ x: p.at[0], z: p.at[2], r: 0.4, low: p.at[1] - 0.4, high: p.at[1] + 0.4 })),
   ];
   const b = new ShellBuilder(s, openings, taken, stage.wet === 1 ? 0.55 : 0);
-  const around = s.walls === 'fences' ? fences(b) : s.walls === 'forest' ? forest(b) : [];
+  const around = s.walls === 'fences' ? fences(b) : s.walls === 'forest' ? forest(b, stage.floating) : [];
   if (s.walls === 'houses') houses(b);
   else if (s.walls === 'station') station(b);
   else if (s.walls === 'logs') logs(b);

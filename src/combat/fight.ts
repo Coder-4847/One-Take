@@ -99,6 +99,9 @@ const HEIGHT = { high: 1.5, mid: 1.1, low: 0.32 };
  * The rules. Runs on the fixed simulation step and never touches the screen, so a whole fight can
  * be played out in a test.
  */
+/** What going over the side costs a boss. */
+const FALL_COSTS_BOSS = 70;
+
 export class Fight {
   onEvent: (e: FightEvent) => void = () => {};
   /** Vaults, slides, walls and lines. */
@@ -346,7 +349,7 @@ export class Fight {
     const due = this.coming[0];
     if (due && due.left <= 0) {
       const door = take.door(mara, this.foes.filter((f) => f.entrance).map((f) => f.fighter));
-      if (door && this.bring(due.role, door, 0)) this.coming.shift();
+      if (door ? this.bring(due.role, door, 0) : this.leapIn(due.role)) this.coming.shift();
     }
     if (this.living || this.coming.length || take.last) return;
     this.quiet += dt;
@@ -354,6 +357,22 @@ export class Fight {
     if (this.quiet < (take.groups[take.index + 1][0].post ? 0.9 : 1.15) || this.stunt.name) return;
     take.index++;
     this.cast();
+  }
+
+  /** Where there are no doors, a man who is called jumps over from the far end. */
+  private leapIn(role: Role) {
+    const { mara, take } = this, post = take!.group.find((r) => r.phases)?.post;
+    if (!post) return false;
+    const [x0, z0, x1, z1] = post.area, far = mara.z > (z0 + z1) / 2 ? z0 + 0.9 : z1 - 0.9, x = (x0 + x1) / 2;
+    const at: [number, number, number] = [x, post.at[1], far];
+    if (!this.bring({ ...role, post: { ...post, at, facing: Math.atan2(mara.x - x, mara.z - far) / DEG } }, null, 0)) return false;
+    const foe = this.foes.find((f) => f.role?.look === role.look && f.living && !f.alert);
+    if (!foe) return true;
+    const { fighter: f } = foe;
+    for (let i = 0; i < 2; i++) f.body.place(f.x, f.y + 1.5, f.z, f.body.facing);
+    foe.alert = true;
+    this.emit({ type: 'enter', who: f, strength: 1, ...this.spot(f, 1.2) });
+    return true;
   }
 
   /**
@@ -1324,9 +1343,26 @@ export class Fight {
   /** Over the edge and gone. */
   lost(f: Fighter) {
     if (f.state === 'dead') return;
+    if (this.haul(f)) return;
     f.health = 0;
     if (!f.ragdoll) this.throwDown(f, { ...MOVES.pushkick, push: 2 }, f.body.facing);
     this.countKnockout(this.mara, f);
+  }
+
+  /** A boss who goes over the side catches hold, and pulls himself up again. It costs him. */
+  private haul(f: Fighter) {
+    const { role } = this.foes.find((o) => o.fighter === f)!, area = role?.post?.area;
+    const left = Math.max(f.health - FALL_COSTS_BOSS, this.floor(f));
+    if (!area || !role.phases || left <= 0) return false;
+    const at = f.ragdoll?.points.hips.p ?? { x: f.x, z: f.z };
+    const x = clamp(at.x, area[0] + 0.7, area[2] - 0.7), z = clamp(at.z, area[1] + 0.7, area[3] - 0.7);
+    f.ragdoll = null;
+    f.free();
+    for (let i = 0; i < 2; i++) f.body.place(x, role.post!.at[1], z, f.toward(this.mara).angle);
+    f.slide.x = f.slide.z = 0;
+    f.health = left;
+    f.enter('rise', 'riseFront', { fade: 0.05 });
+    return true;
   }
 
   private knockout(f: Fighter, foe: Fighter, move: Move, angle: number) {
