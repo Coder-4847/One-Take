@@ -80,6 +80,8 @@ describe('input shaping and settings', () => {
 
   it('repairs damaged saved settings', () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
-    expect(sanitizeSettings({ mouseSensitivity: 99, fieldOfView: 'wide', quality: 'ultra' })).toEqual({ ...DEFAULT_SETTINGS, mouseSensitivity: 3 });
+    expect(sanitizeSettings({ mouseSensitivity: 99, fieldOfView: 'wide', difficulty: 'toString', quality: 'best' })).toEqual({ ...DEFAULT_SETTINGS, mouseSensitivity: 3 });
+    // Older saves only had one word for the picture.
+    expect(sanitizeSettings({ quality: 'low' }).graphics.preset).toBe('low');
   });
 });

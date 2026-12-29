@@ -68,9 +68,9 @@ export function guessPreset(card: string, touch = false): Preset {
   if (/swiftshader|llvmpipe|software|basic render/.test(c)) return 'low';
   if (touch || /adreno|mali|powervr|xclipse|apple gpu/.test(c)) return /adreno.*(7[4-9]\d|8\d\d)|xclipse 9/.test(c) ? 'medium' : 'low';
   const rtx = c.match(/rtx\s*(?:a|pro\s*)?(\d{4})/), gtx = c.match(/gtx\s*(\d{3,4})/), rx = c.match(/rx\s*(\d{4})/), arc = c.match(/arc.*?[ab](\d{3})/);
-  if (rtx) return Number(rtx[1]) % 100 >= 70 ? 'ultra' : 'high';
+  if (rtx) return Number(rtx[1]) % 100 >= (Number(rtx[1]) >= 4000 ? 70 : 80) && Number(rtx[1]) >= 3000 ? 'ultra' : 'high';
   if (rx) return /^[679][6-9]/.test(rx[1]) || Number(rx[1]) >= 6700 ? (Number(rx[1]) % 1000 >= 700 ? 'ultra' : 'high') : 'medium';
-  if (gtx) return Number(gtx[1]) >= 1070 ? 'high' : 'medium';
+  if (gtx) return Number(gtx[1]) >= 1070 && Number(gtx[1]) % 100 >= 70 ? 'high' : 'medium';
   if (arc) return Number(arc[1]) >= 500 ? 'high' : 'medium';
   if (/apple m\d+ (max|ultra)/.test(c)) return 'ultra';
   if (/apple m\d/.test(c)) return 'high';

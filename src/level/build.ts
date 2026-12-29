@@ -87,7 +87,7 @@ export function buildLevel(level: LevelData): StageData {
     opponent: { at: first?.at ?? across, facing: first?.at ? (first.facing ?? 0) : facing + 180 },
     bounds: { halfX: X + BEHIND, halfZ: Z + BEHIND, height: top },
     room: { x: X, z: Z },
-    wet: level.rain && level.roof === 'open' ? 1 : level.ground === 'planks' ? 0.05 : 0.3,
+    wet: level.rain && level.roof === 'open' ? 1 : level.ground === 'planks' ? 0.14 : 0.3,
     maze: true,
     pieces: [...walls, ...out.pieces],
     props: out.props,
@@ -113,7 +113,7 @@ export function buildLevel(level: LevelData): StageData {
     decor: {
       shell: {
         size, height, walls: level.walls, wallColor: hex(level.wallColor), ground: level.ground, groundColor: hex(level.groundColor),
-        roof: level.roof, rain: level.rain && level.roof === 'open', clutter: level.clutter, seed: level.seed,
+        roof: level.roof, rain: level.rain && level.roof === 'open', clutter: level.clutter, lanterns: level.lanterns, seed: level.seed,
       },
       openings,
       ...out.decor,

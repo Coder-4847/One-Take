@@ -46,9 +46,9 @@ export type GroundName = 'asphalt' | 'paving' | 'tiles' | 'planks' | 'concrete';
 export type RoofName = 'open' | 'beams' | 'slab' | 'trusses';
 /** Everything in a level that is only there to be seen, apart from its boxes. */
 export interface Decor {
-  shell: { size: [number, number]; height: number; walls: WallName; wallColor: number; ground: GroundName; groundColor: number; roof: RoofName; rain: boolean; clutter: number; seed: number };
+  shell: { size: [number, number]; height: number; walls: WallName; wallColor: number; ground: GroundName; groundColor: number; roof: RoofName; rain: boolean; clutter: number; lanterns?: boolean; seed: number };
   openings: { side: 0 | 1 | 2 | 3; along: number; look: 'curtain' | 'steel'; light: number }[];
-  signs: { text: string; at: Vec3; turn: number; height: number; hue: string; flicker?: number }[];
+  signs: { text: string; at: Vec3; turn: number; height: number; hue: string; flicker?: number; paint?: boolean }[];
   steams: { at: Vec3; width: number; height: number; amount: number; hue: number }[];
   /** Shafts of light under a lamp. */
   shafts: { at: Vec3; radius: number; height: number; hue: number; amount: number }[];

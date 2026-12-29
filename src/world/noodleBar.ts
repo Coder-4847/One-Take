@@ -131,6 +131,7 @@ export const NOODLE_BAR: StageData = {
   tape: [],
   mood: {
     background: 0x07090d,
+    haze: 0.6,
     fog: { color: 0x1a1418, near: 7, far: 34 },
     hemi: { sky: 0x7d93a8, ground: 0x8a4a32, intensity: 1.5 },
     key: { color: 0xffb871, intensity: 3.5, from: [4.5, 11, 4.5], area: 9.6, depth: 26 },

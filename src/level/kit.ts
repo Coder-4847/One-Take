@@ -92,6 +92,10 @@ export class Kit {
   sign(text: string, at: Vec3, height: number, hue: string, flicker?: number, turn = 0) {
     this.out.decor.signs.push({ text, at: this.to(at), turn: this.turn + turn, height, hue, flicker });
   }
+  /** Lettering that does not shine. */
+  paint(text: string, at: Vec3, height: number, hue: string, turn = 0) {
+    this.out.decor.signs.push({ text, at: this.to(at), turn: this.turn + turn, height, hue, paint: true });
+  }
   steam(at: Vec3, width: number, height: number, amount: number, hue = 0xd9d2cc) {
     this.out.decor.steams.push({ at: this.to(at), width, height, amount, hue });
   }

@@ -76,7 +76,7 @@ export class LitAir {
       // Each lamp, in one go: how much of its light the line of sight crosses.
       for (let i = 0; i < LIT_LAMPS; i++) {
         const lamp = this.lamps.element(i) as unknown as Node<'vec4'>, hue = this.hues.element(i) as unknown as Node<'vec4'>;
-        const q = this.eye.sub(lamp.xyz), b = dir.dot(q), c = float(1).div(q.dot(q).sub(b.mul(b)).max(0.02).sqrt());
+        const q = this.eye.sub(lamp.xyz), b = dir.dot(q), c = float(1).div(q.dot(q).sub(b.mul(b)).max(0.16).sqrt());
         const crossed = c.mul(full.add(b).mul(c).atan().sub(b.mul(c).atan()));
         // Nothing beyond its reach.
         const near = this.eye.add(dir.mul(b.negate().clamp(0, full))), reach = smoothstep(lamp.w, lamp.w.mul(0.25), near.sub(lamp.xyz).length());

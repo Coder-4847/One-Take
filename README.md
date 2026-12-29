@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-The game opens on the market rooftops. Choose another place in the menu, or add `?stage=` with `bar`, `sound`, `lantern-alley` or `boiler-room`.
+The game opens on the next scene of the story. **Scenes** goes back to an earlier one, **Free play** opens any place without the story. An address can hold `?scene=1-4` for a scene, or `?stage=` with `bar`, `roofs`, `sound` or the name of a file in `src/levels`.
 
 Needs Node 22 and a browser with WebGPU or WebGL2. Add `?renderer=webgl` to the address to force WebGL2.
 
@@ -73,6 +73,23 @@ Four groups of men, in a new order each time. The grade at the end counts, from 
 - A fresh man may break your grab. Hit him first, or parry.
 - The two big men swing through light punches. Use heavy ones, or parry.
 
+## The story
+
+Chapter 1, Cold Open, has ten scenes: seven fights, two set pieces and a boss. Winning opens the next one.
+
+- New controls are taught one at a time in the first scenes. All of them are on the pause screen.
+- After a defeat the scene starts again, a little kinder each time. **Settings** has easy, normal and hard. Hard never gets kinder.
+- Knock men into stoves and fire barrels to burn them. Boiling pots can be thrown. Fire burns Mara too, but less.
+- Catchers fight with long poles. Get past the tip, or take the pole.
+
+## Graphics
+
+**Graphics** in the title or pause menu has four presets: low, medium, high and ultra. Every part can also be set alone, and changes show at once.
+
+- The first choice comes from the name of the graphics card. The page shows which card the browser uses. A laptop with two cards may give the browser the slow one: choose the fast one for the browser in the graphics settings of Windows.
+- **Hold 60 frames** makes the picture a little coarser when frames take too long.
+- **Show frame rate** puts the number in the corner.
+
 ## Focus
 
 - Different moves fill the blue meter under your health. The same move again gives less, then nothing.
@@ -110,7 +127,9 @@ All of them lie on the two tables of the training stage.
 | SMG, rifle, shotgun | Hold, hold, or get close |
 | Laser pistol | Recharges by itself |
 | Laser rifle | Hold F to charge, let go to fire. Recharges slowly |
+| Pole | The longest reach: swings, thrusts, a slam and a running vault |
 | Bottle | Breaks on him |
+| Boiling pot | Scalds everybody where it bursts |
 
 - Light and heavy attacks use the hand weapon you hold. F throws it.
 - Hand weapons wear out. The marks under the name show how many blows are left.
@@ -164,6 +183,7 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `npm run check:browser` | Plays the build in a browser on both graphics backends. Add `-- roofs` for the rooftops or `-- bar` for the noodle bar (needs Playwright) |
 | `npm run check:editor` | Uses the pose editor at desktop and phone size (needs Playwright) |
 | `npm run check:level` | Builds, shares and plays levels with real clicks and touches. Add `-- desk`, `-- phone` or `-- play` for one part (needs Playwright) |
+| `npm run check:story` | Goes through the story from the slate to the boss. Add `-- flow`, `-- places` or `-- phone` for one part (needs Playwright) |
 | `npm run check:motion -- move` | Motion strips in `.shots`. Sets: `move` (also prints foot slide), `look`, `light`, `heavy`, `thug`, `falls`, `guns`, `hands`, `run`, `close`, `kicks`, `leaps`, `takedowns`, `finishers`, `flow`, `ends`, `turns`, `enemy`, `katana`, `katana2`, `knife`, `club`, `stars`, `beams`, `armed`, `last` (needs Playwright) |
 
 ## Where things are
@@ -205,6 +225,11 @@ Shortcuts: Space plays, `[` and `]` step through keys, Ctrl+Z undoes, Delete rem
 | `src/render/fightEffects.ts` | Sparks, muzzle flashes, warnings and dust |
 | `src/audio/fightSounds.ts` | Temporary fight sounds, made in code |
 | `src/player/characterMesh.ts` | Bodies, faces and clothes of Mara and the thug |
+| `src/story/chapters.ts` | Chapters and scenes: place, opponents, lines and lessons, as plain data |
+| `src/story/` | What is kept between scenes, lessons, captions and goals |
+| `src/combat/heat.ts` | Fire and boiling soup |
+| `src/core/graphics.ts` | Graphics presets, the first guess, and what holds the frame rate |
+| `src/render/volumetric.ts` | Light that shines through haze |
 | `src/levels/` | Levels of the game, one file each |
 | `src/level/format.ts` | What a level file holds, and how a damaged one is put right |
 | `src/level/parts/` | Every part a level can be made of. Add one here and it is on the shelf |

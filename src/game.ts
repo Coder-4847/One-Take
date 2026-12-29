@@ -15,7 +15,7 @@ import { FixedStep } from './core/fixedStep';
 import { TimeFlow } from './core/timeFlow';
 import { angleDelta, clamp, damp, lerp, lerpAngle, smooth } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
-import { guessPreset, SteadyRate, usePreset } from './core/graphics';
+import { guessPreset, SteadyRate, usePreset, type Preset } from './core/graphics';
 import { Input } from './input/input';
 import { createFloorProbe, createWorld, TICK } from './physics/physics';
 import { SOUNDSTAGE } from './world/soundstage';
@@ -187,6 +187,14 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     known = view.particles;
   };
   view.onDetail(view.mirror, view.particles);
+
+  let pictured = false;
+  /** Taken once, as soon as somebody wants to see it. */
+  const photograph = () => {
+    if (pictured || !(settings.graphics.surroundings || settings.graphics.reflections)) return;
+    pictured = true;
+    view.photograph({ x: spawn.x, y: spawn.y + 1.7, z: spawn.z }, [body.root, effects.group, weapons.group, ...[...crew.values()].map((a) => a.rig.root)]);
+  };
 
   const input = new Input(canvas);
   const hud = new Hud(ui);
@@ -781,6 +789,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
       saveSettings(settings);
       steady.reset();
       view.setShare(1);
+      photograph();
       view.setGraphics(settings.graphics);
     },
     report: () => {
@@ -1226,9 +1235,16 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   });
 
   // The place without its people is what metal and puddles mirror.
-  if (settings.graphics.surroundings || settings.graphics.reflections) view.photograph({ x: spawn.x, y: spawn.y + 1.7, z: spawn.z }, [body.root, effects.group, weapons.group, ...[...crew.values()].map((a) => a.rig.root)]);
+  photograph();
 
-  return { story, scene, progress, settings, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
+  /** Also used by the browser checks. */
+  const setPreset = (p: Preset) => {
+    usePreset(settings.graphics, p);
+    photograph();
+    view.setGraphics(settings.graphics);
+  };
+
+  return { setPreset, story, scene, progress, settings, recorder, getFilm: () => film, openFilm, closeFilm, setStyle: (s: Style) => (style = s), take, breakables, view, player, animator, fight, effects, weapons, rig, input, frame, pose, clips, getMode: () => mode, getEditor: () => editor, restart, getFps: () => fps };
 }
 
 export type Game = Awaited<ReturnType<typeof createGame>>;

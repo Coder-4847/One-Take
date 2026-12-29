@@ -485,7 +485,7 @@ export async function createLevelEditor(canvas: HTMLCanvasElement, ui: HTMLEleme
         for (const p of x.parts) if (PARTS[p.part].hangs !== undefined && p.at[1] > x.height - 0.6) p.at[1] = Math.max(0, Math.round((p.at[1] + v - x.height) * 100) / 100);
         x.height = v;
       }, 'height'))]),
-      ...(open ? [chips('Weather', { dry: 'Dry', rain: 'Rain' }, l.rain ? 'rain' : 'dry', (v) => set('rain', v === 'rain'))] : []),
+      ...(open ? [chips('Weather', { dry: 'Dry', rain: 'Rain' }, l.rain ? 'rain' : 'dry', (v) => set('rain', v === 'rain')), chips('Overhead', { lanterns: 'Lanterns', cables: 'Cables' }, l.lanterns ? 'lanterns' : 'cables', (v) => set('lanterns', v === 'lanterns'))] : []),
       chips('Walls', WALLS, l.walls, (v) => set('walls', v as LevelData['walls'])),
       colours('Wall colour', l.wallColor, SWATCHES, (v) => set('wallColor', v, 'wall')),
       chips('Ground', GROUNDS, l.ground, (v) => set('ground', v as LevelData['ground'])),

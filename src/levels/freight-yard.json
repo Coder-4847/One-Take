@@ -11,6 +11,7 @@
   "roof": "open",
   "rain": true,
   "clutter": 0.8,
+  "lanterns": false,
   "seed": 44,
   "light": 1,
   "start": {"at":[-9.6,0,11],"facing":160},

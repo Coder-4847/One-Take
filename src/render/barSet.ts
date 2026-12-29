@@ -97,7 +97,7 @@ export function windowMaterial() {
   return m;
 }
 
-export interface Sign { text: string; at: [number, number, number]; turn: number; height: number; hue: string; flicker?: number }
+export interface Sign { text: string; at: [number, number, number]; turn: number; height: number; hue: string; flicker?: number; paint?: boolean }
 const SIGNS: Sign[] = [
   { text: 'LUCKY 8', at: [-0.2, 3.35, -6.28], turn: 0, height: 0.6, hue: '#ff3d6e' },
   { text: 'NOODLES', at: [7.9, 2.75, 2.45], turn: -90, height: 0.52, hue: '#ff9a3d' },
@@ -134,6 +134,31 @@ export function neon(s: Sign) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry((height * w) / h, height), m);
   mesh.position.set(...s.at);
   mesh.rotation.y = (s.turn * Math.PI) / 180;
+  return mesh;
+}
+
+/** Lettering sprayed on steel, worn where the wall is bumped into. It gives no light of its own. */
+export function painted(s: Sign) {
+  const px = 160, font = `700 ${px}px "Barlow Condensed", sans-serif`, probe = document.createElement('canvas').getContext('2d')!;
+  probe.font = font;
+  const w = Math.ceil(probe.measureText(s.text).width) + s.text.length * 8 + 20, h = px;
+  const map = canvasTexture(w, h, (c) => {
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#fff';
+    c.font = font;
+    c.letterSpacing = '8px';
+    c.textBaseline = 'middle';
+    c.fillText(s.text, 10, h * 0.54);
+  });
+  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  m.colorNode = color(s.hue);
+  const wear = smoothstep(float(-0.75), float(-0.25), mx_noise_float(positionWorld.mul(9)).add(mx_noise_float(positionWorld.mul(31)).mul(0.5)));
+  m.opacityNode = texture(map).r.mul(wear).mul(0.82);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry((s.height * w) / h, s.height), m);
+  mesh.position.set(...s.at);
+  mesh.rotation.y = (s.turn * Math.PI) / 180;
+  mesh.receiveShadow = true;
   return mesh;
 }
 

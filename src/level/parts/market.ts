@@ -57,7 +57,7 @@ export const MARKET_PARTS = define({
         k.box([w / 2, 0.24, -d * 0.2], [0.05, 0.5, 0.6], 0x8d6a45, 'wood');
       }
       const s = Math.min(0.62, (w * 0.7) / (text.length * 0.47));
-      for (const side of [1, -1]) k.sign(text, [0, h * 0.56, side * (d / 2 + 0.012)], s, '#57534a', undefined, side > 0 ? 0 : 180);
+      for (const side of [1, -1]) k.paint(text, [0, h * 0.56, side * (d / 2 + 0.03)], s, '#d9d2c0', side > 0 ? 0 : 180);
     },
   },
   screen: {

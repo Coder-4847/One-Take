@@ -7,7 +7,7 @@ import { DOOR, INWARD, onWall, type Side } from '../level/build';
 import { shade } from '../level/kit';
 import { expandPiece } from '../world/stageGeometry';
 import type { Decor, GroundName, StageData, Vec3 } from '../world/stageTypes';
-import { box, cone, flat, motes, neon, posterPrints, steam, windowMaterial, type BarSet } from './barSet';
+import { box, cone, flat, motes, neon, painted, posterPrints, steam, windowMaterial, type BarSet } from './barSet';
 import { facadeMaterial, rainfall, sky, skyline, splashes, walls as houseWalls } from './roofSet';
 import { LASTING, paint, sharedSurface } from './stageMesh';
 import { surfaceNodes } from './surfaces';
@@ -147,7 +147,7 @@ export interface Dressing {
 /** Signs, lamps, smoke, posters, fires and houses: everything of a part that is not a box. */
 export function buildDressing(d: Omit<Decor, 'shell' | 'openings'>, zips: StageData['zips'] = []): Dressing {
   const group = new THREE.Group(), swings: Swing[] = [];
-  for (const s of d.signs) group.add(neon(s));
+  for (const s of d.signs) group.add(s.paint ? painted(s) : neon(s));
   for (const s of d.steams) group.add(steam(s.at, s.width, s.height, s.amount, s.hue));
   for (const s of d.shafts) group.add(cone(s.at, s.radius, s.height, s.hue, s.amount));
   if (d.panes.length) {
@@ -499,7 +499,7 @@ function outside(b: ShellBuilder, warm: boolean) {
   const { s, random } = b, [w, d] = s.size, narrow = w <= d, span = narrow ? w : d, long = narrow ? d : w;
   const n = Math.round((long / 4.2) * s.clutter * 1.3);
   for (let i = 0; i < n; i++) {
-    const along = -long / 2 + 1.5 + ((long - 3) * (i + random() * 0.6)) / n, y = 5 + random() * 1.8, sag = 0.5 + random() * 0.7, skew = (random() - 0.5) * 3, lit = warm && i % 3 !== 1;
+    const along = -long / 2 + 1.5 + ((long - 3) * (i + random() * 0.6)) / n, y = 5 + random() * 1.8, sag = 0.5 + random() * 0.7, skew = (random() - 0.5) * 3, lit = warm && s.lanterns !== false && i % 3 !== 1;
     const point = (t: number): Vec3 => {
       const a = -span / 2 + span * t, c = along + skew * t, h = y - Math.sin(Math.PI * t) * sag;
       return narrow ? [a, h, c] : [c, h, a];

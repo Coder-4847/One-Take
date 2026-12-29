@@ -265,7 +265,7 @@ export class Stage3D {
   private last = 0;
   render() {
     // The shutter stays open for a fixed time, so blur does not depend on the frame rate.
-    const now = performance.now(), passed = Math.min(Math.max(now - this.last, 4), 60);
+    const now = performance.now(), passed = Math.min(Math.max(now - this.last, 4), 1000);
     this.last = now;
     this.smear.value = ((this.graphics?.motionBlur ?? 0) * 12) / passed;
     jitter.value = this.graphics?.smoothing === 'full' ? (jitter.value + 1) % 32 : 0;

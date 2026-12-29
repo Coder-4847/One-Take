@@ -476,7 +476,7 @@ export class Fight {
     // She may have climbed up to him. Then he fights where he stands.
     if (f.toward(this.mara).distance < 2 && Math.abs(f.y - this.mara.y) < 0.6) return false;
     const to = foe.wayOut;
-    if (foe.stranded > 3.5) {
+    if (foe.stranded > 2.4) {
       f.body.place(to.x, to.y, to.z, f.body.facing);
       foe.stranded = 0;
       foe.wayOut = null;

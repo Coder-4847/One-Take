@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 11 is ready to test. Phase 12 waits for approval.
+**Now:** Phase 12 is ready to test. Phase 13 waits for approval.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -20,8 +20,53 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 8. Arsenal: rifle, knife, katana, shuriken, laser pistol, laser rifle and more | Done |
 | 9. Enemy AI and group behaviour | Done |
 | 10. Focus, finishers, replay camera | Done |
-| 11. Level format and editor | Ready to test |
-| 12 to 17 | Not started |
+| 11. Level format and editor | Done |
+| 12. Graphics upgrade, graphics settings, Chapter 1 with its boss | Ready to test |
+| 13 to 17 | Not started |
+
+## Phase 12: graphics, and Chapter 1 "Cold Open"
+
+Done when: a friend finishes it without help.
+
+### Built: graphics
+- **Graphics page** with low, medium, high and ultra, and a setting for every part. The first choice comes from the graphics card. "Hold 60 frames" makes the picture coarser when needed.
+- **Surfaces** with colour, relief, roughness and depth, all drawn in code from noise. Stains, scratches and dust change how they shine.
+- **Light:** soft shadows that get softer with distance, ambient occlusion, and light shafts that shadows cut through.
+- **Surroundings light.** The game photographs each place in all directions with its true brightness. Metal, glass, skin and wet ground reflect that place.
+- **Planar reflections** on wet ground and polished floors, **skin that light passes through**, cloth weave, a night sky with moon and clouds.
+- **Particles:** rain with splashes, sparks, dust, embers and steam. **Slight motion blur**, smoothing over several frames, bloom and film grain.
+
+### Built: Chapter 1
+- **Ten scenes**, from the noodle bar to the Collector's gallery: seven fights, two set pieces and a boss. Six new places: Back Court, The Kitchen, Fish Hall, Card Room, Freight Yard and The Collection.
+- **The Kitchen**, the chapter's big moment: fight along the stoves to the back door, throw boiling pots, push men into the fire.
+- **The Collector.** Three stages: pole, shock baton, then katana. He calls for help, and learns the strings you repeat.
+- **New for this chapter:** one enemy (the catcher), one weapon (the pole, 15 new animations) and one rule (heat).
+- **Story** in short lines during play, goals, an arrow to the way out, and saved progress with a grade for each scene.
+- **Lessons** appear one at a time in the first scenes and go away when done.
+- **Difficulty** easy, normal and hard. On easy and normal a scene gets kinder after each defeat.
+
+### Measured
+- Every scene can be won by a simulated player with its own opponents. On easy it won all four tries in each of the nine scenes tried.
+- On normal, an average simulated player won 1 to 4 of 4 tries. The Freight Yard and the Collector were hardest, with 1 of 4 each, before the help after defeats.
+- A simulated scene takes 50 to 110 seconds. The plan wants 2 to 5 minutes. A person who looks around and tries again takes longer, but this is short.
+
+### Decisions
+- The game opens on the next scene instead of the rooftops. Free play still has every place.
+- The controls list no longer shows at the start of a scene. It is on the pause screen.
+- Winning against the boss ends the scene even if his men still stand.
+
+### Still weak
+- Scenes are shorter than planned.
+- Lines are text only. Faces do not move and nobody speaks aloud.
+- The set pieces are fights with a twist, not chases or scripted moments.
+- The noodle bar and the rooftops are older and use some surfaces of their own, so they differ a little from the new places.
+- Fire does not spread and leaves no lasting burn on clothes.
+- No human shield yet.
+
+### Not verified
+- **The friend.** Only a person who has never played can show whether it needs help.
+- **Frame rate.** No real graphics card here. Ultra on an RTX 5080 and low on a weak laptop both need a look.
+- New sounds have not been listened to, and the difficulty has not been felt by a person.
 
 ## Phase 11: level format and editor
 

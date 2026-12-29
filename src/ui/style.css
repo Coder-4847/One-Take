@@ -59,6 +59,8 @@ button:focus-visible { color: var(--ink); background: var(--accent); outline: no
 .notice { bottom: 170px; font-size: 21px; }
 .hints.on, .notice.on { opacity: 1; }
 .hints span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.hints.beside { left: auto; right: clamp(18px, 5vw, 72px); transform: none; justify-content: flex-end; width: min(48vw, 640px); max-width: none; transition: none; }
+@media (max-width: 760px) { .hints.beside { display: none; } }
 kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; color: var(--ink); background: var(--paper); border-radius: 3px; text-shadow: none; }
 
 .fight { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
@@ -192,7 +194,7 @@ kbd { font: inherit; font-weight: 600; line-height: 1; padding: 4px 8px 5px; col
 /* The story: what is said, what to try, and where to go. */
 .story { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; pointer-events: none; text-shadow: 0 1px 6px rgb(0 0 0 / 0.9); }
 .story.on { opacity: 1; }
-.story .caption { position: absolute; left: 50%; bottom: 7vh; width: max-content; max-width: min(720px, 86vw); transform: translateX(-50%); text-align: center; font-size: 27px; line-height: 1.2; opacity: 0; transition: opacity 0.2s; }
+.story .caption { position: absolute; left: 50%; bottom: 12vh; width: max-content; max-width: min(720px, 86vw); transform: translateX(-50%); text-align: center; font-size: 27px; line-height: 1.2; opacity: 0; transition: opacity 0.2s; }
 .story .caption.on { opacity: 1; }
 .story .caption b { display: block; font-size: 19px; font-weight: 600; color: var(--accent); }
 .story .goal { position: absolute; left: clamp(18px, 4vw, 64px); top: clamp(16px, 4vh, 40px); font-size: 25px; font-weight: 600; opacity: 0; transition: opacity 0.4s; }

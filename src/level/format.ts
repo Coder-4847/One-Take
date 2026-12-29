@@ -40,6 +40,8 @@ export interface LevelData {
   rain: boolean;
   /** How much small detail is added by itself: pipes, posters, cables, litter. 0 to 1. */
   clutter: number;
+  /** Paper lanterns on the cables over an open place. */
+  lanterns: boolean;
   /** Changes the houses and the small detail. */
   seed: number;
   /** Multiplies the brightness of the picture. */
@@ -119,6 +121,7 @@ export function parseLevel(data: unknown): LevelData {
     roof: oneOf(d.roof, ROOFS, 'open'),
     rain: d.rain === true,
     clutter: number(d.clutter, 0, 1, 0.6),
+    lanterns: d.lanterns !== false,
     seed: Math.round(number(d.seed, 0, 9999, 1)),
     light: number(d.light, 0.5, 1.8, 1),
     start: { at: place(start.at, x - 0.5, z - 0.5, [0, 0, z - 2]), facing: angle(start.facing ?? 180) },

@@ -135,7 +135,7 @@ async function checkRoofs(page, backend, shot, expect) {
   const card = await page.evaluate(() => ({ won: window.oneTake.take.won, grade: document.querySelector('.grade').textContent, text: document.querySelector('.cut').innerText, saved: !!localStorage.getItem('one-take/best-roofs') }));
   expect(card.won && /^[SABCD]$/.test(card.grade) && card.saved, `${backend}: everybody down ends the take with a grade (${card.text.replace(/\s+/g, ' ')})`);
   for (const q of ['low', 'medium', 'high']) {
-    await page.evaluate((v) => { window.oneTake.view.setQuality(v); window.step(0.05); }, q);
+    await page.evaluate((v) => { window.oneTake.setPreset(v); window.step(0.05); }, q);
     await page.waitForTimeout(150);
     await shot(`roofs-${q}`);
   }
@@ -240,11 +240,11 @@ async function checkBar(page, backend, shot, expect) {
   await step(0.05);
   const film = await page.evaluate(() => { const f = window.oneTake.getFilm()?.film; return f && { mode: window.oneTake.getMode(), length: f.length, shots: f.shots.length, setups: new Set(f.shots.map((s) => s.setup)).size, card: getComputedStyle(document.querySelector('.cut')).display }; });
   expect(film?.mode === 'film' && film.length > 8 && film.shots > 5 && film.setups > 3 && film.card === 'none', `${backend}: E shows the take as a film (${JSON.stringify(film)})`);
-  await page.evaluate(() => window.oneTake.view.setQuality('medium'));
+  await page.evaluate(() => window.oneTake.setPreset('medium'));
   await step(film.length * 0.45);
   await page.waitForTimeout(200);
   await shot('bar-film');
-  await page.evaluate(() => window.oneTake.view.setQuality('low'));
+  await page.evaluate(() => window.oneTake.setPreset('low'));
   await page.keyboard.press('Space');
   await step(0.05);
   const held = await page.evaluate(() => { const f = window.oneTake.getFilm(), at = f.at; window.step(0.5); return f.at === at; });
@@ -262,7 +262,7 @@ async function checkBar(page, backend, shot, expect) {
   await step(0.3);
   expect(await page.evaluate(() => window.oneTake.take.index === 0 && document.querySelector('.cut').hidden && !window.oneTake.breakables.list.some((f) => f.broken) && window.oneTake.fight.remains.length === 0), `${backend}: a click starts a new take on a clean set`);
   for (const q of ['low', 'medium', 'high']) {
-    await page.evaluate((v) => window.oneTake.view.setQuality(v), q);
+    await page.evaluate((v) => window.oneTake.setPreset(v), q);
     await step(0.05);
     await shot(`bar-${q}`);
   }
@@ -296,7 +296,7 @@ for (const backend of backends) {
   const address = (stage) => `http://localhost:${port}/?${[backend === 'webgl' && 'renderer=webgl', stage && `stage=${stage}`].filter(Boolean).join('&')}`;
   // `roofs` checks only the rooftops, `bar` only the noodle bar, `stage` only the training stage.
   const barOnly = args.includes('bar'), roofs = args.includes('roofs');
-  await page.goto(address(barOnly ? 'bar' : roofs ? '' : 'sound'));
+  await page.goto(address(barOnly ? 'bar' : roofs ? 'roofs' : 'sound'));
   await page.waitForFunction(() => window.oneTake || document.querySelector('.failure'), null, { timeout: 120000 });
   expect(await page.evaluate(() => !!window.oneTake), `${backend}: game starts`);
   if (!(await page.evaluate(() => !!window.oneTake))) {
@@ -379,7 +379,7 @@ for (const backend of backends) {
 
   // Movement first, with nobody else on the stage.
   await page.evaluate(() => {
-    window.oneTake.view.setQuality('medium');
+    window.oneTake.setPreset('medium');
     window.oneTake.fight.active = false;
   });
   await step(1.5);
@@ -711,6 +711,8 @@ for (const backend of backends) {
   expect((await state()).mode === 'paused', `${backend}: Start pauses`);
   for (let i = 0; i < 24 && (await page.evaluate(() => document.activeElement.textContent)) !== 'Settings'; i++) await press(13);
   await press(0);
+  // Past the difficulty, which is a choice, to the first slider.
+  await press(13);
   await press(13);
   const before = await page.evaluate(() => document.querySelector('.settings output').textContent);
   await press(15);
@@ -723,8 +725,8 @@ for (const backend of backends) {
   expect((await state()).mode === 'playing', `${backend}: B resumes`);
 
   // Rebuild the shadow map and image size at each quality level.
-  for (const q of ['low', 'medium', 'high']) {
-    await page.evaluate((v) => window.oneTake.view.setQuality(v), q);
+  for (const q of ['low', 'medium', 'high', 'ultra', 'low']) {
+    await page.evaluate((v) => window.oneTake.setPreset(v), q);
     await step(0.05);
     if (q === 'low') await shot('low');
   }
