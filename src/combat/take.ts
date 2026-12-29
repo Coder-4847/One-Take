@@ -15,19 +15,22 @@ export interface Temper {
   /** Lets the others go first, as long as there are others. */
   patient?: number;
 }
-export type LookName = 'cook' | 'porter' | 'runner' | 'blade' | 'shooter' | 'spotter' | 'bruiser' | 'guard' | 'catcher' | 'boss' | 'collector';
+export type LookName = 'cook' | 'porter' | 'runner' | 'blade' | 'shooter' | 'spotter' | 'bruiser' | 'guard' | 'catcher' | 'boss' | 'collector'
+  | 'dad' | 'jogger' | 'gardener' | 'slugger' | 'agent' | 'neighbour'
+  | 'commuter' | 'skater' | 'officer' | 'cleaner' | 'conductor'
+  | 'logger' | 'trapper' | 'stalker' | 'hunter';
 /** A place on the way where one of them waits. `area` is the roof he stays on: x and z from, x and z to. */
 export interface Post { at: [number, number, number]; facing: number; area: [number, number, number, number]; /** How many wait here. */ men?: number }
 /** A boss changes when he has been brought down to this share of his health. */
-export interface Phase { at: number; hold: WeaponKind; temper: Temper; /** Who comes to help him. */ calls?: LookName[] }
-export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post; /** One of these is picked for every take. */ brings?: (WeaponKind | null)[]; /** Counts men who look the same. */ copy?: number; phases?: Phase[] }
+export interface Phase { at: number; hold: WeaponKind; temper: Temper; /** Who comes to help him. */ calls?: LookName[]; /** Goes back into the fog between his strikes. */ stalks?: boolean; /** The beams on the line come faster. */ haste?: number }
+export interface Role { look: LookName; health: number; hold: WeaponKind | null; temper: Temper; post?: Post; /** One of these is picked for every take. */ brings?: (WeaponKind | null)[]; /** Counts men who look the same. */ copy?: number; stalks?: boolean; phases?: Phase[] }
 /** One group of a level: who comes, and where they wait. Without a place they come through the doors. */
 export interface Plan { men: (LookName | 'any')[]; post?: Post }
 
 export interface Door { at: [number, number, number]; facing: number }
 
 /** Everyone who can turn up, by what he adds to a group. */
-const CREW: Record<Exclude<LookName, 'boss' | 'collector'>, Role> = {
+const CREW: Record<Exclude<LookName, 'boss' | 'collector' | 'neighbour' | 'conductor' | 'hunter'>, Role> = {
   // Plain fighters.
   cook: { look: 'cook', health: 62, hold: null, brings: ['wok', 'knife', null], temper: { calm: 0.9, nimble: 0.75, force: 1.05 } },
   porter: { look: 'porter', health: 60, hold: null, brings: ['bottle', null], temper: { calm: 0.8, nimble: 0.8 } },
@@ -42,7 +45,43 @@ const CREW: Record<Exclude<LookName, 'boss' | 'collector'>, Role> = {
   guard: { look: 'guard', health: 66, hold: 'shield', brings: ['shield'], temper: { calm: 1, nimble: 0.45, force: 1.05 } },
   // Keeps her at the end of his pole.
   catcher: { look: 'catcher', health: 70, hold: 'pole', brings: ['pole'], temper: { calm: 0.85, nimble: 0.8 } },
+
+  // Maple Loop. They only look like neighbours.
+  dad: { look: 'dad', health: 72, hold: null, brings: ['wok', 'bottle', null], temper: { calm: 0.9, nimble: 0.75, force: 1.1 } },
+  jogger: { look: 'jogger', health: 54, hold: null, brings: [null, null, 'knife'], temper: { calm: 0.5, nimble: 1.5 } },
+  gardener: { look: 'gardener', health: 66, hold: 'pole', brings: ['pole', 'pole', 'knife'], temper: { calm: 0.8, nimble: 0.95 } },
+  slugger: { look: 'slugger', health: 80, hold: 'bat', brings: ['bat'], temper: { calm: 0.8, nimble: 0.9, force: 1.05 } },
+  // Halden's own people. They turn up everywhere.
+  agent: { look: 'agent', health: 70, hold: 'pistol', brings: ['pistol', 'baton', 'laserpistol'], temper: { calm: 0.75, nimble: 1.15 } },
+
+  // The last line of the night.
+  commuter: { look: 'commuter', health: 60, hold: null, brings: ['bottle', 'knife', null], temper: { calm: 0.8, nimble: 0.9 } },
+  skater: { look: 'skater', health: 54, hold: null, brings: ['shuriken', null, 'knife'], temper: { calm: 0.5, nimble: 1.45 } },
+  officer: { look: 'officer', health: 78, hold: 'baton', brings: ['baton', 'shield', 'baton'], temper: { calm: 0.9, nimble: 0.75, force: 1.05 } },
+  cleaner: { look: 'cleaner', health: 64, hold: 'extinguisher', brings: ['extinguisher'], temper: { calm: 0.85, nimble: 0.8 } },
+
+  // Deadwood.
+  logger: { look: 'logger', health: 98, hold: 'axe', brings: ['axe'], temper: { calm: 0.95, nimble: 0.55, tough: true, force: 1.1 } },
+  trapper: { look: 'trapper', health: 66, hold: null, brings: ['knife', 'revolver', null], temper: { calm: 0.75, nimble: 1.05 } },
+  stalker: { look: 'stalker', health: 58, hold: 'crossbow', brings: ['crossbow'], temper: { calm: 0.85, nimble: 1.2 } },
 };
+/** Strangers of a level are drawn from the people of its own part of the world. */
+const POOLS: LookName[][] = [
+  ['cook', 'porter', 'runner', 'blade', 'shooter', 'spotter', 'bruiser', 'guard', 'catcher'],
+  ['dad', 'jogger', 'gardener', 'slugger', 'agent'],
+  ['commuter', 'skater', 'officer', 'cleaner', 'agent'],
+  ['logger', 'trapper', 'stalker', 'agent'],
+];
+const HOME: Partial<Record<LookName, number>> = { neighbour: 1, conductor: 2, hunter: 3 };
+export function poolOf(men: readonly (LookName | 'any')[]) {
+  const at = new Set<number>();
+  for (const m of men) if (m !== 'any' && m !== 'agent') {
+    const i = HOME[m] ?? POOLS.findIndex((p) => p.includes(m));
+    if (i >= 0) at.add(i);
+  }
+  if (!at.size) at.add(men.includes('agent') ? 1 : 0);
+  return [...new Set([...at].sort().flatMap((i) => POOLS[i]))];
+}
 const BOSS: Role = { look: 'boss', health: 135, hold: 'smg', brings: ['katana', 'smg', 'laserrifle', 'shotgun', 'rifle'], temper: { calm: 0.6, nimble: 1.25, tough: true, force: 1.3, patient: 0.8 } };
 
 /** The first boss. Everything he fights with hangs on his walls. */
@@ -53,18 +92,42 @@ const COLLECTOR: Role = {
     { at: 0.34, hold: 'katana', temper: { calm: 0.5, nimble: 1.35, tough: true, force: 0.95 } },
   ],
 };
-const ROLES: Record<LookName, Role> = { ...CREW, boss: BOSS, collector: COLLECTOR };
+/** Chapter two: the man next door has been waiting for ten years. */
+const NEIGHBOUR: Role = {
+  look: 'neighbour', health: 500, hold: 'bat', brings: ['bat'], temper: { calm: 0.85, nimble: 1, tough: true, force: 0.8, patient: 0.4 },
+  phases: [
+    { at: 0.68, hold: 'knife', temper: { calm: 0.5, nimble: 1.55, tough: true, force: 0.85, patient: 0.5 }, calls: ['jogger', 'dad'] },
+    { at: 0.34, hold: 'laserpistol', temper: { calm: 0.55, nimble: 1.4, tough: true, force: 0.9 } },
+  ],
+};
+/** Chapter three: knows every beam on the line. */
+const CONDUCTOR: Role = {
+  look: 'conductor', health: 520, hold: 'shield', brings: ['shield'], temper: { calm: 0.85, nimble: 0.7, tough: true, force: 0.85, patient: 0.3 },
+  phases: [
+    { at: 0.68, hold: 'extinguisher', temper: { calm: 0.75, nimble: 1, tough: true, force: 0.85 }, calls: ['officer'] },
+    { at: 0.34, hold: 'baton', temper: { calm: 0.5, nimble: 1.3, tough: true, force: 0.95 }, haste: 1.9 },
+  ],
+};
+/** Chapter four: seen only when it is too late. */
+const HUNTER: Role = {
+  look: 'hunter', health: 520, hold: 'crossbow', brings: ['crossbow'], stalks: true, temper: { calm: 0.7, nimble: 1.3, tough: true, force: 0.85 },
+  phases: [
+    { at: 0.68, hold: 'axe', temper: { calm: 0.7, nimble: 1, tough: true, force: 0.9 }, calls: ['trapper'] },
+    { at: 0.34, hold: 'knife', temper: { calm: 0.45, nimble: 1.5, tough: true, force: 1 }, stalks: true },
+  ],
+};
+const ROLES: Record<LookName, Role> = { ...CREW, boss: BOSS, collector: COLLECTOR, neighbour: NEIGHBOUR, conductor: CONDUCTOR, hunter: HUNTER };
 /** Everyone in a group, with those he will call. */
 const withCalls = (men: readonly (LookName | 'any')[]) => men.flatMap((m) => [m, ...(m === 'any' ? [] : ROLES[m].phases ?? []).flatMap((p) => p.calls ?? [])]);
 
 /** How many bodies of each kind a plan can need at most. */
 export function bodies(plan?: readonly Plan[]): Record<LookName, number> {
-  const out = { ...Object.fromEntries(Object.keys(CREW).map((k) => [k, 1])), boss: 1, collector: 0 } as Record<LookName, number>;
+  const out = { ...Object.fromEntries(Object.keys(ROLES).map((k) => [k, POOLS[0].includes(k as LookName) ? 1 : 0])), boss: 1 } as Record<LookName, number>;
   if (!plan) return out;
   const men = plan.flatMap((p) => withCalls(p.men)), named = men.filter((m) => m !== 'any');
   for (const look of Object.keys(out) as LookName[]) out[look] = named.filter((m) => m === look).length;
   // Strangers are first those who are not in the plan, then more of everybody.
-  const list = Object.keys(CREW) as LookName[];
+  const list = poolOf(men);
   let free = men.length - named.length;
   for (const look of list) if (free > 0 && !out[look]) out[look] = 1;
   free -= list.filter((l) => !named.includes(l)).length;

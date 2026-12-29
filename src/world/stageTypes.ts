@@ -36,17 +36,27 @@ export interface Tape {
 }
 
 /** Gives way in a fight. `at` is the centre of its foot. */
-export interface Breakable { kind: 'table' | 'bottle' | 'bowl' | 'jar'; at: Vec3; size?: Vec3; color: number }
+export interface Breakable { kind: 'table' | 'bottle' | 'bowl' | 'jar' | 'panel'; at: Vec3; size?: Vec3; color: number; /** What a panel is made of, and degrees it is turned. Panels close a way until somebody goes through them. */ look?: PanelLook; turn?: number }
+export type PanelLook = 'boards' | 'pickets' | 'glass' | 'plaster' | 'door' | 'paper';
 
-/** Burns whoever is driven into it. `size` is its width and depth. */
-export interface HotSpot { at: Vec3; size: [number, number]; height: number; turn: number }
+/** Burns whoever is driven into it. `size` is its width and depth. Live rails and saws do the same in their own way. */
+export interface HotSpot { at: Vec3; size: [number, number]; height: number; turn: number; kind?: 'fire' | 'shock' | 'saw' }
+/** Snaps shut on whoever steps into it. */
+export interface TrapSpot { at: Vec3 }
+/** What moves around a train: the walls of a tunnel or the trees along the line. */
+export interface Ride { scenery: 'tunnel' | 'forest' | 'yard'; /** Metres a second. */ speed: number; /** Girders that sweep over the roof. */ beams: boolean }
+/** Where somebody who runs from her goes next, and how he gets there. */
+export interface Step { at: Vec3; how: 'run' | 'hop' | 'smash' | 'wait' }
 
-export type WallName = 'houses' | 'tiles' | 'brick' | 'concrete' | 'panels';
-export type GroundName = 'asphalt' | 'paving' | 'tiles' | 'planks' | 'concrete';
-export type RoofName = 'open' | 'beams' | 'slab' | 'trusses';
+export type WallName = 'houses' | 'tiles' | 'brick' | 'concrete' | 'panels' | 'fences' | 'station' | 'car' | 'forest' | 'logs';
+export type GroundName = 'asphalt' | 'paving' | 'tiles' | 'planks' | 'concrete' | 'grass' | 'carpet' | 'gravel' | 'steel' | 'needles';
+export type TreeName = 'pine' | 'oak' | 'birch' | 'bush' | 'fern' | 'hedge';
+export type RoofName = 'open' | 'beams' | 'slab' | 'trusses' | 'car' | 'ceiling';
+/** What the posters on the walls are about. */
+export type PrintName = 'market' | 'suburb' | 'transit' | 'forest';
 /** Everything in a level that is only there to be seen, apart from its boxes. */
 export interface Decor {
-  shell: { size: [number, number]; height: number; walls: WallName; wallColor: number; ground: GroundName; groundColor: number; roof: RoofName; rain: boolean; clutter: number; lanterns?: boolean; seed: number };
+  shell: { size: [number, number]; height: number; walls: WallName; wallColor: number; ground: GroundName; groundColor: number; roof: RoofName; rain: boolean; clutter: number; lanterns?: boolean; seed: number; prints?: PrintName };
   openings: { side: 0 | 1 | 2 | 3; along: number; look: 'curtain' | 'steel'; light: number }[];
   signs: { text: string; at: Vec3; turn: number; height: number; hue: string; flicker?: number; paint?: boolean }[];
   steams: { at: Vec3; width: number; height: number; amount: number; hue: number }[];
@@ -57,6 +67,12 @@ export interface Decor {
   posters: { at: Vec3; turn: number; width: number; tilt: number; sheet: number }[];
   panes: { at: Vec3; turn: number; width: number; height: number }[];
   fires: { at: Vec3; radius: number; height: number; gas?: boolean }[];
+  /** Trees, bushes and hedges. `size` is width, height and depth. */
+  trees: { kind: TreeName; at: Vec3; size: Vec3; turn: number; color: number }[];
+  /** Still water: x and z of its middle, width and depth. */
+  waters: { at: Vec3; size: [number, number]; turn: number; color: number; flow: number }[];
+  /** Screens that show moving pictures. */
+  screens: { at: Vec3; turn: number; width: number; height: number; show: number }[];
   /** Houses with windows: x and z from, x and z to. */
   houses: { box: [number, number, number, number]; height: number; wall: 'brick' | 'plaster' | 'concrete'; color: number; lit: number }[];
 }
@@ -97,6 +113,15 @@ export interface StageData {
   doors?: { at: Vec3; facing: number }[];
   /** Stoves and fires. */
   hot?: HotSpot[];
+  traps?: TrapSpot[];
+  /** The stage is part of a train on its way. */
+  ride?: Ride;
+  /** They come out of the fog and go back into it. */
+  ambush?: boolean;
+  /** The way of the one she chases. */
+  chase?: Step[];
+  /** There is no ground: only what the parts are made of. */
+  floating?: boolean;
   /** Where she leaves when everybody is down. Without one the last man ends the take. */
   exit?: Vec3;
   /** How the room around the pieces is built. */

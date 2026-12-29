@@ -22,6 +22,13 @@ export const HEAT = {
 
 const BURN: Move = { ...MOVES.pushkick, clip: 'burn', posture: 55, push: 4.2, lift: 1.4, reaction: 'stagger', stop: 0.07, heavy: true, limb: undefined };
 
+/** The point of it that is closest to somebody. A live rail is long. */
+function nearest(s: HotSpot, p: { x: number; z: number }) {
+  const a = s.turn * DEG, dx = p.x - s.at[0], dz = p.z - s.at[2], c = Math.cos(a), n = Math.sin(a);
+  const x = clamp(dx * c - dz * n, -s.size[0] / 2, s.size[0] / 2) * 0.6, z = clamp(dx * n + dz * c, -s.size[1] / 2, s.size[1] / 2) * (s.size[1] > 3 ? 1 : 0.6);
+  return { x: s.at[0] + x * c + z * n, z: s.at[2] - x * n + z * c };
+}
+
 /** Stoves, fires and boiling pots. They only hurt those who are thrown, kicked or knocked into them. */
 export class Heat {
   private readonly cool = new Map<Fighter, number>();
@@ -61,7 +68,7 @@ export class Heat {
     if (move.clip === 'burn' || move.push < 2) return { angle, more: 1 };
     let best = 0.62, to: { angle: number; more: number } | null = null;
     for (const s of this.spots) {
-      const dx = s.at[0] - f.x, dz = s.at[2] - f.z, d = Math.hypot(dx, dz) - Math.max(...s.size) / 2;
+      const p = nearest(s, f), dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz);
       if (d > (move.reaction === 'down' ? 2.6 : 1.6) || Math.abs(s.at[1] - f.y) > 0.5) continue;
       const a = Math.atan2(dx, dz), off = Math.abs(angleDelta(angle, a));
       if (off < best) {
@@ -81,8 +88,8 @@ export class Heat {
 
   private touch(f: Fighter, s: HotSpot, p: Spot) {
     this.cool.set(f, HEAT.wait);
-    const away = Math.atan2(p.x - s.at[0], p.z - s.at[2]), at = { x: p.x - Math.sin(away) * 0.2, y: s.at[1] + s.height, z: p.z - Math.cos(away) * 0.2 };
-    this.fight.emit({ type: 'burn', who: f, strength: 1, ...at });
+    const c = nearest(s, p), away = Math.atan2(p.x - c.x, p.z - c.z), at = { x: p.x - Math.sin(away) * 0.2, y: s.at[1] + s.height, z: p.z - Math.cos(away) * 0.2 };
+    this.fight.emit({ type: 'burn', who: f, strength: 1, how: s.kind ?? 'fire', ...at });
     this.scorch(f, f === this.fight.mara ? HEAT.mine : HEAT.damage, away, at);
     // Whatever was boiling there comes down with him.
     const pot = this.fight.guns.armoury.items.find((i) => i.weapon.thrown.scalds && i.state === 'rest' && !i.gone && Math.hypot(i.p.x - p.x, i.p.z - p.z) < 1.1);
@@ -92,13 +99,16 @@ export class Heat {
   /** Boiling soup goes everywhere. */
   splash(item: Item, thrower: Fighter | null) {
     const r = item.weapon.thrown.scalds!, { mara, foes } = this.fight, at = { x: item.p.x, y: item.p.y, z: item.p.z };
-    this.fight.emit({ type: 'spill', who: thrower ?? mara, strength: r, ...at });
+    // A fire extinguisher throws everyone off balance rather than burning them.
+    const cold = item.kind === 'extinguisher';
+    if (cold) this.fight.emit({ type: 'cloud', who: thrower ?? mara, angle: 0, strength: r, ...at });
+    else this.fight.emit({ type: 'spill', who: thrower ?? mara, strength: r, ...at });
     for (const f of [mara, ...foes.filter((o) => o.present).map((o) => o.fighter)]) {
       const angle = Math.atan2(f.x - at.x, f.z - at.z), d = Math.hypot(f.x - at.x, f.z - at.z), mine = f === mara;
       // What she throws herself only reaches her when she stands in the middle of it.
       if (f.state === 'dead' || f.state === 'dodge' || Math.abs(f.y - at.y) > 2 || d > (mine ? r * (thrower === mara ? 0.35 : 0.6) : r)) continue;
       this.cool.set(f, HEAT.wait);
-      this.scorch(f, (mine ? HEAT.soupMine : HEAT.soup) * clamp(1.25 - d / r / 2, 0.6, 1.1), angle, this.fight.spot(f, 0.9));
+      this.scorch(f, (mine ? HEAT.soupMine : HEAT.soup) * (cold ? 0.45 : 1) * clamp(1.25 - d / r / 2, 0.6, 1.1), angle, this.fight.spot(f, 0.9));
     }
   }
 

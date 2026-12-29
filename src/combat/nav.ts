@@ -3,7 +3,7 @@ import { GROUPS, RAPIER, type World } from '../physics/physics';
 type P = { x: number; y: number; z: number };
 /** Metres between places, room a body needs, how tall he is, what he walks over, and the steps he can take up and down. */
 export const NAV = { step: 0.4, radius: 0.32, head: 1.78, knee: 0.3, up: 0.4, down: 1.3 } as const;
-interface Table { at: readonly [number, number, number]; size?: readonly [number, number, number]; broken: boolean }
+interface Table { at: readonly [number, number, number]; size?: readonly [number, number, number]; turn?: number; broken: boolean }
 const AROUND = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
 
 /**
@@ -53,7 +53,8 @@ export class Nav {
     tables.forEach((t, k) => {
       for (let n = 0; n < this.count; n++) {
         const c = this.cell[n];
-        if (Math.abs(this.x(c) - t.at[0]) < t.size![0] / 2 + 0.28 && Math.abs(this.z(c) - t.at[2]) < t.size![2] / 2 + 0.28 && Math.abs(this.height[n] - t.at[1]) < 0.6) this.under[n] = k + 1;
+        const dx = this.x(c) - t.at[0], dz = this.z(c) - t.at[2], a = ((t.turn ?? 0) * Math.PI) / 180;
+        if (Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) < t.size![0] / 2 + 0.28 && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) < t.size![2] / 2 + 0.28 && Math.abs(this.height[n] - t.at[1]) < 0.6) this.under[n] = k + 1;
       }
     });
   }

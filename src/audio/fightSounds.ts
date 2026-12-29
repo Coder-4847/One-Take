@@ -148,6 +148,12 @@ export class FightSounds {
     // The bang rolls off the walls. A big gun rolls longer.
     const roll = { shotgun: 0.9, revolver: 0.8, rifle: 0.55, pistol: 0.45, smg: 0.2 }[kind as string];
     if (roll) this.later(0.05, () => this.hiss('lowpass', this.vary(900), 90, 0.6, 0.34 * roll * near, 0.35 + roll * 0.7, 0.03));
+    if (kind === 'crossbow') {
+      this.tone('triangle', this.vary(190), 74, 0.7 * near, 0.13);
+      this.tone('sawtooth', this.vary(420), 180, 0.12 * near, 0.05);
+      this.hiss('bandpass', this.vary(2600), 5200, 3, 0.4 * near, 0.16, 0.012);
+      return this.later(0.55, () => this.hiss('bandpass', 1700, 1200, 4, 0.3 * near, 0.04));
+    }
     if (kind === 'laserpistol') {
       // A falling chirp with a fizz on top.
       this.tone('sawtooth', this.vary(2300), 260, 0.2 * near, 0.13);
@@ -273,11 +279,60 @@ export class FightSounds {
     this.tone('triangle', 170, 52, 0.7, 0.2);
     for (const t of [0.04, 0.09, 0.17, 0.26]) this.later(t, () => this.hiss('bandpass', this.vary(1300), 500, 3, 0.45, 0.05));
   }
+  /** Steel wheels on steel: the train is about to brake. */
+  screech(now: boolean) {
+    if (!now) {
+      this.hiss('bandpass', 2300, 2900, 12, 0.24, 1.15, 0.3);
+      this.hiss('bandpass', 3700, 3300, 14, 0.12, 1.1, 0.4);
+      return;
+    }
+    this.tone('sine', 70, 28, 1, 0.55);
+    this.hiss('lowpass', 900, 130, 0.8, 0.9, 0.5);
+    for (const t of [0.06, 0.16, 0.24]) this.later(t, () => this.hiss('bandpass', this.vary(900), 420, 3, 0.4, 0.07));
+  }
+  /** Two notes of a horn, far ahead. */
+  horn() {
+    for (const [f, g] of [[277, 0.12], [349, 0.1], [415, 0.07]]) this.tone('sawtooth', f, f * 0.985, g, 0.9);
+    this.hiss('bandpass', 700, 620, 2, 0.12, 0.9, 0.05);
+  }
+  /** Something big goes by overhead. */
+  whoosh() {
+    this.hiss('lowpass', 1500, 190, 0.7, 1.1, 0.42, 0.09);
+    this.tone('sine', 92, 40, 0.7, 0.36);
+  }
+  /** Iron jaws. */
+  trap() {
+    this.hiss('highpass', 3400, 1700, 1.4, 0.8, 0.05, 0.001);
+    for (const [f, g] of [[640, 0.3], [1510, 0.2], [2230, 0.12]]) this.tone('triangle', this.vary(f), f * 0.9, g, 0.3);
+    this.tone('sine', 130, 50, 0.7, 0.12);
+  }
+  /** Somebody moves in the undergrowth. */
+  rustle() {
+    for (const t of [0, 0.09, 0.2, 0.27]) this.later(t, () => this.hiss('bandpass', this.vary(3300), 2200, 1.1, 0.26, 0.1, 0.03));
+  }
+  /** A board takes a kick and holds. */
+  knockWood() {
+    this.tone('triangle', this.vary(150), 70, 0.6, 0.13);
+    this.hiss('bandpass', this.vary(1100), 420, 2.4, 0.5, 0.06);
+  }
+  /** A whole pane, not just a bottle. */
+  pane() {
+    this.hiss('highpass', 5200, 2600, 0.6, 0.9, 0.12, 0.001);
+    for (const t of [0, 0.05, 0.11, 0.2, 0.31, 0.44]) this.later(t, () => {
+      this.hiss('highpass', this.vary(5600), 3800, 1.4, 0.34, 0.09);
+      this.tone('triangle', this.vary(3300), 2500, 0.07, 0.14);
+    });
+  }
   /** Skin or cloth on a hot plate. */
   scorch() {
     this.hiss('highpass', 2600, 5200, 0.6, 0.5, 0.7, 0.01);
     this.hiss('bandpass', 900, 300, 1.2, 0.6, 0.22);
     this.tone('triangle', 120, 48, 0.5, 0.16);
+  }
+  /** One breath of a fire extinguisher. They follow so closely that it is one long rush. */
+  spray() {
+    this.hiss('highpass', this.vary(3100), 2300, 0.5, 0.34, 0.19, 0.03);
+    this.hiss('bandpass', this.vary(900), 700, 0.8, 0.22, 0.17, 0.03);
   }
   /** A pot of soup. */
   scald() {

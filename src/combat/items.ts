@@ -9,7 +9,7 @@ export interface ItemSpawn { kind: WeaponKind; at: [number, number, number]; tur
 
 const GRAVITY = 12;
 /** Height of the grip above what it lies on. */
-const LIE: Partial<Record<WeaponKind, number>> = { bottle: 0.036, wok: 0.055, shuriken: 0.006, pot: 0.32 };
+const LIE: Partial<Record<WeaponKind, number>> = { bottle: 0.036, extinguisher: 0.08, bat: 0.035, wok: 0.055, shuriken: 0.006, pot: 0.32 };
 const euler = new Euler();
 const step = new Vector3();
 const spinQ = new Quaternion();

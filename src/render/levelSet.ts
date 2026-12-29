@@ -1,16 +1,18 @@
 import * as THREE from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { color, float, hash, mix, mx_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, reflector, sin, smoothstep, step, texture, time, uv, vec2, vec3 } from 'three/tsl';
+import { color, float, hash, mix, mx_noise_float, mx_worley_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, reflector, sin, smoothstep, step, texture, time, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, seededRandom } from '../core/math';
 import { DOOR, INWARD, onWall, type Side } from '../level/build';
 import { shade } from '../level/kit';
 import { expandPiece } from '../world/stageGeometry';
-import type { Decor, GroundName, StageData, Vec3 } from '../world/stageTypes';
+import type { Decor, GroundName, PrintName, StageData, Surface, Vec3 } from '../world/stageTypes';
 import { box, cone, flat, motes, neon, painted, posterPrints, steam, windowMaterial, type BarSet } from './barSet';
 import { facadeMaterial, rainfall, sky, skyline, splashes, walls as houseWalls } from './roofSet';
 import { LASTING, paint, sharedSurface } from './stageMesh';
 import { surfaceNodes } from './surfaces';
+import { buildTrees, buildWater, meadow, screenMaterial } from './foliage';
+import { carRoof, trackBed, fences, forest, logs, station, trainCar } from './backdrops';
 
 type Shell = Decor['shell'];
 type Opening = Decor['openings'][number];
@@ -36,13 +38,14 @@ const shine = () => keep('shine', () => {
   m.color.setScalar(2.4);
   return m;
 });
-const paper = () => keep('paper', () => new THREE.MeshStandardMaterial({ map: posterPrints(), roughness: 0.95 }));
+const glassy = () => keep('glassy', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.5, flatShading: true }));
+const paper = (of: PrintName = 'market') => keep(`paper ${of}`, () => new THREE.MeshStandardMaterial({ map: posterPrints(of), roughness: 0.95 }));
 
 // ---- The ground
 
 /** Colour, shine and relief of a floor, worked out from where you stand on it. */
 function groundNodes(kind: GroundName, base: number) {
-  const s = surfaceNodes(kind === 'planks' ? 'wood' : kind === 'tiles' ? 'tile' : kind === 'asphalt' ? 'tar' : 'concrete', kind === 'asphalt' ? 0.35 : 0.7);
+  const s = surfaceNodes(({ planks: 'wood', tiles: 'tile', asphalt: 'tar', steel: 'metal', grass: 'tar', needles: 'tar', gravel: 'tar', carpet: 'plaster' } as Partial<Record<GroundName, Surface>>)[kind] ?? 'concrete', ({ asphalt: 0.35, carpet: 0.15, grass: 0.5 } as Partial<Record<GroundName, number>>)[kind] ?? 0.7);
   const p = positionWorld.xz, tone = color(base), broad = mx_noise_float(vec3(p.mul(0.35), 2)).mul(0.22).add(mx_noise_float(vec3(p.mul(1.7), 5)).mul(0.12)).add(1);
   const joint = (f: Node<'vec2'>, w: Node<'vec2'>) => f.sub(0.5).abs().sub(float(0.5).sub(w)).max(0).div(w).length().oneMinus().saturate();
   let light: Node<'float'> = s.light, tint: Node<'vec3'> = tone as unknown as Node<'vec3'>;
@@ -59,6 +62,29 @@ function groundNodes(kind: GroundName, base: number) {
     const grit = mx_noise_float(vec3(p.mul(46), 1)).mul(0.2).add(1), patch = smoothstep(float(0.28), float(0.3), mx_noise_float(vec3(p.mul(0.22), 31)));
     const crack = smoothstep(float(0.012), float(0.002), mx_noise_float(vec3(p.mul(0.8), 14)).abs()).mul(step(0.05, mx_noise_float(vec3(p.mul(0.3), 8))));
     light = s.light.mul(0.18).add(0.4).mul(grit).mul(patch.mul(-0.2).add(1)).mul(crack.mul(-0.55).add(1)) as unknown as Node<'float'>;
+  } else if (kind === 'grass') {
+    // Mown in stripes, worn thin where people walk.
+    const stripe = smoothstep(float(-0.15), float(0.15), sin(p.x.add(p.y.mul(0.22)).mul(3.6))).mul(0.2).add(0.86), fine = mx_noise_float(vec3(p.mul(vec2(34, 11)), 2)).mul(0.34).add(1);
+    const worn = smoothstep(float(0.34), float(0.6), mx_noise_float(vec3(p.mul(0.33), 12)).add(mx_noise_float(vec3(p.mul(2.1), 4)).mul(0.24)));
+    tint = mix(tone, color(0x7a6238), worn) as unknown as Node<'vec3'>;
+    light = s.light.mul(0.3).add(0.62).mul(stripe).mul(fine) as unknown as Node<'float'>;
+  } else if (kind === 'needles') {
+    // Brown needles in every direction, moss in the damp places, a trodden path.
+    const straw = mx_noise_float(vec3(p.x.mul(64).add(p.y.mul(13)), p.y.mul(9), 1)).max(mx_noise_float(vec3(p.y.mul(58).sub(p.x.mul(17)), p.x.mul(8), 6))).mul(0.62).add(0.78);
+    const moss = smoothstep(float(0.12), float(0.42), mx_noise_float(vec3(p.mul(0.5), 21)).add(mx_noise_float(vec3(p.mul(3.1), 9)).mul(0.25)));
+    tint = mix(tone, color(0x4c5a2c), moss) as unknown as Node<'vec3'>;
+    light = s.light.mul(0.35).add(0.6).mul(mix(straw, float(0.92), moss.mul(0.7))) as unknown as Node<'float'>;
+  } else if (kind === 'gravel') {
+    const stones = mx_worley_noise_float(vec3(p.mul(13), 1)), big = mx_worley_noise_float(vec3(p.mul(5), 4)), own = hash(p.mul(13).floor().x.mul(71).add(p.mul(13).floor().y.mul(311)).add(9000));
+    light = s.light.mul(0.25).add(0.6).mul(smoothstep(float(0.62), float(0.12), stones).mul(0.75).add(0.4)).mul(big.mul(-0.3).add(1.12)).mul(own.mul(0.3).add(0.84)) as unknown as Node<'float'>;
+  } else if (kind === 'carpet') {
+    const pile = mx_noise_float(vec3(p.mul(110), 1)).mul(0.24).add(1), trod = mx_noise_float(vec3(p.mul(0.7), 5)).mul(0.12).add(1);
+    light = pile.mul(trod).mul(0.9) as unknown as Node<'float'>;
+    return { tint: tint.mul(light), rough: float(0.96) as unknown as Node<'float'>, normal: s.normal };
+  } else if (kind === 'steel') {
+    // Raised lozenges, two ways round.
+    const at = p.mul(9), c = at.floor(), odd = c.x.add(c.y).mul(0.5).fract().mul(2), f = at.fract().sub(0.5), u = mix(f.x.add(f.y), f.x.sub(f.y), odd), w = mix(f.x.sub(f.y), f.x.add(f.y), odd);
+    light = s.light.mul(smoothstep(float(0.5), float(0.38), u.abs().add(w.abs().mul(3))).mul(0.4).add(0.8)) as unknown as Node<'float'>;
   }
   return { tint: tint.mul(light).mul(broad), rough: s.rough, normal: s.normal };
 }
@@ -145,7 +171,7 @@ export interface Dressing {
 }
 
 /** Signs, lamps, smoke, posters, fires and houses: everything of a part that is not a box. */
-export function buildDressing(d: Omit<Decor, 'shell' | 'openings'>, zips: StageData['zips'] = []): Dressing {
+export function buildDressing(d: Omit<Decor, 'shell' | 'openings'>, zips: StageData['zips'] = [], prints?: PrintName): Dressing {
   const group = new THREE.Group(), swings: Swing[] = [];
   for (const s of d.signs) group.add(s.paint ? painted(s) : neon(s));
   for (const s of d.steams) group.add(steam(s.at, s.width, s.height, s.amount, s.hue));
@@ -163,13 +189,21 @@ export function buildDressing(d: Omit<Decor, 'shell' | 'openings'>, zips: StageD
       group.add(m);
     }
   }
+  if (d.trees.length) group.add(buildTrees(d.trees));
+  for (const w of d.waters) group.add(buildWater(w, [[0.5, 0.55, 0.6], [0.85, 0.75, 0.6]]));
+  for (const s of d.screens) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.width, s.height), keep(`screen ${s.show}`, () => screenMaterial(s.show)));
+    m.position.set(...s.at);
+    m.rotation.y = (s.turn * Math.PI) / 180;
+    group.add(m);
+  }
   if (d.posters.length) {
     const sheets = d.posters.map((p, n) => {
       const g = new THREE.PlaneGeometry(p.width, p.width * 1.35), t = g.getAttribute('uv');
       for (let k = 0; k < t.count; k++) t.setXY(k, ((p.sheet % 4) + t.getX(k)) / 4, 1 - (Math.floor(p.sheet / 4) + 1 - t.getY(k)) / 2);
       return g.rotateZ(p.tilt).translate(0, 0, n * 0.0004).rotateY((p.turn * Math.PI) / 180).translate(...p.at);
     });
-    const m = new THREE.Mesh(mergeGeometries(sheets), paper());
+    const m = new THREE.Mesh(mergeGeometries(sheets), paper(prints));
     m.receiveShadow = true;
     group.add(m);
   }
@@ -278,7 +312,7 @@ function spans(side: Side['side'], half: number, y0: number, y1: number, opening
   return out;
 }
 
-class ShellBuilder {
+export class ShellBuilder {
   readonly group = new THREE.Group();
   readonly random: () => number;
   private readonly bins = new Map<string, THREE.BufferGeometry[]>();
@@ -309,6 +343,10 @@ class ShellBuilder {
     const [x, z] = onWall({ side, along }, -out, this.shellSize);
     return [x, y, z];
   }
+  /** Parts of a wall between these heights, without the doors in it. */
+  spans(side: Side['side'], y0: number, y1: number) {
+    return spans(side, this.half(side), y0, y1, this.openings);
+  }
   /** Nothing else hangs or stands at this place. */
   free(side: Side['side'], along: number, wide: number, y0: number, y1: number) {
     if (y0 < 2.75 && this.openings.some((o) => o.side === side && Math.abs(o.along - along) < DOOR.half + 0.45 + wide / 2)) return false;
@@ -321,7 +359,7 @@ class ShellBuilder {
   finish() {
     for (const [key, parts] of this.bins) {
       const [where, name] = key.split('|');
-      add(this.group, parts, name === 'matte' ? matte() : name === 'shine' ? shine() : name.startsWith('facade') ? facade(name.slice(7) as 'brick') : sharedSurface(name as 'wood', this.wet), name !== 'shine' && this.s.roof === 'open');
+      add(this.group, parts, name === 'matte' ? matte() : name === 'shine' ? shine() : name === 'glassy' ? glassy() : name.startsWith('facade') ? facade(name.slice(7) as 'brick') : sharedSurface(name as 'wood', this.wet), name !== 'shine' && this.s.roof === 'open');
       if (where) this.group.children.at(-1)!.userData.where = where === 'above' ? where : Number(where);
     }
   }
@@ -413,7 +451,7 @@ function wallParts(from: number, to: number, high: number, doors: readonly Openi
 function roomWalls(b: ShellBuilder) {
   const { s, random } = b, H = s.roof === 'open' ? Math.max(s.height, 3.2) : s.height;
   const cool = ((s.wallColor >> 16) & 255) < (s.wallColor & 255) + 10;
-  const skin = ({ tiles: ['tile', 'plaster'], brick: ['brick', 'brick'], concrete: ['concrete', 'concrete'], panels: ['wood', 'plaster'], houses: ['brick', 'brick'] } as const)[s.walls];
+  const skin = ({ tiles: ['tile', 'plaster'], brick: ['brick', 'brick'], concrete: ['concrete', 'concrete'], panels: ['wood', 'plaster'], houses: ['brick', 'brick'] } as const)[s.walls as 'tiles'];
   const low = s.walls === 'tiles' ? (cool ? 0x8a3a2c : 0x2f5558) : s.walls === 'panels' ? 0x6b4228 : shade(s.wallColor, -0.22), rail = s.walls === 'concrete' ? 0x4b565c : 0x6a4430;
   const part = (side: Side['side'], f: number, t: number, y0: number, y1: number, hue: number, material: string) => {
     const [x, z] = onWall({ side, along: (f + t) / 2 }, 0.1, s.size);
@@ -467,6 +505,18 @@ function ceiling(b: ShellBuilder) {
   if (s.roof === 'beams') {
     b.bin('wood').push(box([0, H + 0.1, 0], [w + 0.4, 0.2, d + 0.4], 0x33231f));
     for (let x = -length / 2 + 1.2; x < length / 2 - 0.5; x += 2.6) across(x, H - 0.11, 0.18, 0.24, 0x2c1b16, 'wood');
+  } else if (s.roof === 'ceiling') {
+    b.bin('plaster').push(box([0, H + 0.1, 0], [w + 0.4, 0.2, d + 0.4], 0xcdc3ad));
+    // Coving round the edge, and a round lamp in the middle of each part.
+    for (const [k, o] of [[0.16, 0.08], [0.08, 0.16]]) for (const s1 of [-1, 1]) {
+      b.bin('plaster').push(box([s1 * (w / 2 - o / 2), H - k / 2, 0], [o, k, d], 0xe2dac6), box([0, H - k / 2, s1 * (d / 2 - o / 2)], [w, k, o], 0xe2dac6));
+    }
+    const nx = Math.max(1, Math.round(w / 6)), nz = Math.max(1, Math.round(d / 6));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const x = -w / 2 + ((i + 0.5) * w) / nx, z = -d / 2 + ((j + 0.5) * d) / nz;
+      for (const [r, y, t, hue, skin] of [[0.34, 0.015, 0.03, 0xe2dac6, 'plaster'], [0.2, 0.05, 0.05, 0xb08a3c, 'metal'], [0.17, 0.1, 0.07, 0xffe0aa, 'shine']] as const) b.bin(skin).push(paint(flat(new THREE.CylinderGeometry(r, r * 0.86, t, 18).translate(x, H - y, z)), hue, 0.02, false));
+    }
+    return;
   } else if (s.roof === 'slab') {
     b.bin('concrete').push(box([0, H + 0.1, 0], [w + 0.4, 0.2, d + 0.4], 0x4b4f52));
     for (let x = -length / 2 + 2; x < length / 2 - 1; x += 4) across(x, H - 0.16, 0.36, 0.34, 0x585c5e, 'concrete');
@@ -561,16 +611,35 @@ export function buildShell(stage: StageData): ShellSet {
     ...stage.decor!.posters.map((p) => ({ x: p.at[0], z: p.at[2], r: 0.4, low: p.at[1] - 0.4, high: p.at[1] + 0.4 })),
   ];
   const b = new ShellBuilder(s, openings, taken, stage.wet === 1 ? 0.55 : 0);
+  const around = s.walls === 'fences' ? fences(b) : s.walls === 'forest' ? forest(b) : [];
   if (s.walls === 'houses') houses(b);
-  else roomWalls(b);
+  else if (s.walls === 'station') station(b);
+  else if (s.walls === 'logs') logs(b);
+  else if (s.walls === 'car') group.add(...trainCar(b, stage.ride));
+  else if (!around.length) roomWalls(b);
+  let rushing: { group: THREE.Group; length: number; speed: number } | null = null;
+  if (around.length && stage.ride) {
+    // Along the line the forest is a band that comes round again and again.
+    const length = s.size[1] + 40, band = new THREE.Group(), trees = around.filter((t) => Math.abs(t.at[0]) > s.size[0] / 2 + 1.4 && Math.abs(t.at[2]) < length / 2 - 1 && t.kind !== 'bush');
+    for (const k of [0, 1]) {
+      const g = buildTrees(trees.map((t) => ({ ...t, at: [t.at[0], t.at[1] - 4.4, t.at[2]] as Vec3 })), false);
+      g.position.z = -k * length;
+      band.add(g);
+    }
+    group.add(band);
+    rushing = { group: band, length, speed: stage.ride.speed };
+  } else if (around.length) group.add(buildTrees(around, false));
+  if (stage.floating) group.add(trackBed(stage.ride?.speed ?? 0));
   b.where = 'above';
   if (open) {
-    outside(b, (stage.mood?.hemi.ground ?? 0) >> 16 > 0x70);
-    group.add(sky(stage.mood?.sky), ...((stage.mood?.fog.far ?? 60) > 50 ? [skyline()] : []));
-    for (const o of group.children) o.userData.where = 'above';
-  } else ceiling(b);
+    const wild = around.length > 0, above = [sky(stage.mood?.sky), ...(!wild && (stage.mood?.fog.far ?? 60) > 50 ? [skyline()] : [])];
+    if (!wild) outside(b, (stage.mood?.hemi.ground ?? 0) >> 16 > 0x70);
+    group.add(...above);
+    for (const o of above) o.userData.where = 'above';
+  } else if (s.roof === 'car') carRoof(b);
+  else ceiling(b);
   b.where = '';
-  if (s.clutter > 0) litter(b);
+  if (s.clutter > 0 && !around.length) litter(b);
 
   // Doors.
   const strips: { pivot: THREE.Group; side: number; angle: number; speed: number; nx: number; nz: number }[] = [];
@@ -621,12 +690,20 @@ export function buildShell(stage: StageData): ShellSet {
   }
   b.finish();
   group.add(b.group);
-  const extra = buildDressing({ signs: [], steams: [], shafts: [], panes: [], fires: [], houses: [], posters: b.posters, hanging: b.lanterns });
+  const extra = buildDressing({ signs: [], steams: [], shafts: [], panes: [], fires: [], houses: [], trees: [], waters: [], screens: [], posters: b.posters, hanging: b.lanterns }, [], s.prints);
   for (const o of extra.group.children) if (open && !(o instanceof THREE.Mesh)) o.userData.where = 'above';
   group.add(extra.group);
   if (!s.rain) group.add(motes(open ? 90 : 150, Math.min(s.size[0], 18), Math.min(s.size[1], 18)));
   const floor = ground(stage);
-  group.add(floor.mesh);
+  if (!stage.floating) group.add(floor.mesh);
+  // What grows on it.
+  const solid = stage.pieces.flatMap(expandPiece).filter((p) => p.center[1] - p.size[1] / 2 < 0.3 && p.size[1] > 0.02 && Math.abs(p.center[0]) < s.size[0] / 2 && Math.abs(p.center[2]) < s.size[1] / 2);
+  const covered = (x: number, z: number) => solid.some((p) => {
+    const dx = x - p.center[0], dz = z - p.center[2], c = Math.cos(p.turn), n = Math.sin(p.turn);
+    return Math.abs(dx * c - dz * n) < p.size[0] / 2 + 0.05 && Math.abs(dx * n + dz * c) < p.size[2] / 2 + 0.05;
+  }) || stage.decor!.waters.some((w) => Math.abs(x - w.at[0]) < Math.max(...w.size) / 2 && Math.abs(z - w.at[2]) < Math.max(...w.size) / 2);
+  const grown = s.ground === 'grass' ? meadow(s.size, s.groundColor, covered, { per: 26, high: 0.13, seed: s.seed }) : s.ground === 'needles' ? meadow(s.size, 0x5d6b34, covered, { per: 11, high: 0.2, seed: s.seed, patchy: 0.42 }) : null;
+  if (grown) group.add(grown.mesh);
 
   let rain: THREE.InstancedMesh | null = null, drops: THREE.InstancedMesh | null = null, level = -1, clock = 0;
   const at = new THREE.Vector3();
@@ -635,6 +712,7 @@ export function buildShell(stage: StageData): ShellSet {
     jolt: extra.jolt,
     setQuality: (mirror, amount = 1) => {
       floor.setQuality(mirror);
+      grown?.setDensity([0.32, 0.65, 1][amount]);
       if (!s.rain || amount === level) return;
       level = amount;
       for (const old of [rain, drops]) if (old) {
@@ -652,6 +730,8 @@ export function buildShell(stage: StageData): ShellSet {
       if (dt <= 0) return;
       clock += dt;
       extra.update(dt);
+      grown?.tread(bodies);
+      if (rushing) rushing.group.position.z = (clock * rushing.speed) % rushing.length;
       for (const t of strips) {
         const p = t.pivot.parent!.getWorldPosition(at);
         let want = Math.sin(clock * 1.3 + (p.x + p.z) * 5) * 0.03;
@@ -674,7 +754,7 @@ export function buildShell(stage: StageData): ShellSet {
 
 /** Everything in a level that is only there to be seen. */
 export function buildLevelSet(stage: StageData): BarSet {
-  const shell = buildShell(stage), parts = buildDressing(stage.decor!, stage.zips);
+  const shell = buildShell(stage), parts = buildDressing(stage.decor!, stage.zips, stage.decor!.shell.prints);
   const group = new THREE.Group();
   group.add(shell.group, parts.group);
   return {

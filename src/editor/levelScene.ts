@@ -24,7 +24,7 @@ export function drawPart(p: PartData, seed: number): Built {
   buildPart(p, seed, out);
   const dressing = buildDressing(out.decor, out.zips), group = new THREE.Group();
   group.add(buildStageMesh({ pieces: out.pieces, shell: 'level', wet: 0, bounds: { halfX: 1, halfZ: 1, height: 1 }, tape: [], labels: [] }), dressing.group);
-  if (out.breakables.length) group.add(new FragileMeshes(out.breakables.map((b, index) => ({ ...b, index, broken: false, collider: null })), 0).group);
+  if (out.breakables.length) group.add(new FragileMeshes(out.breakables.map((b, index) => ({ ...b, index, broken: false, collider: null, left: 1 })), 0).group);
   if (out.props.length) buildPropMeshes({ props: out.props } as unknown as StageData).forEach((m, i) => {
     const b = out.props[i];
     m.position.set(b.at[0], b.at[1] + b.size[1] / 2, b.at[2]);

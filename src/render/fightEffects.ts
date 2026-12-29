@@ -339,6 +339,27 @@ export class FightEffects {
     this.burst(46, at, 0, { speed: 2.2 + reach * 1.6, spread: 2.2, up: 1.1, size: 0.015, life: 0.7, color: SOUP, gravity: 11, drag: 1 });
     this.puffs.add(18, { ...at, y: at.y + 0.2 }, { speed: reach * 1.1, spread: 0.6, up: 0.5, from: 0.3, to: 1.3, life: 1.7, thick: 0.6, hue: 0xe6dccb, rise: 0.7 });
   }
+  /** Powder out of the horn. */
+  powder(from: THREE.Vector3, yaw: number, reach: number) {
+    this.puffs.add(3, from, { angle: yaw, speed: reach * 2.1, spread: 0.24, up: 0.12, from: 0.07, to: 0.85, life: 0.85, thick: 0.46, hue: 0xf2f4f2, rise: 0.12 });
+    this.burst(2, from, yaw, { speed: reach * 2.4, spread: 0.3, up: 0.15, size: 0.012, life: 0.4, color: tint.set(0xffffff), gravity: 2, drag: 3 });
+  }
+  cloud(at: { x: number; y: number; z: number }, reach: number) {
+    this.flash('wave', { ...at, y: at.y + 0.2 }, tint.set(0xffffff), 0.2, reach * 0.5, 0.2);
+    this.puffs.add(34, { ...at, y: at.y + 0.4 }, { speed: reach * 1.7, spread: 1.1, up: 0.5, from: 0.4, to: 1.7, life: 2.6, thick: 0.62, hue: 0xf2f4f2, rise: 0.12 });
+    this.burst(30, at, 0, { speed: 4, spread: 2.4, up: 0.9, size: 0.014, life: 1.6, color: tint.set(0xb8452b), gravity: 11, drag: 1 });
+  }
+  /** Blue-white sparks from a live rail. */
+  sparks(at: { x: number; y: number; z: number }) {
+    const blue = new THREE.Color(0x7fd0ff);
+    this.flash('parry', { ...at, y: at.y + 0.2 }, blue, 0.2, 1.3, 0.12);
+    this.flash('ring', { ...at, y: at.y + 0.2 }, blue, 0.1, 0.8, 0.2);
+    this.light.color.copy(blue);
+    this.light.position.set(at.x, at.y + 0.5, at.z);
+    this.light.intensity = 70 * this.gleam;
+    this.burst(60, at, 0, { speed: 5.5, spread: 3.1, up: 1.1, size: 0.012, life: 0.7, color: blue, gravity: 11, drag: 1, hot: 1.6 });
+    this.puffs.add(6, { ...at, y: at.y + 0.3 }, { speed: 0.8, spread: 0.6, up: 0.6, from: 0.2, to: 0.9, life: 1.4, thick: 0.4, hue: this.smoke, rise: 0.6 });
+  }
   /** Splinters and dust where a table was. */
   timber(at: { x: number; y: number; z: number }, angle: number) {
     this.burst(34, at, angle, { speed: 3.6, spread: 1.8, up: 0.8, size: 0.022, life: 1.1, color: TIMBER, gravity: 11, drag: 1 });

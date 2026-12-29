@@ -1,7 +1,7 @@
 import { angleDelta, clamp } from '../core/math';
 import type { Temper } from './take';
 import type { Fighter } from './fighter';
-import { ARMED_STRINGS, COMBAT, POLE_STRINGS, SHIELD_STRINGS, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
+import { ARMED_STRINGS, BAT_STRINGS, COMBAT, POLE_STRINGS, SHIELD_STRINGS, GUNMAN_STRINGS, MOVES, THUG_STRINGS, type MoveName, type ThugMove, type ThugString } from './moves';
 
 export interface ThugView {
   me: Fighter;
@@ -20,10 +20,16 @@ export interface ThugView {
   blade?: boolean;
   /** Something long, that reaches further than an arm. */
   pole?: boolean;
+  /** Both hands on something heavy. */
+  bat?: boolean;
+  /** Something that only reaches a few steps. */
+  spray?: boolean;
   /** Behind a shield. */
   shield?: boolean;
   /** Others are attacking. He waits at this distance and drifts round her, -1 to 1. Null when it is his turn. */
   hold?: { range: number; drift: number } | null;
+  /** Comes out of the fog at a run. */
+  rush?: boolean;
   /** Hitting straight back is allowed. */
   mayAnswer?: boolean;
   sight: boolean;
@@ -251,7 +257,7 @@ export class ThugBrain {
     if (this.answer && foe.standing && !reeling && !this.reply) {
       this.answer = false;
       if (distance < 2.8 && v.mayAnswer !== false) {
-        const quick: ThugMove[][] = v.shield ? [['thugBash'], ['thugBash', 'thugLow']] : v.pole ? [['poleBack'], ['thugPush'], ['poleSwing']] : v.blade ? [['thugSlash', 'thugBackSlash'], ['thugBackSlash'], ['thugLow', 'thugSlash'], ['thugSlash']] : [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
+        const quick: ThugMove[][] = v.shield ? [['thugBash'], ['thugBash', 'thugLow']] : v.pole ? [['poleBack'], ['thugPush'], ['poleSwing']] : v.bat ? [['batReturn'], ['thugPush'], ['batWide']] : v.blade ? [['thugSlash', 'thugBackSlash'], ['thugBackSlash'], ['thugLow', 'thugSlash'], ['thugSlash']] : [['thugStraight', 'thugHook'], ['thugElbow'], ['thugBody', 'thugUpper'], ['thugLow'], ['thugStraight']];
         this.start(v, quick[Math.floor(this.random() * quick.length)]);
         return;
       }
@@ -263,7 +269,7 @@ export class ThugBrain {
         // Two blocked in a row: his turn.
         this.blocked = 0;
         this.guardLeft = 0;
-        this.start(v, v.shield ? ['thugBash'] : v.pole ? ['thugPush', 'poleSweep'] : v.blade ? ['thugBackSlash', 'thugSlash'] : this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
+        this.start(v, v.shield ? ['thugBash'] : v.pole ? ['thugPush', 'poleSweep'] : v.bat ? ['thugPush', 'batHomer'] : v.blade ? ['thugBackSlash', 'thugSlash'] : this.random() < 0.5 ? ['thugSwing'] : ['thugElbow', 'thugKnee']);
       }
       return;
     }
@@ -292,16 +298,17 @@ export class ThugBrain {
     if (v.empty) v.drop();
     if (v.hold) {
       this.wait = Math.max(this.wait, 0.06);
-      if (!v.armed) return this.linger(v, angle, distance);
+      if (!v.armed || v.hold.range > 6) return this.linger(v, angle, distance);
       if (distance > 2.4) this.retreat = Math.min(this.retreat, 0.3);
     }
-    const strings = v.shield ? SHIELD_STRINGS : v.pole ? POLE_STRINGS : v.blade ? ARMED_STRINGS : THUG_STRINGS;
+    const strings = v.shield ? SHIELD_STRINGS : v.pole ? POLE_STRINGS : v.bat ? BAT_STRINGS : v.blade ? ARMED_STRINGS : THUG_STRINGS;
     if (v.armed && this.gunman(v, angle, distance)) return;
 
     if (distance > (v.pole ? 3.5 : 3.1)) {
       if (this.wait <= 0.1 && distance < 3.9 && this.random() < (v.pole ? 0.05 : 0.02)) return this.start(v, this.choose(strings, true));
       this.step(intent, angle, distance > 4.5 ? 1 : 0.85);
       if (distance > 4.5) delete intent.face;
+      if (v.rush && distance > 4.5) intent.sprint = true;
       return;
     }
     if (this.wait <= 0 && distance < (v.pole ? 3.5 : 2.9)) {
@@ -333,6 +340,13 @@ export class ThugBrain {
       // A step in, a step out: as if he were about to go.
       this.range = (this.random() - 0.4) * 0.8;
       this.lazy = this.random() < 0.4;
+    }
+    if (range > 6 && distance < range - 1.4) {
+      // Back into the fog, as fast as he came.
+      this.step(intent, angle + Math.PI + drift * 0.5, 1);
+      intent.sprint = distance > 2.6;
+      if (distance > 2.6) delete intent.face;
+      return;
     }
     if (distance > range + 1.6) {
       this.step(intent, angle + drift * 0.4, distance > 6 ? 1 : 0.85);
@@ -391,7 +405,7 @@ export class ThugBrain {
         }
         return true;
       }
-      if (v.sight && distance < 11) {
+      if (v.sight && distance < (v.spray ? 3.9 : 11)) {
         this.start(v, [shot]);
         // Sometimes two in quick succession.
         if (this.random() < 0.3) this.wait = 0.2;
@@ -401,7 +415,7 @@ export class ThugBrain {
     if (this.sideTime <= 0) {
       this.side = this.random() < 0.5 ? -1 : 1;
       this.sideTime = 0.6 + this.random() * 1.4;
-      this.range = 3.6 + this.random() * 2.6;
+      this.range = v.spray ? 2.6 + this.random() * 1.1 : 3.6 + this.random() * 2.6;
     }
     const inward = !v.sight ? 1 : clamp((distance - this.range) * 0.8, -1, 1);
     const around = angle + (Math.PI / 2) * this.side;

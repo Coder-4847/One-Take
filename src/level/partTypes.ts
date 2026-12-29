@@ -6,7 +6,7 @@ export interface Choice { size: Vec3; color: number; kind: string; text: string 
 type Range = [normal: number, least: number, most: number];
 export interface PartDef {
   label: string;
-  group: 'Fight' | 'Building' | 'Room' | 'Street' | 'Light';
+  group: 'Fight' | 'Building' | 'Room' | 'Street' | 'Light' | 'Garden' | 'Railway' | 'Forest';
   /** Width, height and depth, for parts that can be resized. */
   size?: [Range | null, Range | null, Range | null];
   color?: string;

@@ -53,6 +53,7 @@ export type MoveName =
   | 'knifeSlash' | 'knifeBack' | 'knifeStab' | 'knifeSpin' | 'knifeLunge'
   | 'clubSwing' | 'clubBack' | 'clubLow' | 'clubUp' | 'clubOver'
   | 'shieldBash' | 'shieldEdge' | 'shieldSlam' | 'shieldRush'
+  | 'batSwing' | 'batBack' | 'batLow' | 'batOver' | 'batHome'
   | 'staffSwing' | 'staffBack' | 'staffLow' | 'staffSpin' | 'staffOver' | 'staffThrust' | 'staffVault'
   | 'aimHead' | 'aimHand' | 'aimLeg'
   | ThugMove;
@@ -60,7 +61,8 @@ export type ThugMove =
   | 'thugStraight' | 'thugSwing' | 'thugKick' | 'thugShoot' | 'thugHook' | 'thugElbow' | 'thugBody' | 'thugKnee' | 'thugUpper'
   | 'thugBack' | 'thugLow' | 'thugPush' | 'thugRound' | 'thugLeap' | 'thugSweep'
   | 'thugSlash' | 'thugBackSlash' | 'thugChop' | 'thugStab' | 'thugFlick' | 'thugBash' | 'thugCharge'
-  | 'poleSwing' | 'poleBack' | 'poleSweep' | 'poleThrust' | 'poleSlam';
+  | 'poleSwing' | 'poleBack' | 'poleSweep' | 'poleThrust' | 'poleSlam'
+  | 'batWide' | 'batReturn' | 'batKnees' | 'batSlam' | 'batHomer';
 
 /**
  * How a string can begin, by where the stick points compared with the opponent. The first one that
@@ -85,6 +87,10 @@ export const ARMED_OPENERS: Record<Style, Openers> = {
   club: {
     light: { none: ['clubSwing', 'clubLow'], toward: ['clubSwing', 'clubBack'], side: ['clubBack', 'clubLow'], away: ['clubLow', 'clubSwing'] },
     heavy: { none: ['clubOver', 'clubUp'], toward: ['clubOver', 'clubUp'], side: ['clubUp', 'roundhouse'], away: ['pushkick', 'clubOver'] },
+  },
+  bat: {
+    light: { none: ['batSwing', 'batLow'], toward: ['batSwing', 'batBack'], side: ['batBack', 'batLow'], away: ['batLow', 'batSwing'] },
+    heavy: { none: ['batHome', 'batOver'], toward: ['batOver', 'batHome'], side: ['batHome', 'roundhouse'], away: ['pushkick', 'batHome'] },
   },
   shield: {
     light: { none: ['shieldBash', 'shieldEdge'], toward: ['shieldBash', 'shieldEdge'], side: ['shieldEdge', 'shieldBash'], away: ['shieldEdge', 'shieldBash'] },
@@ -162,6 +168,20 @@ export const POLE_STRINGS: ThugString[] = [
   { moves: ['poleSlam'], far: true, weight: 0.7 },
 ];
 
+/** Two hands on something heavy. The big swing cannot be blocked, and takes him a long time. */
+export const BAT_STRINGS: ThugString[] = [
+  { moves: ['batWide', 'batReturn'], weight: 1.4 },
+  { moves: ['batWide'] },
+  { moves: ['batReturn', 'batKnees'] },
+  { moves: ['batKnees', 'batSlam'], weight: 0.9 },
+  { moves: ['batSlam'] },
+  { moves: ['batHomer'], weight: 1.2 },
+  { moves: ['thugPush', 'batHomer'], weight: 0.7 },
+  { moves: ['batSlam'], far: true, weight: 1.2 },
+  { moves: ['batHomer'], far: true },
+  { moves: ['thugPush', 'batWide'], far: true },
+];
+
 /** Behind a shield he shoves and rams. Each one opens him for a moment. */
 export const SHIELD_STRINGS: ThugString[] = [
   { moves: ['thugBash'], weight: 1.6 },
@@ -236,6 +256,12 @@ export const MOVES: Record<MoveName, Move> = {
   shieldRush: { clip: 'shieldRush', armed: true, damage: 14, posture: 40, range: 0.86, reach: 1.6, arc: 150, lunge: 4, reaction: 'down', push: 8, lift: 2.4, side: 1, height: 'mid', stop: 0.15, heavy: true, leap: true, next: { light: 'shieldEdge', heavy: 'shieldSlam' } },
 
   // Pole: wide circles that catch everybody, a sweep along the floor, and a kick swung over its end.
+  // Bat and axe. Slower than a sword, and nobody stays where he was.
+  batSwing: { clip: 'batSwing', armed: true, damage: 12, posture: 19, range: 0.94, reach: 1.46, arc: 140, lunge: 1.7, reaction: 'turn', push: 4.2, lift: 0, side: 1, height: 'high', stop: 0.1, next: { light: 'batBack', heavy: 'batLow' } },
+  batBack: { clip: 'batBack', armed: true, damage: 12, posture: 19, range: 0.94, reach: 1.46, arc: 140, lunge: 1.5, reaction: 'turn', push: 4, lift: 0, side: -1, height: 'high', stop: 0.1, next: { light: 'batLow', heavy: 'batOver' } },
+  batLow: { clip: 'batLow', armed: true, damage: 11, posture: 22, range: 0.94, reach: 1.46, arc: 130, lunge: 1.5, reaction: 'leg', push: 2, lift: 0, side: 1, height: 'mid', stop: 0.1, next: { light: 'batOver', heavy: 'batHome' } },
+  batOver: { clip: 'batOver', armed: true, damage: 21, posture: 38, range: 0.96, reach: 1.5, arc: 70, lunge: 2, reaction: 'down', push: 1.8, lift: 0.8, side: 1, height: 'high', stop: 0.17, heavy: true, next: {} },
+  batHome: { clip: 'batHome', armed: true, damage: 25, posture: 46, range: 0.98, reach: 1.55, arc: 130, lunge: 2.1, reaction: 'down', push: 10.5, lift: 4, side: 1, height: 'high', stop: 0.22, heavy: true, next: {} },
   staffSwing: { clip: 'staffSwing', armed: true, damage: 9, posture: 14, range: 0.9, reach: 1.45, arc: 150, lunge: 1.7, reaction: 'turn', push: 3.4, lift: 0, side: 1, height: 'high', stop: 0.085, next: { light: 'staffBack', heavy: 'staffLow' } },
   staffBack: { clip: 'staffBack', armed: true, damage: 10, posture: 15, range: 0.9, reach: 1.45, arc: 160, lunge: 1.5, reaction: 'body', push: 3.4, lift: 0, side: -1, height: 'mid', stop: 0.09, next: { light: 'staffThrust', heavy: 'staffOver' } },
   staffThrust: { clip: 'staffThrust', armed: true, damage: 13, posture: 20, range: 1.0, reach: 1.7, arc: 46, lunge: 2.2, reaction: 'stagger', push: 6.4, lift: 0, side: 1, height: 'mid', stop: 0.11, heavy: true, next: { light: 'staffSpin', heavy: 'staffLow' } },
@@ -278,6 +304,12 @@ export const MOVES: Record<MoveName, Move> = {
   poleSweep: { clip: 'poleSweep', armed: true, damage: 9, posture: 0, range: 0.98, reach: 1.42, arc: 150, lunge: 1.3, reaction: 'down', push: 1.8, lift: 1.5, side: 1, height: 'low', stop: 0.1, heavy: true, unblockable: true, next: {} },
   poleThrust: { clip: 'poleThrust', armed: true, damage: 13, posture: 32, range: 1.05, reach: 1.5, arc: 34, lunge: 2.1, reaction: 'stagger', push: 5.4, lift: 0, side: 1, height: 'mid', stop: 0.1, heavy: true, next: {} },
   poleSlam: { clip: 'poleSlam', armed: true, damage: 16, posture: 44, range: 1, reach: 1.45, arc: 40, lunge: 1.8, reaction: 'stagger', push: 2.6, lift: 0, side: 1, height: 'high', stop: 0.12, heavy: true, next: {} },
+  // Sluggers and loggers.
+  batWide: { clip: 'batWide', armed: true, damage: 13, posture: 32, range: 0.96, reach: 1.42, arc: 130, lunge: 1.6, reaction: 'turn', push: 4.2, lift: 0, side: 1, height: 'high', stop: 0.1, next: {} },
+  batReturn: { clip: 'batReturn', armed: true, damage: 12, posture: 30, range: 0.96, reach: 1.42, arc: 130, lunge: 1.5, reaction: 'body', push: 4, lift: 0, side: -1, height: 'mid', stop: 0.1, next: {} },
+  batKnees: { clip: 'batKnees', armed: true, damage: 10, posture: 30, range: 0.96, reach: 1.42, arc: 130, lunge: 1.4, reaction: 'leg', push: 1.8, lift: 0, side: 1, height: 'mid', stop: 0.1, next: {} },
+  batSlam: { clip: 'batSlam', armed: true, damage: 18, posture: 46, range: 0.98, reach: 1.45, arc: 44, lunge: 1.9, reaction: 'stagger', push: 2.8, lift: 0, side: 1, height: 'high', stop: 0.13, heavy: true, next: {} },
+  batHomer: { clip: 'batHomer', armed: true, damage: 22, posture: 0, range: 0.98, reach: 1.5, arc: 120, lunge: 2.2, reaction: 'down', push: 9, lift: 3, side: 1, height: 'high', stop: 0.18, heavy: true, unblockable: true, next: {} },
   thugFlick: { clip: 'thugFlick', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 1.6, lift: 0, side: 1, height: 'mid', stop: 0.05, effect: 'toss', next: {} },
   thugShoot: { clip: 'thugAim', damage: 0, posture: 0, range: 9, reach: 0, arc: 0, lunge: 0, reaction: 'body', push: 2.4, lift: 0, side: 1, height: 'mid', stop: 0.06, effect: 'shoot', next: {} },
 };

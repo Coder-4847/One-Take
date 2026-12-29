@@ -186,6 +186,8 @@ export class Gunplay {
     f.shotWait = byThug ? thug!.interval : shot.interval;
     f.aiming = Math.max(f.aiming, COMBAT.aimHold);
     const aim = byThug ? null : this.fight.focus.shoot(!!shot.auto);
+    if (shot.spray) return this.spray(f, shot.spray);
+    if (shot.bolt) return this.loose(f, item, foe, aim);
     if (aim) return this.aimedShot(f, item, aim, power);
     const { angle, distance } = f.toward(foe);
     const close = distance < COMBAT.pointBlank;
@@ -251,6 +253,40 @@ export class Gunplay {
       if (foe.state === 'guard' && foe.parryLeft > 0 && facing && distance < COMBAT.disarmReach) return this.fight.parried(f, foe, move, angle, at);
     } else if (!close && this.canSlip(foe) && this.fight.mind(foe).readsShot(foe.streak)) return this.slip(foe, angle);
     this.fight.hurt(f, foe, null, move, angle, at);
+  }
+
+  private puffs = 0;
+  /** A cone of powder: it pushes, takes the breath away and hides the hands behind it. */
+  private spray(f: Fighter, reach: number) {
+    const { fight } = this, mine = f === fight.mara, strong = ++this.puffs % 5 === 0;
+    const from = { x: f.x + Math.sin(f.gunYaw) * 0.45, y: f.y + 1.25, z: f.z + Math.cos(f.gunYaw) * 0.45 };
+    fight.emit({ type: 'spray', who: f, angle: f.gunYaw, strength: reach, ...from });
+    if (!fight.active) return;
+    for (const o of mine ? fight.foes.filter((x) => x.target).map((x) => x.fighter) : [fight.mara]) {
+      const { angle, distance } = f.toward(o);
+      if (distance > reach || Math.abs(o.y - f.y) > 1 || Math.abs(angleDelta(f.gunYaw, angle)) > 26 * DEG || !o.standing || o.state === 'dodge' || !this.armoury.clear(f, o)) continue;
+      const k = 1 - distance / reach / 1.6;
+      o.slide.x += Math.sin(angle) * k * 0.85;
+      o.slide.z += Math.cos(angle) * k * 0.85;
+      if (mine) fight.mind(o).shaken(0.35);
+      if (strong && mine) fight.hurt(f, o, null, { ...MOVES.thugShoot, damage: 3, posture: 24 * k, push: 2.4, reaction: 'body', stop: 0, height: 'high' }, angle, fight.spot(o, 1.4));
+      else if (!mine) fight.strain(o, 4.2 * k);
+    }
+  }
+
+  /** One bolt. It takes a moment to arrive, so it can be dodged, or knocked back. */
+  private loose(f: Fighter, item: Item, foe: Fighter, aim: Aim | null) {
+    const bolt = this.armoury.single('bolt'), from = { x: f.x + Math.sin(f.gunYaw) * 0.6, y: f.y + 1.4, z: f.z + Math.cos(f.gunYaw) * 0.6 };
+    const to = aim ?? (f !== this.fight.mara || this.locked ? { x: foe.x, y: foe.y + 1.24, z: foe.z } : null);
+    let d = to ? { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z } : { x: Math.sin(f.gunYaw) * Math.cos(f.gunPitch), y: Math.sin(f.gunPitch), z: Math.cos(f.gunYaw) * Math.cos(f.gunPitch) };
+    // His aim stopped following her a moment ago.
+    if (f !== this.fight.mara) d = { x: Math.sin(f.gunYaw) * Math.hypot(d.x, d.z), y: d.y, z: Math.cos(f.gunYaw) * Math.hypot(d.x, d.z) };
+    const n = Math.hypot(d.x, d.y, d.z) || 1, v = item.weapon.shot!.bolt! * (f === this.fight.mara ? 1 : 0.62);
+    bolt.release(from, { x: (d.x / n) * v, y: (d.y / n) * v + (n < 12 ? n * 0.02 : 0), z: (d.z / n) * v }, 0, f);
+    bolt.point(bolt.v);
+    bolt.lastQ.copy(bolt.q);
+    bolt.aimed = aim?.part ?? null;
+    this.fight.emit({ type: 'shot', who: f, item, ends: [], close: false, reaches: false, power: 1, ...from });
   }
 
   /** In Focus the bullet goes exactly where she looks. Only a shield can still be in the way. */
@@ -575,7 +611,7 @@ export class Gunplay {
       item.v.set(-Math.sin(angle) * 1.5, 4, -Math.cos(angle) * 1.5);
       item.spin.set(-13, 0, 0);
     }
-    const blow: Move = { ...MOVES.toss, damage, posture, ...(light ? { reaction: 'body' as const, push: 1.4, stop: 0.035, height: 'mid' as const } : { heavy: true }) };
+    const blow: Move = { ...MOVES.toss, damage, posture, ...(item.kind === 'bolt' ? { heavy: true, reaction: 'stagger' as const, push: 5, stop: 0.1 } : light ? { reaction: 'body' as const, push: 1.4, stop: 0.035, height: 'mid' as const } : { heavy: true }) };
     this.fight.hurt(f, foe, light ? null : 'toss', item.aimed ? aimedMove(blow, item.aimed) : blow, angle, at);
     item.aimed = null;
   }

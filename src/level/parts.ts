@@ -6,6 +6,9 @@ import { ROOM_PARTS } from './parts/room';
 import { STREET_PARTS } from './parts/street';
 import { MARKET_PARTS } from './parts/market';
 import { LIGHT_PARTS } from './parts/light';
+import { GARDEN_PARTS } from './parts/garden';
+import { RAILWAY_PARTS } from './parts/railway';
+import { FOREST_PARTS } from './parts/forest';
 
 const PLAY_PARTS = define({
   door: {
@@ -14,7 +17,7 @@ const PLAY_PARTS = define({
     build: (k, { kind }) => void k.out.doors.push({ at: k.to([0, 0, 0]), kind }),
   },
   weapon: {
-    label: 'Weapon', group: 'Fight', kinds: Object.fromEntries(Object.entries(WEAPONS).map(([id, w]) => [id, w.name])),
+    label: 'Weapon', group: 'Fight', kinds: Object.fromEntries(Object.entries(WEAPONS).filter(([id]) => id !== 'bolt').map(([id, w]) => [id, w.name])),
     build: (k, { kind }) => k.item(kind as WeaponKind, [0, 0, 0]),
   },
   dishes: {
@@ -34,6 +37,11 @@ const PLAY_PARTS = define({
       for (const [x, z, w, d] of [[0, 0.72, 1.5, 0.06], [0, -0.72, 1.5, 0.06], [0.72, 0, 0.06, 1.5], [-0.72, 0, 0.06, 1.5]]) k.box([x, 0.01, z], [w, 0.01, d], 0x4fe08a, undefined, { glow: true, noShadow: true });
     },
   },
+  mark: {
+    label: 'Mark on her way', group: 'Fight', kinds: { run: 'Runs here', hop: 'Jumps over', smash: 'Breaks through', wait: 'Waits here' }, step: 15,
+    // Only a chase uses these, in the order they were placed.
+    build: (k, { kind }) => void k.out.chase.push({ at: k.to([0, 0, 0]), how: kind as 'run' }),
+  },
   zip: {
     label: 'Zip line', group: 'Fight', size: [null, [4.2, 3, 7.5], [10, 5, 30]],
     build: (k, { size: [, h, l] }) => {
@@ -50,5 +58,5 @@ const PLAY_PARTS = define({
 });
 
 /** Everything a level can be made of. */
-export const PARTS = { ...PLAY_PARTS, ...BUILDING_PARTS, ...ROOM_PARTS, ...STREET_PARTS, ...MARKET_PARTS, ...LIGHT_PARTS };
+export const PARTS = { ...PLAY_PARTS, ...BUILDING_PARTS, ...ROOM_PARTS, ...STREET_PARTS, ...MARKET_PARTS, ...LIGHT_PARTS, ...GARDEN_PARTS, ...RAILWAY_PARTS, ...FOREST_PARTS };
 export type PartName = keyof typeof PARTS;

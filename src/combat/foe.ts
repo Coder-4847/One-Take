@@ -8,6 +8,8 @@ export class Foe {
   role: Role | null = null;
   /** On the stage. The others wait to be used again. */
   present = false;
+  /** Runs from her and cannot be fought yet. */
+  away = false;
   /** Has noticed her. He keeps to his mark until she comes close. */
   alert = false;
   /** Walks straight through the door before he starts to think. */
@@ -35,6 +37,8 @@ export class Foe {
   /** How often a boss has changed, and what he takes up when he stands again. */
   phase = 0;
   next: Phase | null = null;
+  /** Vanishes into the fog between his strikes. */
+  stalks = false;
   /** People his flying body has already hit. */
   readonly bowled = new Set<Fighter>();
 
@@ -43,10 +47,10 @@ export class Foe {
   }
 
   get living() {
-    return this.present && this.fighter.state !== 'dead';
+    return this.present && !this.away && this.fighter.state !== 'dead';
   }
   /** Can be fought: up, or about to be. */
   get target() {
-    return this.present && this.fighter.standing;
+    return this.present && !this.away && this.fighter.standing;
   }
 }

@@ -1,4 +1,4 @@
-import type { Breakable, Decor, Piece, StageData, HotSpot, Surface, Vec3 } from '../world/stageTypes';
+import type { Breakable, Decor, PanelLook, Piece, StageData, HotSpot, Step, Surface, TreeName, Vec3 } from '../world/stageTypes';
 import type { WeaponKind } from '../combat/weapons';
 import { DEG, seededRandom } from '../core/math';
 
@@ -15,12 +15,14 @@ export interface Pile {
   lamps: Lamp[];
   doors: { at: Vec3; kind: string }[];
   hot: HotSpot[];
+  traps: NonNullable<StageData['traps']>;
+  chase: Step[];
   exit: Vec3 | null;
-  decor: Pick<Decor, 'signs' | 'steams' | 'shafts' | 'hanging' | 'posters' | 'panes' | 'fires' | 'houses'>;
+  decor: Pick<Decor, 'signs' | 'steams' | 'shafts' | 'hanging' | 'posters' | 'panes' | 'fires' | 'houses' | 'trees' | 'waters' | 'screens'>;
 }
 export const pile = (): Pile => ({
-  pieces: [], props: [], breakables: [], items: [], zips: [], lamps: [], doors: [], hot: [], exit: null,
-  decor: { signs: [], steams: [], shafts: [], hanging: [], posters: [], panes: [], fires: [], houses: [] },
+  pieces: [], props: [], breakables: [], items: [], zips: [], lamps: [], doors: [], hot: [], traps: [], chase: [], exit: null,
+  decor: { signs: [], steams: [], shafts: [], hanging: [], posters: [], panes: [], fires: [], houses: [], trees: [], waters: [], screens: [] },
 });
 
 /** Deeper or lighter versions of a colour, for edges and trims. */
@@ -112,9 +114,23 @@ export class Kit {
     this.out.decor.fires.push({ at: this.to(at), radius, height, gas });
   }
 
+  tree(kind: TreeName, at: Vec3, size: Vec3, color = 0, turn = this.random() * 360) {
+    this.out.decor.trees.push({ kind, at: this.to(at), size, turn: this.turn + turn, color });
+  }
+  water(at: Vec3, size: [number, number], color = 0x2c4a50, flow = 0) {
+    this.out.decor.waters.push({ at: this.to(at), size, turn: this.turn, color, flow });
+  }
+  screen(at: Vec3, width: number, height: number, show = Math.floor(this.random() * 6), turn = 0) {
+    this.out.decor.screens.push({ at: this.to(at), turn: this.turn + turn, width, height, show });
+  }
+
   /** Burns whoever is thrown into it. */
-  hot(at: Vec3, size: [number, number], height: number) {
-    this.out.hot.push({ at: this.to(at), size, height, turn: this.turn });
+  hot(at: Vec3, size: [number, number], height: number, kind?: HotSpot['kind']) {
+    this.out.hot.push({ at: this.to(at), size, height, turn: this.turn, ...(kind && { kind }) });
+  }
+  /** Closes a way until somebody goes through it. `at` is the middle of its foot. */
+  panel(look: PanelLook, at: Vec3, size: Vec3, color: number, turn = 0) {
+    this.out.breakables.push({ kind: 'panel', look, at: this.to(at), size, color, turn: this.turn + turn });
   }
   breaks(kind: Breakable['kind'], at: Vec3, color: number, size?: Vec3) {
     // Tables stand square to the room.

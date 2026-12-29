@@ -52,7 +52,7 @@ export class Armoury {
   nearest(from: P, state: 'rest' | 'air', reach: number, minY: number, maxY: number) {
     let best: Item | null = null, distance = reach;
     for (const item of this.items) {
-      if (item.gone || item.pin || item.state !== state || item.thrower) continue;
+      if (item.gone || item.pin || item.kind === 'bolt' || item.state !== state || item.thrower) continue;
       const height = item.p.y - from.y;
       const d = Math.hypot(item.p.x - from.x, item.p.z - from.z);
       if (d >= distance || height < minY || height > (item.stuck ? 2.2 : maxY)) continue;

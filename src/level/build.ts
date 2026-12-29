@@ -1,4 +1,4 @@
-import type { Piece, StageData, Vec3 } from '../world/stageTypes';
+import type { GroundName, Piece, PrintName, StageData, Vec3 } from '../world/stageTypes';
 import { Kit, pile, type Pile } from './kit';
 import { hex, sizeOf, type LevelData, type PartData } from './format';
 import { MOODS } from './moods';
@@ -72,8 +72,18 @@ export function buildLevel(level: LevelData): StageData {
   }
   if (level.roof !== 'open') walls.push({ kind: 'box', at: [0, height, 0], size: [size[0] + 3, 0.3, size[1] + 3], color: 0, hidden: true });
 
+  const roof = level.twist === 'roof';
   const { label: _, ...mood } = MOODS[level.mood], big = Math.max(...size) > 26;
   const room: [number, number, number, number] = [-X + 0.4, -Z + 0.4, X - 0.4, Z - 0.4];
+  // On a train everyone stays on the car he stands on.
+  const cars = roof ? level.parts.filter((p) => p.part === 'carroof') : [];
+  const areaOf = ([x, , z]: Vec3): [number, number, number, number] => {
+    for (const { at, size: s } of cars) {
+      const w = (s?.[0] ?? 3) / 2, l = (s?.[2] ?? 16) / 2;
+      if (Math.abs(x - at[0]) < w && Math.abs(z - at[2]) < l) return [at[0] - w + 0.35, at[2] - l + 0.35, at[0] + w - 0.35, at[2] + l - 0.35];
+    }
+    return room;
+  };
   const first = level.groups[0];
   // The first man stands across the room when nobody said where.
   const facing = level.start.facing, a = (facing * Math.PI) / 180, [sx, sy, sz] = level.start.at;
@@ -87,7 +97,7 @@ export function buildLevel(level: LevelData): StageData {
     opponent: { at: first?.at ?? across, facing: first?.at ? (first.facing ?? 0) : facing + 180 },
     bounds: { halfX: X + BEHIND, halfZ: Z + BEHIND, height: top },
     room: { x: X, z: Z },
-    wet: level.rain && level.roof === 'open' ? 1 : level.ground === 'planks' ? 0.14 : 0.3,
+    wet: level.rain && level.roof === 'open' ? 1 : ({ planks: 0.14, grass: 0, carpet: 0, needles: 0, gravel: 0.06, steel: 0.2 } as Partial<Record<GroundName, number>>)[level.ground] ?? 0.3,
     maze: true,
     pieces: [...walls, ...out.pieces],
     props: out.props,
@@ -95,12 +105,18 @@ export function buildLevel(level: LevelData): StageData {
     items: out.items,
     zips: out.zips,
     hot: out.hot,
+    traps: out.traps,
+    ride: roof || level.twist === 'ride' ? { scenery: level.walls === 'forest' ? 'forest' : 'tunnel', speed: 21, beams: roof } : undefined,
+    ambush: level.twist === 'ambush',
+    chase: level.twist === 'chase' && out.chase.length > 1 ? out.chase : undefined,
+    // Beside the train there is nothing to stand on.
+    ...(roof && { floating: true, pit: -1.5 }),
     exit: out.exit ?? undefined,
     doors: openings.map((o) => {
       const [x, z] = onWall(o, 0.75, size);
       return { at: [x, 0, z], facing: INWARD[o.side] };
     }),
-    groups: level.groups.map((g) => ({ men: g.men, post: g.at && { at: g.at, facing: g.facing ?? 0, area: room } })),
+    groups: level.groups.map((g) => ({ men: g.men, post: g.at && { at: g.at, facing: g.facing ?? 0, area: areaOf(g.at) } })),
     labels: [],
     tape: [],
     mood: {
@@ -114,6 +130,7 @@ export function buildLevel(level: LevelData): StageData {
       shell: {
         size, height, walls: level.walls, wallColor: hex(level.wallColor), ground: level.ground, groundColor: hex(level.groundColor),
         roof: level.roof, rain: level.rain && level.roof === 'open', clutter: level.clutter, lanterns: level.lanterns, seed: level.seed,
+        prints: ({ golden: 'suburb', parlor: 'suburb', underground: 'transit', express: 'transit', pines: 'forest', cabin: 'forest' } as Partial<Record<string, PrintName>>)[level.mood] ?? 'market',
       },
       openings,
       ...out.decor,

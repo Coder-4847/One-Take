@@ -108,7 +108,7 @@ export function buildColliders(world: World, stage: StageData) {
     world.createCollider(desc.setCollisionGroups(slender ? GROUPS.slender : GROUPS.static).setFriction(0.8));
 
   const { halfX, halfZ, height } = stage.bounds;
-  add(RAPIER.ColliderDesc.cuboid(halfX + 1, 0.5, halfZ + 1).setTranslation(0, -0.5, 0));
+  if (!stage.floating) add(RAPIER.ColliderDesc.cuboid(halfX + 1, 0.5, halfZ + 1).setTranslation(0, -0.5, 0));
   for (const s of [-1, 1]) {
     add(RAPIER.ColliderDesc.cuboid(0.5, height, halfZ + 1).setTranslation(s * (halfX + 0.5), height, 0));
     add(RAPIER.ColliderDesc.cuboid(halfX + 1, height, 0.5).setTranslation(0, height, s * (halfZ + 0.5)));

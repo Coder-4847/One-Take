@@ -21,14 +21,14 @@ const PLACES: Record<string, Hearing> = {
   sound: { tune: 'training', air: 'stage', echo: 'hall', floor: 'wood' },
   safehouse: { tune: 'home', air: 'home', echo: 'room', floor: 'wood' },
 };
-const FLOORS: Record<LevelData['ground'], Floor> = { asphalt: 'stone', paving: 'stone', tiles: 'tiles', planks: 'wood', concrete: 'stone' };
+const FLOORS: Record<LevelData['ground'], Floor> = { asphalt: 'stone', paving: 'stone', tiles: 'tiles', planks: 'wood', concrete: 'stone', grass: 'stone', carpet: 'wood', gravel: 'stone', steel: 'stone', needles: 'stone' };
 /** Levels made by players sound like what they are built of. */
 export function hearing(place: string, level: LevelData | null): Hearing {
   if (PLACES[place]) return PLACES[place];
   if (!level) return PLACES.sound;
   const open = level.roof === 'open', wet = open && level.rain;
   return {
-    tune: ({ neon: 'market', lantern: 'court', cold: 'fish', moon: 'roofs', dusk: 'yard', fog: 'alley' } as const)[level.mood],
+    tune: ({ neon: 'market', lantern: 'court', cold: 'fish', moon: 'roofs', dusk: 'yard', fog: 'alley', golden: 'court', parlor: 'cards', underground: 'boiler', express: 'market', pines: 'yard', cabin: 'fish' } as const)[level.mood],
     air: open ? (wet ? 'rainStreet' : 'street') : level.roof === 'beams' ? 'room' : 'hall',
     echo: open ? 'street' : level.walls === 'tiles' ? 'tiles' : Math.max(...level.size) > 22 ? 'hall' : 'room',
     floor: wet ? 'wet' : FLOORS[level.ground],

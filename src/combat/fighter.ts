@@ -58,6 +58,8 @@ export class Fighter {
   fired = 0;
   /** Hits taken without a chance to act, so nobody can be juggled forever. */
   streak = 0;
+  /** Goes down on the spot instead of stepping aside. */
+  ducks = false;
   /** Seconds a clip plays on although she is free to do anything, like the kick off a wall. */
   flourish = 0;
   /** His hand was hit. He strikes with less force. */
@@ -100,6 +102,7 @@ export class Fighter {
   enter(state: FighterState, clip: string | null, o: { mirror?: boolean; fade?: number } = {}) {
     this.state = state;
     this.time = 0;
+    this.ducks = false;
     this.struck = false;
     this.lunged = this.fired = 0;
     this.power = 1;
@@ -166,7 +169,7 @@ export class Fighter {
     const style = this.melee?.style;
     if (!style) return clip;
     if (style === 'shield') return clip === 'parry' ? 'shieldParry' : 'shieldBlock';
-    return `${style === 'katana' || style === 'staff' ? style : 'club'}${clip === 'parry' ? 'Parry' : 'Block'}`;
+    return `${style === 'katana' || style === 'staff' || style === 'bat' ? style : 'club'}${clip === 'parry' ? 'Parry' : 'Block'}`;
   }
 
   /** Behind a shield that is up. It is not while he strikes, or when he has lost his balance. */

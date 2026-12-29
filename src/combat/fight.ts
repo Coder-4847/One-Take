@@ -19,7 +19,10 @@ import { Falls } from './falls';
 import { AIMED, Focus, FOCUS } from './focus';
 import type { Post } from './take';
 import { Heat } from './heat';
-import type { HotSpot } from '../world/stageTypes';
+import type { HotSpot, Ride as RideData, Step, TrapSpot } from '../world/stageTypes';
+import { Chase } from './chase';
+import { Ride } from './ride';
+import { Traps } from './traps';
 
 /** What the player pressed since the last tick, with movement already in world space. */
 export interface Command {
@@ -59,7 +62,10 @@ export interface Spot { x: number; y: number; z: number }
 export type FightEvent =
   | ({ type: 'warn'; who: Fighter; move: Move } & Spot)
   /** Somebody touches a stove, or a pot of soup bursts and reaches `strength` metres. A boss changes for the `strength`th time. */
-  | ({ type: 'burn' | 'spill' | 'phase'; who: Fighter; strength: number } & Spot)
+  | ({ type: 'spill' | 'phase'; who: Fighter; strength: number } & Spot)
+  | ({ type: 'burn'; who: Fighter; strength: number; how: NonNullable<HotSpot['kind']> } & Spot)
+  /** White powder from a fire extinguisher. `angle` is where it blows, and a cloud goes `strength` metres all round. */
+  | ({ type: 'spray' | 'cloud'; who: Fighter; angle: number; strength: number } & Spot)
   | ({ type: 'swing'; who: Fighter; move: Move } & Spot)
   /** `angle` is the direction the force travels in. */
   | ({ type: 'hit'; who: Fighter; by: Fighter; move: Move; angle: number; counter: boolean; ko: boolean } & Spot)
@@ -74,6 +80,10 @@ export type FightEvent =
   | ({ type: 'clatter' | 'shatter' | 'stick' | 'snap'; who: Fighter; item: Item; strength: number } & Spot)
   /** A blade or a pan turns a bullet or a star away, in the direction of `angle`. */
   | ({ type: 'deflect'; who: Fighter; by: Fighter; item: Item; angle: number; back: boolean } & Spot)
+  /** The train is about to brake (0) or does (1): forward, or to one side. */
+  | ({ type: 'brake'; who: Fighter; strength: number; side: number } & Spot)
+  /** A low beam over the roof: 0 warns, 1 is on its way, -1 she went under it. */
+  | ({ type: 'beam' | 'trap' | 'rustle' | 'cornered'; who: Fighter; strength: number } & Spot)
   /** The trigger clicks on an empty cell. */
   | ({ type: 'dry'; who: Fighter } & Spot);
 
@@ -106,6 +116,11 @@ export class Fight {
   readonly stunt: Stunt;
   readonly focus: Focus;
   readonly heat: Heat;
+  readonly traps: Traps;
+  readonly ride: Ride | null;
+  readonly chase: Chase | null;
+  /** They come out of the fog and go back into it. */
+  ambush: boolean;
   /** Multiplies what she takes. Below 1 is easier. */
   ease = 1;
   /** What a knockout gives her back in a take. */
@@ -147,7 +162,7 @@ export class Fight {
     /** One man, or bodies for as many as can be there at the same time. */
     thugs: Fighter | Fighter[],
     readonly random = seededRandom(7),
-    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; breakables?: Breakables; shuffle?: () => number; zips?: readonly ZipLine[]; posts?: readonly Post[]; pit?: number; /** Without a take: how many stand on the stage. */ men?: number; /** Who comes in each group of a level. */ groups?: readonly Plan[]; /** The way round walls. */ nav?: Nav; hot?: readonly HotSpot[]; exit?: readonly [number, number, number] } = {},
+    stage: { items?: readonly ItemSpawn[]; rounds?: readonly (WeaponKind | null)[]; doors?: readonly Door[]; breakables?: Breakables; shuffle?: () => number; zips?: readonly ZipLine[]; posts?: readonly Post[]; pit?: number; /** Without a take: how many stand on the stage. */ men?: number; /** Who comes in each group of a level. */ groups?: readonly Plan[]; /** The way round walls. */ nav?: Nav; hot?: readonly HotSpot[]; traps?: readonly TrapSpot[]; ride?: RideData; ambush?: boolean; chase?: readonly Step[]; exit?: readonly [number, number, number] } = {},
   ) {
     this.foes = [thugs].flat().map((f) => new Foe(f, random));
     this.target = this.foes[0];
@@ -159,11 +174,15 @@ export class Fight {
     this.falls = stage.pit === undefined ? null : new Falls(world, this, stage.pit);
     this.take = stage.doors?.length || stage.posts?.length || stage.groups?.length ? new Take(stage.doors ?? [], stage.shuffle ?? random, stage.posts, stage.groups, stage.exit) : null;
     this.nav = stage.nav ?? null;
-    if (stage.breakables) this.nav?.furnish(stage.breakables.list.filter((f) => f.kind === 'table').slice(0, 250));
+    if (stage.breakables) this.nav?.furnish(stage.breakables.list.filter((f) => f.kind === 'table' || f.kind === 'panel').slice(0, 250));
     this.breakables = stage.breakables ?? null;
     this.stunt = new Stunt(this, world);
     this.focus = new Focus(this);
     this.heat = new Heat(this, stage.hot ?? []);
+    this.traps = new Traps(this, stage.traps ?? []);
+    this.ride = stage.ride ? new Ride(world, this, stage.ride) : null;
+    this.ambush = !!stage.ambush;
+    this.chase = stage.chase && this.take ? new Chase(this, stage.chase, stage.breakables ?? null) : null;
     this.guns = new Gunplay(this, world, stage.items ?? [], stage.rounds ?? []);
   }
 
@@ -222,6 +241,9 @@ export class Fight {
     this.nav?.home({ x: this.mara.x, y: this.mara.y, z: this.mara.z });
     this.crowd.reset();
     this.heat.reset();
+    this.traps.reset();
+    this.ride?.reset();
+    this.chase?.reset();
     this.coming.length = 0;
     this.quiet = 0;
     for (const f of this.foes) this.vacate(f);
@@ -245,6 +267,12 @@ export class Fight {
     this.breakables?.reset();
     if (this.take) {
       this.take.reset();
+      if (this.chase) {
+        // He is the first man of the last group, and there from the start.
+        const role = this.take.groups.at(-1)![0], foe = this.foes.at(-1)!;
+        this.bring(role, null, 0, foe);
+        this.chase.begin(foe, role);
+      }
       this.cast();
     }
   }
@@ -268,12 +296,12 @@ export class Fight {
       return;
     }
     // Those she ran past stay behind.
-    for (const f of this.foes) if (f.present && f.fighter.state !== 'dead') this.vacate(f);
-    group.forEach((role, i) => this.bring(role, null, i));
+    for (const f of this.foes) if (f.present && !f.away && f.fighter.state !== 'dead' && !(this.chase?.foe === f)) this.vacate(f);
+    group.forEach((role, i) => (this.chase && take!.last && !i) || this.bring(role, null, i));
   }
 
-  private bring(role: Role, door: Door | null, i: number) {
-    const foe = this.foes.find((f) => !f.present) ?? this.foes.find((f) => f.fighter.state === 'dead' && f.fighter.time > 0.5);
+  private bring(role: Role, door: Door | null, i: number, into?: Foe) {
+    const foe = into ?? this.foes.find((f) => !f.present) ?? this.foes.find((f) => f.fighter.state === 'dead' && f.fighter.time > 0.5);
     if (!foe) return false;
     const { fighter } = foe;
     if (fighter.ragdoll) this.remains.push(fighter.ragdoll);
@@ -281,6 +309,7 @@ export class Fight {
     foe.bowled.clear();
     foe.role = role;
     foe.phase = 0;
+    foe.stalks = this.ambush && (!role.phases || !!role.stalks);
     foe.next = null;
     foe.entrance = null;
     foe.alert = false;
@@ -401,7 +430,7 @@ export class Fight {
     const place = stunt.places();
     const use = place.length && this.random() < COMBAT.finishPlace ? stunt.freshest(place) : null;
     if (use) return stunt.start(use.name, false, use);
-    const own = mara.armed ? 'gun' : mara.melee ? ({ club: 'club', shield: 'ram', staff: 'club', katana: 'cut', knife: 'cut' } as const)[mara.melee.style] : null;
+    const own = mara.armed ? 'gun' : mara.melee ? ({ club: 'club', shield: 'ram', staff: 'club', bat: 'club', katana: 'cut', knife: 'cut' } as const)[mara.melee.style] : null;
     const pick = own && this.random() < 0.8 ? stunt.pick([own]) : stunt.pick(['finale', 'lock', 'exit']);
     stunt.start(pick.name, pick.mirror);
   }
@@ -423,6 +452,7 @@ export class Fight {
   private think(foe: Foe, dt: number) {
     const { mara } = this, { fighter: thug, brain } = foe;
     const { distance } = thug.toward(mara);
+    if (foe.away) return;
     if (this.take?.won) {
       // The others have seen enough.
       foe.alert = false;
@@ -436,6 +466,7 @@ export class Fight {
     if ((!foe.lost && distance < (thug.ranged ? 8 : 6)) || thug.health < thug.maxHealth) {
       if (!foe.alert) for (const f of this.foes) if (f.living) f.alert = true;
     } else if (distance > 13 && (!this.take || foe.role?.post) && !this.foes.some((f) => f !== foe && f.living && f.alert && f.fighter.toward(mara).distance < 13)) foe.alert = false;
+    if (this.ambush && distance < 14 && !foe.lost) foe.alert = true;
     if (!foe.alert) {
       Object.assign(thug.intent, { x: 0, z: 0 });
       delete thug.intent.face;
@@ -466,7 +497,10 @@ export class Fight {
         blade: !!thug.melee,
         shield: thug.melee?.style === 'shield',
         pole: thug.melee?.style === 'staff',
+        bat: thug.melee?.style === 'bat',
+        spray: !!thug.held?.weapon.shot?.spray,
         hold: foe.turn ? null : foe.hold,
+        rush: foe.stalks || !!this.chase,
         mayAnswer: this.crowd.room(foe),
         sight: thug.ranged && this.guns.armoury.clear(thug, mara) && !this.guns.blockedByFriend(thug),
         empty: !!thug.held && !thug.ranged && !thug.melee,
@@ -559,6 +593,8 @@ export class Fight {
     this.guns.tick(dt, command);
     this.stunt.tick(dt);
     for (const r of this.remains) if (r.speed > 0.02) r.tick(dt);
+    this.ride?.tick(dt);
+    this.chase?.tick(dt);
     const men = this.active ? this.foes.filter((f) => f.present) : [];
     this.progress(mara);
     this.drive(mara, this.thug, dt);
@@ -580,6 +616,7 @@ export class Fight {
       this.wreck();
     }
     this.heat.tick(dt);
+    this.traps.tick();
     this.change();
     this.casting(dt);
     this.take?.tick(dt, this);
@@ -715,6 +752,9 @@ export class Fight {
         if (body && Math.hypot(near!.point.x - p.x, near!.point.y - p.y, near!.point.z - p.z) < 0.16) {
           body.applyImpulseAtPoint({ x: (p.x - last.x) * 28, y: 0.12, z: (p.z - last.z) * 28 }, near!.point, true);
         }
+      } else if (f.state === 'attack' && f.move!.leap && f.body.speed > 4) {
+        // Flying feet go straight through.
+        breakables.shove(f, f.body.speed, f.body.facing);
       } else if (speed > 3 && (f.state === 'hit' || f.state === 'stunned')) {
         const angle = Math.atan2(f.slide.x, f.slide.z);
         // Into a table hard enough and he goes over with it.
@@ -877,6 +917,12 @@ export class Fight {
     const near = this.active && thug.standing && to.distance < 4;
 
     if (what === 'dodge') {
+      if (this.ride?.near) {
+        this.ride.duck(mara);
+        this.dodgeWait = 0.25;
+        this.combo = null;
+        return;
+      }
       const away = near ? to.angle + Math.PI : mara.body.facing + Math.PI;
       this.sidestep(mara, amount > 0.3 ? stick : away);
       this.dodgeWait = mara.duration + 0.1;
@@ -1000,7 +1046,7 @@ export class Fight {
         intent.drive.z += Math.cos(f.aim) * speed;
       }
     } else if (f.state === 'dodge') {
-      const k = clamp(1 - f.time / 0.3, 0, 1);
+      const k = f.ducks ? 0 : clamp(1 - f.time / 0.3, 0, 1);
       const speed = (((f === this.mara || f.ranged ? COMBAT.dodgeDistance : COMBAT.thugDodge) * 2) / 0.3) * k * 0.98;
       intent.drive.x += Math.sin(f.aim) * speed;
       intent.drive.z += Math.cos(f.aim) * speed;
@@ -1104,6 +1150,8 @@ export class Fight {
       if (f.state !== 'attack') break;
       if (o.fighter !== foe && o.target) this.judge(f, o.fighter, { ...move, damage: move.damage * COMBAT.wideShare, stop: 0 }, y);
     }
+    // Boards, panes and thin walls in the way of it give, too.
+    if (this.breakables) this.breakables.blow({ x: f.x, y: f.y + y, z: f.z }, f.body.facing, move.reach + 0.12, move.heavy || move.leap ? 2 : 1);
     // However many it hit, it was one blow.
     if (f.held && before !== undefined && f.held.ammo < before) f.held.ammo = before - 1;
   }
@@ -1296,7 +1344,7 @@ export class Fight {
       f.posture = 0;
     }
     // When a boss goes down it is over, whoever is left.
-    if (this.take && f === this.mara && this.take.last && (!this.living || this.foes.find((o) => o.fighter === foe)?.role?.phases)) {
+    if (this.take && f === this.mara && this.take.last && !this.chase?.on && (!this.living || this.foes.find((o) => o.fighter === foe)?.role?.phases)) {
       this.coming.length = 0;
       if (this.take.exit) this.take.open = true;
       else this.take.won = true;
@@ -1325,6 +1373,8 @@ export class Fight {
     if (foe.next) {
       this.guns.armoury.give(foe.next.hold, f);
       foe.brain.temper = foe.next.temper;
+      foe.stalks = this.ambush && !!foe.next.stalks;
+      if (this.ride) this.ride.haste = foe.next.haste ?? 1;
       foe.next = null;
     }
     this.emit({ type: 'rise', who: f, strength: 0, ...this.spot(f, 0.4) });

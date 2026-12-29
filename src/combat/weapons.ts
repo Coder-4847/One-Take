@@ -8,6 +8,8 @@ export type WeaponKind =
   | 'pistol' | 'revolver' | 'smg' | 'rifle' | 'shotgun'
   | 'laserpistol' | 'laserrifle'
   | 'knife' | 'katana' | 'baton' | 'wok' | 'shield'
+  | 'bolt'
+  | 'bat' | 'axe' | 'extinguisher' | 'crossbow'
   | 'pole' | 'shuriken' | 'bottle' | 'pot';
 
 export interface Shot {
@@ -37,10 +39,14 @@ export interface Shot {
   charge?: number;
   /** Seconds until a spent cell has filled again. */
   recharge?: number;
+  /** Flies this fast instead of striking at once, and stays in what it hits. */
+  bolt?: number;
+  /** A cloud that reaches this far. It blinds and pushes everybody in it. */
+  spray?: number;
 }
 
 /** Which set of moves a hand weapon is used with. */
-export type Style = 'katana' | 'knife' | 'club' | 'shield' | 'staff';
+export type Style = 'katana' | 'knife' | 'club' | 'shield' | 'staff' | 'bat';
 
 export interface Melee {
   style: Style;
@@ -158,11 +164,34 @@ export const WEAPONS: Record<WeaponKind, Weapon> = {
     melee: { style: 'staff', length: 0.5, force: 1, heft: 1.2, edge: [0.35, 0.98], trail: 0xe8dcae, sound: 'club' },
     thrown: { damage: 16, posture: 40, speed: 15 },
   },
+  bat: {
+    name: 'Baseball bat', ammo: 24, muzzle: 0.72, bore: 0,
+    melee: { style: 'bat', length: 0.36, force: 1.05, heft: 1.5, edge: [0.34, 0.72], trail: 0xf0d8a8, bullets: 'parry', sound: 'club' },
+    thrown: { damage: 15, posture: 44, speed: 16 },
+  },
+  axe: {
+    name: 'Felling axe', ammo: 20, muzzle: 0.74, bore: 0,
+    melee: { style: 'bat', length: 0.4, force: 1.5, heft: 1.35, edge: [0.56, 0.76], trail: 0xffc9a0, sound: 'blade' },
+    thrown: { damage: 30, posture: 50, sticks: true, speed: 15 },
+  },
+  extinguisher: {
+    name: 'Fire extinguisher', ammo: 30, long: true, fore: 0.24, muzzle: 0.34, bore: 0.05,
+    shot: { damage: 0.5, farDamage: 0.3, near: 2.4, far: 4.2, posture: 5.2, reaction: 'flinch', closeReaction: 'body', push: 2.1, lift: 0, stop: 0, interval: 0.1, auto: true, pellets: 1, spread: 9, kick: 0.12, spray: 4.4 },
+    thrown: { damage: 22, posture: 60, breaks: true, scalds: 2.6, speed: 13 },
+    thug: { ammo: 24, burst: 7, interval: 0.1, damage: 1.2, reaction: 'flinch' },
+  },
+  crossbow: {
+    name: 'Crossbow', ammo: 4, long: true, fore: 0.3, muzzle: 0.5, bore: 0.05,
+    shot: { damage: 46, farDamage: 46, near: 3, far: 20, posture: 52, reaction: 'stagger', closeReaction: 'down', push: 5.5, lift: 1.8, stop: 0.1, interval: 1.05, pellets: 1, spread: 0, kick: 0.9, bolt: 30 },
+    thrown: { damage: 14, posture: 34 },
+    thug: { ammo: 5, burst: 1, interval: 0, damage: 20, reaction: 'stagger' },
+  },
+  bolt: { name: 'Bolt', ammo: 1, muzzle: 0.24, bore: 0, thrown: { damage: 46, posture: 52, sticks: true, light: true, speed: 30 }, thug: { ammo: 1, burst: 1, interval: 0, damage: 20, reaction: 'stagger' } },
   pot: { name: 'Boiling pot', ammo: 0, muzzle: 0.2, bore: 0, thrown: { damage: 12, posture: 50, breaks: true, scalds: 1.9, speed: 11 } },
   bottle: { name: 'Bottle', ammo: 0, muzzle: 0.2, bore: 0, thrown: { damage: 8, posture: 45, breaks: true } },
 };
 
 /** What the thug brings, round after round. */
 export const ROUNDS: (WeaponKind | null)[] = [
-  'pistol', null, 'shotgun', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'shield', 'pole', 'revolver',
+  'pistol', null, 'shotgun', 'bat', 'smg', 'katana', 'laserpistol', 'knife', null, 'shuriken', 'rifle', 'baton', 'laserrifle', 'wok', 'extinguisher', 'shield', 'pole', 'crossbow', 'axe', 'revolver',
 ];

@@ -42,6 +42,8 @@ export interface LevelData {
   clutter: number;
   /** Paper lanterns on the cables over an open place. */
   lanterns: boolean;
+  /** What is special about this place. */
+  twist: TwistName;
   /** Changes the houses and the small detail. */
   seed: number;
   /** Multiplies the brightness of the picture. */
@@ -51,13 +53,19 @@ export interface LevelData {
   parts: PartData[];
 }
 
-export const LIMITS = { width: [8, 44], depth: [8, 44], height: [3, 9], groups: 6, men: 4, all: 14, parts: 400, name: 40 } as const;
+export type TwistName = 'none' | 'ride' | 'roof' | 'ambush' | 'chase';
+export const TWISTS: Record<TwistName, string> = { none: 'Nothing special', ride: 'Moving train', roof: 'On top of a moving train', ambush: 'Ambush in the fog', chase: 'Chase along the marks' };
+
+export const LIMITS = { width: [3.4, 44], depth: [8, 44], height: [3, 9], groups: 6, men: 4, all: 14, parts: 400, name: 40 } as const;
 export const MEN: Record<ManName, string> = {
   any: 'Surprise me', cook: 'Cook', porter: 'Porter', runner: 'Runner', blade: 'Sword fighter', shooter: 'Gunman', spotter: 'Rifleman', bruiser: 'Bruiser', guard: 'Shield guard', catcher: 'Catcher', boss: 'Boss', collector: 'The Collector',
+  dad: 'Dad with an apron', jogger: 'Jogger', gardener: 'Gardener', slugger: 'Slugger', agent: 'Halden agent', neighbour: 'The Neighbour',
+  commuter: 'Commuter', skater: 'Skater', officer: 'Transit officer', cleaner: 'Cleaner with an extinguisher', conductor: 'The Conductor',
+  logger: 'Logger with an axe', trapper: 'Trapper', stalker: 'Stalker with a crossbow', hunter: 'The Hunter',
 };
-export const WALLS: Record<WallName, string> = { houses: 'Houses', tiles: 'Tiles and plaster', brick: 'Brick', concrete: 'Concrete', panels: 'Wood panels' };
-export const GROUNDS: Record<GroundName, string> = { asphalt: 'Asphalt', paving: 'Paving stones', tiles: 'Tiles', planks: 'Floorboards', concrete: 'Concrete' };
-export const ROOFS: Record<RoofName, string> = { open: 'Open sky', beams: 'Wood beams', slab: 'Concrete', trusses: 'Steel trusses' };
+export const WALLS: Record<WallName, string> = { houses: 'Houses', tiles: 'Tiles and plaster', brick: 'Brick', concrete: 'Concrete', panels: 'Wood panels', fences: 'Garden fences', station: 'Station tiles', car: 'Train car', forest: 'Forest', logs: 'Log cabin' };
+export const GROUNDS: Record<GroundName, string> = { asphalt: 'Asphalt', paving: 'Paving stones', tiles: 'Tiles', planks: 'Floorboards', concrete: 'Concrete', grass: 'Lawn', carpet: 'Carpet', gravel: 'Gravel', steel: 'Steel plates', needles: 'Forest floor' };
+export const ROOFS: Record<RoofName, string> = { open: 'Open sky', beams: 'Wood beams', slab: 'Concrete', trusses: 'Steel trusses', car: 'Train car', ceiling: 'Plaster ceiling' };
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 export const hex = (c: string) => parseInt(c.slice(1), 16);
@@ -122,6 +130,7 @@ export function parseLevel(data: unknown): LevelData {
     rain: d.rain === true,
     clutter: number(d.clutter, 0, 1, 0.6),
     lanterns: d.lanterns !== false,
+    twist: oneOf(d.twist, TWISTS, 'none'),
     seed: Math.round(number(d.seed, 0, 9999, 1)),
     light: number(d.light, 0.5, 1.8, 1),
     start: { at: place(start.at, x - 0.5, z - 0.5, [0, 0, z - 2]), facing: angle(start.facing ?? 180) },

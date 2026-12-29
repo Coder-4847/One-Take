@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { PrintName } from '../world/stageTypes';
 import type { Node } from 'three/webgpu';
 import { attribute, cameraPosition, color, float, fract, hash, instanceIndex, mix, mx_noise_float, normalView, positionLocal, positionViewDirection, positionWorld, reflector, sin, smoothstep, step, texture, time, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -247,11 +248,27 @@ function floorMaps() {
 }
 
 /** Eight printed sheets, four across and two down. */
-export const posterPrints = () => canvasTexture(1024, 512, (c) => {
-  const sheets: [string, string, string, string][] = [
+type Sheet = [paper: string, ink: string, one: string, two: string];
+const PRINTS: Record<PrintName, Sheet[]> = {
+  market: [
     ['#b8321f', '#f2dcae', 'FIGHT', 'NIGHT'], ['#e8d9b5', '#1f3f52', 'LUCKY', '8'], ['#1f5a63', '#f0c65a', 'HOT', 'SOUP'], ['#e2a233', '#6d1d15', 'BIG', 'BOWL'],
     ['#efe6cf', '#a3291c', 'ONE', 'TAKE'], ['#2a2630', '#ff6a5a', 'LIVE', 'MUSIC'], ['#d5c39a', '#2d4a34', 'TEA', '3'], ['#8a2a4a', '#f4d9c0', 'KARA', 'OKE'],
-  ];
+  ],
+  suburb: [
+    ['#d9a13a', '#5a2a1c', 'BLOCK', 'PARTY'], ['#e8dfc6', '#2f5558', 'GOOD', 'HOMES'], ['#2f6f73', '#f0e2b8', 'YARD', 'SALE'], ['#e9e2cf', '#a3391c', 'LOST', 'CAT'],
+    ['#b5452c', '#f4e2c0', 'MAPLE', 'LEAGUE'], ['#dfe3d4', '#3a4a5a', 'SMILE', 'MORE'], ['#e0c468', '#33473a', 'BAKE', 'SALE'], ['#39506a', '#f0dcb0', 'SAFE', 'STREET'],
+  ],
+  transit: [
+    ['#b5532a', '#f2e6c0', 'MIND', 'THE GAP'], ['#d8d6b8', '#2f5b45', 'NIGHT', 'LINE'], ['#2f5b45', '#e8dfa8', 'LAST', 'TRAIN'], ['#e0c23c', '#22282a', 'HOLD', 'TIGHT'],
+    ['#e6e2cc', '#a3391c', 'STAND', 'CLEAR'], ['#22302c', '#d9d060', 'NEXT', 'STOP'], ['#cfcaa8', '#3a4a5a', 'LOST', 'AND FOUND'], ['#7a2f26', '#f0dcb0', 'NO', 'EXIT'],
+  ],
+  forest: [
+    ['#c9a23c', '#2c2822', 'BEARS', 'HERE'], ['#ddd6bf', '#7a2f1c', 'MISSING', 'HIKER'], ['#4a5a3c', '#e8dcb0', 'PINE', 'FEST'], ['#b8542a', '#f0e0bc', 'NO', 'FIRES'],
+    ['#e0dac6', '#33473a', 'SAW', 'CREW'], ['#3a4a50', '#e0d0a0', 'NIGHT', 'SHIFT'], ['#d0c8b0', '#a3391c', 'KEEP', 'OUT'], ['#6a4a2c', '#f0dcb0', 'DEAD', 'WOOD'],
+  ],
+};
+export const posterPrints = (of: PrintName = 'market') => canvasTexture(1024, 512, (c) => {
+  const sheets = PRINTS[of];
   sheets.forEach(([paper, ink, one, two], i) => {
     const x = (i % 4) * 256, y = Math.floor(i / 4) * 256;
     c.save();
@@ -280,8 +297,8 @@ export const posterPrints = () => canvasTexture(1024, 512, (c) => {
     } else c.fillRect(x + 14, y + 14, 228, 26);
     c.textAlign = 'center';
     c.font = '600 82px "Barlow Condensed", sans-serif';
-    c.fillText(one, x + 128, y + 134);
-    c.fillText(two, x + 128, y + 208);
+    c.fillText(one, x + 128, y + 134, 218);
+    c.fillText(two, x + 128, y + 208, 218);
     for (let k = 0; k < 60; k++) {
       c.fillStyle = `rgba(20,14,10,${random() * 0.14})`;
       c.fillRect(x + random() * 256, y + random() * 256, random() * 60, random() * 14);

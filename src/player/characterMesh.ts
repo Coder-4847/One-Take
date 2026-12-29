@@ -45,7 +45,7 @@ export interface Build {
   legs: number;
   neck: number;
   head: number;
-  hair: 'ponytail' | 'beanie' | 'short' | 'bald' | 'headband' | 'helmet' | 'hood';
+  hair: 'ponytail' | 'beanie' | 'short' | 'bald' | 'headband' | 'helmet' | 'hood' | 'cap' | 'brim';
   beard?: boolean;
   /** Colour of whatever is on the head. */
   hat?: number;
@@ -53,6 +53,16 @@ export interface Build {
   vest?: number;
   pads?: number;
   coat?: number;
+  /** An apron, a mask over nose and mouth, a strip of dark or glowing glass over the eyes. */
+  apron?: number;
+  mask?: number;
+  visor?: number;
+  /** Bright strips round chest and sleeves, straps over the shoulders. */
+  strips?: number;
+  braces?: number;
+  /** A bottle on the back, and a cloak down to the knees. */
+  tank?: number;
+  cloak?: number;
 }
 import { bodyMaterial, MATTER } from '../render/cloth';
 import type { LookName } from '../combat/take';
@@ -118,6 +128,69 @@ export const CREW: Record<LookName, Look> = {
   boss: {
     palette: { skin: 0xbf8f72, hair: 0xb9b4aa, jacket: 0x17181c, jacketDark: 0x0e0f12, shirt: 0xb8202e, trousers: 0x17181c, belt: 0xb08a3c, shoe: 0x101012, sole: 0x3a3a3e, lips: 0x8d5a4a },
     build: { shoulders: 0.034, torso: 1.16, arms: 1.3, legs: 1.12, neck: 1.3, head: 1.03, hair: 'short', beard: true },
+  },
+  // ---- Chapter two
+  dad: {
+    palette: { skin: 0xc08d6c, hair: 0x6b4a30, jacket: 0x9cc0c4, jacketDark: 0x6f989e, shirt: 0xe9e2cf, trousers: 0xb59a6a, belt: 0x5a3b24, shoe: 0xe6e2d6, sole: 0x7a7a76, lips: 0x95604c },
+    build: { shoulders: 0.022, torso: 1.36, arms: 1.24, legs: 1.14, neck: 1.35, head: 1.05, hair: 'short', beard: true, apron: 0xb8412c },
+  },
+  jogger: {
+    palette: { skin: 0xa6714f, hair: 0x2a1e1a, jacket: 0xe4572e, jacketDark: 0x2b2f38, shirt: 0xf0ead8, trousers: 0x2b2f38, belt: 0xe4572e, shoe: 0xd8f04a, sole: 0xf0ead8, lips: 0x7f4a3a },
+    build: { shoulders: 0.008, torso: 1.02, arms: 1.06, legs: 1.04, neck: 1.08, head: 1, hair: 'headband', hat: 0xd8f04a },
+  },
+  gardener: {
+    palette: { skin: 0xb57d5a, hair: 0x8a8378, jacket: 0x6f8f4a, jacketDark: 0x4b6632, shirt: 0xd9cfae, trousers: 0x4a6076, belt: 0x6b4a2c, shoe: 0x3f5a34, sole: 0x22301c, lips: 0x85523f },
+    build: { shoulders: 0.02, torso: 1.16, arms: 1.2, legs: 1.12, neck: 1.2, head: 1.02, hair: 'brim', hat: 0xd9bf7c, apron: 0x3f5c40 },
+  },
+  slugger: {
+    palette: { skin: 0x8f5f45, hair: 0x1c1716, jacket: 0xe9e2cf, jacketDark: 0x9d2f2a, shirt: 0x9d2f2a, trousers: 0xdcd5c2, belt: 0x23211f, shoe: 0x1d1d20, sole: 0xe6e2d6, lips: 0x6f4334 },
+    build: { shoulders: 0.04, torso: 1.24, arms: 1.42, legs: 1.2, neck: 1.35, head: 1.03, hair: 'cap', hat: 0x9d2f2a, pads: 0x9d2f2a },
+  },
+  agent: {
+    palette: { skin: 0xc39a80, hair: 0x15161a, jacket: 0x50606a, jacketDark: 0x37444c, shirt: 0xe8ecec, trousers: 0x37444c, belt: 0x14181b, shoe: 0x14181b, sole: 0x0c0e10, lips: 0x8f6050 },
+    build: { shoulders: 0.024, torso: 1.12, arms: 1.18, legs: 1.08, neck: 1.18, head: 1.01, hair: 'short', coat: 0x50606a, visor: 0x2fe0d0 },
+  },
+  neighbour: {
+    palette: { skin: 0xc79a7c, hair: 0xa8a297, jacket: 0xd8a83c, jacketDark: 0xa87a22, shirt: 0xf0ead8, trousers: 0x4d5a4a, belt: 0x5a3b24, shoe: 0x5a3420, sole: 0x241c18, lips: 0x95604c },
+    build: { shoulders: 0.036, torso: 1.2, arms: 1.34, legs: 1.14, neck: 1.3, head: 1.04, hair: 'short', beard: false, visor: 0x1b1d20 },
+  },
+  // ---- Chapter three
+  commuter: {
+    palette: { skin: 0xb0805f, hair: 0x3a2c22, jacket: 0x7b6a94, jacketDark: 0x564968, shirt: 0xdcd6c4, trousers: 0x3a3a44, belt: 0x1f1d1c, shoe: 0x2a211c, sole: 0x141211, lips: 0x85523f },
+    build: { shoulders: 0.016, torso: 1.14, arms: 1.16, legs: 1.08, neck: 1.18, head: 1.01, hair: 'short', coat: 0x7b6a94 },
+  },
+  skater: {
+    palette: { skin: 0x7f5239, hair: 0x201916, jacket: 0x3fb39a, jacketDark: 0x24786a, shirt: 0xe9d85a, trousers: 0x8a8578, belt: 0x201e1e, shoe: 0xe9d85a, sole: 0x201e1e, lips: 0x633c2e },
+    build: { shoulders: 0.012, torso: 1.06, arms: 1.1, legs: 1.1, neck: 1.12, head: 1.01, hair: 'hood', hat: 0x3fb39a },
+  },
+  officer: {
+    palette: { skin: 0xa8765a, hair: 0x241d1a, jacket: 0x27435c, jacketDark: 0x182c3e, shirt: 0xb8c4cc, trousers: 0x1c2833, belt: 0x0f1418, shoe: 0x12161a, sole: 0x0a0c0e, lips: 0x7f5244 },
+    build: { shoulders: 0.04, torso: 1.3, arms: 1.36, legs: 1.22, neck: 1.4, head: 1.04, hair: 'cap', hat: 0x182c3e, vest: 0x1b2a36, strips: 0xe8e84a },
+  },
+  cleaner: {
+    palette: { skin: 0xb08a6c, hair: 0x4a3a2c, jacket: 0xe07b1e, jacketDark: 0xa85612, shirt: 0x31363a, trousers: 0xe07b1e, belt: 0x24282a, shoe: 0x24282a, sole: 0x121415, lips: 0x85523f },
+    build: { shoulders: 0.026, torso: 1.18, arms: 1.22, legs: 1.16, neck: 1.25, head: 1.03, hair: 'cap', hat: 0x31363a, mask: 0x9aa3a4, strips: 0xe8ecec, tank: 0xb8302a },
+  },
+  conductor: {
+    palette: { skin: 0xb98a70, hair: 0xc9c2b2, jacket: 0x6e1f26, jacketDark: 0x431218, shirt: 0xe6dcc0, trousers: 0x231c22, belt: 0xc99a3f, shoe: 0x17120f, sole: 0x0c0a09, lips: 0x8d5a4a },
+    build: { shoulders: 0.052, torso: 1.34, arms: 1.46, legs: 1.24, neck: 1.5, head: 1.07, hair: 'cap', hat: 0x431218, beard: true, coat: 0x6e1f26, strips: 0xc99a3f },
+  },
+  // ---- Chapter four
+  logger: {
+    palette: { skin: 0xb27f60, hair: 0x5a3320, jacket: 0xa8362a, jacketDark: 0x5e1d18, shirt: 0xd6ccb0, trousers: 0x3e4a58, belt: 0x5a3b24, shoe: 0x7a5230, sole: 0x2a1f18, lips: 0x85523f },
+    build: { shoulders: 0.052, torso: 1.38, arms: 1.56, legs: 1.3, neck: 1.6, head: 1.06, hair: 'beanie', hat: 0x3a4a3a, beard: true, braces: 0x2c2822 },
+  },
+  trapper: {
+    palette: { skin: 0xa0714f, hair: 0x3a2a20, jacket: 0x7a5c3c, jacketDark: 0xb8a684, shirt: 0x4f5a3c, trousers: 0x5a4d3a, belt: 0x2c2018, shoe: 0x4a3524, sole: 0x1f1813, lips: 0x754c3c },
+    build: { shoulders: 0.026, torso: 1.22, arms: 1.26, legs: 1.14, neck: 1.3, head: 1.03, hair: 'brim', hat: 0x4a3524, mask: 0x8a2f24, coat: 0x7a5c3c },
+  },
+  stalker: {
+    palette: { skin: 0x9a6f54, hair: 0x201a17, jacket: 0x4a5a44, jacketDark: 0x333f30, shirt: 0x2a322a, trousers: 0x3a4236, belt: 0x23281f, shoe: 0x2c261e, sole: 0x161310, lips: 0x754c3c },
+    build: { shoulders: 0.016, torso: 1.1, arms: 1.12, legs: 1.06, neck: 1.1, head: 1, hair: 'hood', hat: 0x4a5a44, cloak: 0x4f6048 },
+  },
+  hunter: {
+    palette: { skin: 0xa87c62, hair: 0xd8d2c6, jacket: 0x3d3a34, jacketDark: 0x24221f, shirt: 0x7a2f1c, trousers: 0x2f2c28, belt: 0x8a6238, shoe: 0x241d18, sole: 0x120f0d, lips: 0x7f5244 },
+    build: { shoulders: 0.05, torso: 1.26, arms: 1.4, legs: 1.2, neck: 1.35, head: 1.05, hair: 'brim', hat: 0x24221f, beard: true, cloak: 0x5a5344, pads: 0x5a4028 },
   },
 };
 
@@ -204,6 +277,7 @@ class BodyBuilder {
 
 function buildHead(b: BodyBuilder, p: Palette, build: Build) {
   const beanie = build.hair === 'beanie';
+  buildFace(b, build);
   const bone = 'head' as const;
   b.loft([
     { bone, y: 0.226, rx: 0.036, rf: 0.032, rb: 0.052, z: -0.008 },
@@ -382,6 +456,59 @@ function buildHead(b: BodyBuilder, p: Palette, build: Build) {
     { bone: 'tail3', y: -0.06, rx: 0.02, rf: 0.018 },
     { bone: 'tail3', y: -0.115, rx: 0.005, rf: 0.005 },
   ], 7, p.hair, { variation: 0.03 });
+}
+
+/** Hats and what covers the face. */
+function buildFace(b: BodyBuilder, build: Build) {
+  const bone = 'head' as const;
+  if (build.visor !== undefined) {
+    b.loft([
+      { bone, y: 0.135, rx: 0.074, rf: 0.086, rb: 0.01, z: 0.01 },
+      { bone, y: 0.103, rx: 0.074, rf: 0.088, rb: 0.01, z: 0.01 },
+    ], 12, build.visor, { variation: 0.01, turn: 0 });
+    for (const s of [1, -1]) b.loft([
+      { bone, y: 0.128, rx: 0.004, rf: 0.05, rb: 0.04, x: s * 0.075, z: -0.01 },
+      { bone, y: 0.12, rx: 0.004, rf: 0.05, rb: 0.04, x: s * 0.075, z: -0.01 },
+    ], 4, 0x1b1d20, { variation: 0 });
+  }
+  if (build.mask !== undefined) b.loft([
+    { bone, y: 0.098, rx: 0.07, rf: 0.096, rb: 0.03, z: 0.008 },
+    { bone, y: 0.06, rx: 0.067, rf: 0.104, rb: 0.03, z: 0.008 },
+    { bone, y: 0.012, rx: 0.056, rf: 0.086, rb: 0.03, z: 0.012 },
+    { bone, y: -0.02, rx: 0.04, rf: 0.054, rb: 0.03, z: 0.012 },
+  ], 10, build.mask, { variation: 0.04, turn: 0 });
+  const hat = build.hat ?? 0x222222;
+  if (build.hair === 'cap') {
+    b.loft([
+      { bone, y: 0.27, rx: 0.024, rf: 0.026, rb: 0.03, z: -0.012 },
+      { bone, y: 0.255, rx: 0.06, rf: 0.062, rb: 0.074, z: -0.008 },
+      { bone, y: 0.216, rx: 0.081, rf: 0.084, rb: 0.102, z: -0.004 },
+      { bone, y: 0.168, rx: 0.084, rf: 0.09, rb: 0.108, z: -0.003 },
+    ], 12, hat, { variation: 0.035, turn: 0 });
+    // The peak, a flat tongue in front.
+    b.loft([
+      { bone, y: 0.182, rx: 0.066, rf: 0.03, rb: 0.05, z: 0.1 },
+      { bone, y: 0.172, rx: 0.072, rf: 0.066, rb: 0.05, z: 0.106 },
+      { bone, y: 0.166, rx: 0.07, rf: 0.064, rb: 0.05, z: 0.106 },
+    ], 10, hat, { variation: 0.06, turn: 0 });
+  }
+  if (build.hair === 'brim') {
+    b.loft([
+      { bone, y: 0.292, rx: 0.044, rf: 0.056, rb: 0.062, z: -0.008 },
+      { bone, y: 0.28, rx: 0.07, rf: 0.078, rb: 0.09, z: -0.006 },
+      { bone, y: 0.22, rx: 0.083, rf: 0.088, rb: 0.106, z: -0.004 },
+      { bone, y: 0.186, rx: 0.086, rf: 0.092, rb: 0.11, z: -0.003 },
+    ], 12, hat, { variation: 0.04, turn: 0 });
+    b.loft([
+      { bone, y: 0.212, rx: 0.087, rf: 0.093, rb: 0.111, z: -0.003 },
+      { bone, y: 0.194, rx: 0.088, rf: 0.094, rb: 0.112, z: -0.003 },
+    ], 12, 0x2c2018, { variation: 0.02, turn: 0 });
+    b.loft([
+      { bone, y: 0.196, rx: 0.1, rf: 0.11, rb: 0.12, z: -0.003 },
+      { bone, y: 0.186, rx: 0.17, rf: 0.178, rb: 0.184, z: -0.003 },
+      { bone, y: 0.178, rx: 0.168, rf: 0.176, rb: 0.182, z: -0.003 },
+    ], 14, hat, { variation: 0.05, turn: 0 });
+  }
 }
 
 function buildTorso(b: BodyBuilder, p: Palette) {
@@ -600,6 +727,83 @@ function buildGear(b: BodyBuilder, build: Build) {
   }
 }
 
+/** Aprons, straps, bottles and cloaks. */
+function buildWear(b: BodyBuilder, build: Build) {
+  const both = [['L', 1], ['R', -1]] as const;
+  if (build.apron !== undefined) {
+    b.loft([
+      { bone: 'chest', y: 0.14, rx: 0.07, rf: 0.012, z: 0.122 },
+      { bone: 'chest', y: 0.03, rx: 0.094, rf: 0.012, z: 0.122 },
+      { bone: 'spine', y: 0.03, rx: 0.122, rf: 0.014, z: 0.112, with: ['hips', 0.4] },
+      { bone: 'hips', y: 0.04, rx: 0.145, rf: 0.016, z: 0.1 },
+      { bone: 'hips', y: -0.12, rx: 0.15, rf: 0.02, z: 0.108 },
+      { bone: 'hips', y: -0.3, rx: 0.15, rf: 0.02, z: 0.13, with: ['thighL', 0.22] },
+    ], 8, build.apron, { variation: 0.05, turn: 0 });
+    for (const s of [1, -1]) b.loft([
+      { bone: 'chest', y: 0.245, rx: 0.012, rf: 0.008, x: s * 0.06, z: 0.05 },
+      { bone: 'chest', y: 0.2, rx: 0.012, rf: 0.008, x: s * 0.062, z: 0.098 },
+      { bone: 'chest', y: 0.13, rx: 0.012, rf: 0.008, x: s * 0.058, z: 0.126 },
+    ], 4, build.apron, { variation: 0.05 });
+    b.loft([
+      { bone: 'hips', y: -0.05, rx: 0.06, rf: 0.012, z: 0.122 },
+      { bone: 'hips', y: -0.14, rx: 0.066, rf: 0.012, z: 0.128 },
+    ], 6, build.apron, { variation: 0.14, turn: 0 });
+  }
+  if (build.strips !== undefined) {
+    const out = build.vest === undefined ? 0 : 0.026;
+    for (const [y, k] of [[0.13, 0], [0.055, 0.002]]) b.loft([
+      { bone: 'chest', y: y + 0.013, rx: 0.166 + out * 0.3, rf: 0.121 + out, rb: 0.117 + out, z: k },
+      { bone: 'chest', y: y - 0.013, rx: 0.165 + out * 0.3, rf: 0.122 + out, rb: 0.117 + out, z: k },
+    ], 14, build.strips, { variation: 0.01 });
+    for (const [n, s] of both) b.loft([
+      { bone: `elbow${n}`, y: -0.05, rx: 0.048, rf: 0.051, rb: 0.049, x: 0 },
+      { bone: `elbow${n}`, y: -0.072, rx: 0.048, rf: 0.051, rb: 0.049, x: s * 0.0005 },
+    ], 10, build.strips, { variation: 0.01 });
+  }
+  if (build.braces !== undefined) for (const [, s] of both) for (const back of [false, true]) {
+    const z = (k: number) => (back ? -k : k);
+    b.loft([
+      { bone: 'chest', y: 0.246, rx: 0.017, rf: 0.007, x: s * 0.085, z: z(0.03) },
+      { bone: 'chest', y: 0.17, rx: 0.017, rf: 0.007, x: s * 0.088, z: z(0.104) },
+      { bone: 'chest', y: 0.05, rx: 0.017, rf: 0.007, x: s * 0.078, z: z(0.117) },
+      { bone: 'spine', y: 0.0, rx: 0.017, rf: 0.007, x: s * 0.07, z: z(0.112), with: ['hips', 0.5] },
+      { bone: 'hips', y: 0.06, rx: 0.017, rf: 0.007, x: s * 0.068, z: z(0.108) },
+    ], 5, build.braces, { variation: 0.03 });
+  }
+  if (build.tank !== undefined) {
+    b.loft([
+      { bone: 'chest', y: 0.22, rx: 0.024, rf: 0.024, z: -0.175 },
+      { bone: 'chest', y: 0.19, rx: 0.062, rf: 0.06, z: -0.175 },
+      { bone: 'chest', y: -0.1, rx: 0.066, rf: 0.064, z: -0.175 },
+      { bone: 'chest', y: -0.13, rx: 0.03, rf: 0.03, z: -0.175 },
+    ], 10, build.tank, { variation: 0.02 });
+    b.loft([
+      { bone: 'chest', y: 0.265, rx: 0.012, rf: 0.012, z: -0.175 },
+      { bone: 'chest', y: 0.215, rx: 0.016, rf: 0.016, z: -0.175 },
+    ], 6, 0x24282a);
+    for (const y of [0.13, -0.03]) b.loft([
+      { bone: 'chest', y: y + 0.012, rx: 0.07, rf: 0.068, z: -0.175 },
+      { bone: 'chest', y: y - 0.012, rx: 0.07, rf: 0.068, z: -0.175 },
+    ], 10, 0x24282a, { variation: 0.02 });
+  }
+  if (build.cloak !== undefined) {
+    b.loft([
+      { bone: 'neck', y: 0.01, rx: 0.088, rf: 0.07, rb: 0.094, z: -0.012, with: ['chest', 0.7] },
+      { bone: 'chest', y: 0.225, rx: 0.17, rf: 0.098, rb: 0.12, z: -0.012 },
+      { bone: 'chest', y: 0.15, rx: 0.218, rf: 0.128, rb: 0.15, z: -0.014 },
+      { bone: 'chest', y: 0.05, rx: 0.226, rf: 0.14, rb: 0.17, z: -0.016 },
+    ], 11, build.cloak, { variation: 0.06 });
+    // The long part hangs behind and follows the legs.
+    for (const [n, s] of both) b.loft([
+      { bone: 'chest', y: 0.12, rx: 0.09, rf: 0.0, rb: 0.06, x: s * 0.086, z: -0.11 },
+      { bone: 'spine', y: 0.02, rx: 0.1, rf: 0.0, rb: 0.07, x: s * 0.09, z: -0.12, with: ['hips', 0.4] },
+      { bone: 'hips', y: -0.1, rx: 0.11, rf: 0.0, rb: 0.08, x: s * 0.1, z: -0.14, with: [`thigh${n}`, 0.12] },
+      { bone: 'hips', y: -0.34, rx: 0.12, rf: 0.0, rb: 0.08, x: s * 0.11, z: -0.17, with: [`thigh${n}`, 0.4] },
+      { bone: 'hips', y: -0.54, rx: 0.126, rf: 0.0, rb: 0.07, x: s * 0.116, z: -0.2, with: [`thigh${n}`, 0.5] },
+    ], 7, build.cloak, { variation: 0.07 });
+  }
+}
+
 /** Builds a fighter's rig and its single skinned mesh. */
 export function createFighter({ palette, build }: Look): { rig: Rig; mesh: THREE.SkinnedMesh } {
   const rig = createRig(build.shoulders);
@@ -608,13 +812,14 @@ export function createFighter({ palette, build }: Look): { rig: Rig; mesh: THREE
   for (const name of BONE_NAMES) updateJoint(rig.joints[name]);
   rig.root.updateMatrixWorld(true);
 
-  const hard = new Set([palette.shoe, palette.belt, palette.sole, build.pads, build.hair === 'helmet' ? build.hat : undefined]);
+  const hard = new Set([build.tank, build.visor, palette.shoe, palette.belt, palette.sole, build.pads, build.hair === 'helmet' ? build.hat : undefined]);
   const b = new BodyBuilder(rig, build, (c) => (c === palette.skin || c === palette.lips ? MATTER.skin : c === palette.hair ? MATTER.hair : hard.has(c) ? MATTER.hard : c === 0xe9e2d8 || c === 0x2a1c16 ? MATTER.eye : MATTER.cloth));
   buildTorso(b, palette);
   buildLegs(b, palette);
   buildArms(b, palette);
   buildHead(b, palette, build);
   buildGear(b, build);
+  buildWear(b, build);
 
   const material = bodyMaterial();
   const mesh = new THREE.SkinnedMesh(b.merge(), material);

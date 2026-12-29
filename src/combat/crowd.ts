@@ -61,6 +61,7 @@ export class Crowd {
     this.mercy -= dt;
     const men = fight.foes.filter((f) => f.living && f.alert);
     for (const f of men) f.unseen = look !== undefined && !this.sees(f, look);
+    if (men.length < 2 && men[0]?.stalks) return this.stalk(dt, men[0]);
     if (men.length < 2) {
       for (const f of men) f.turn = true;
       return;
@@ -92,9 +93,26 @@ export class Crowd {
         Object.assign(next.f, { turn: true, turnTime: 0, used: false });
         this.sinceStart = 0;
         next.f.brain.eager(0.04 + fight.random() * 0.24);
+        if (next.f.stalks && next.f.fighter.toward(mara).distance > 6) fight.emit({ type: 'rustle', who: next.f.fighter, strength: 1, ...fight.spot(next.f.fighter, 0.5) });
       }
     }
     this.spread(men);
+  }
+
+  /** One man alone in the fog: comes, strikes, and is gone again. */
+  private stalk(dt: number, f: Foe) {
+    const { fight } = this, { fighter } = f, attacking = fighter.state === 'attack';
+    Object.assign(f.hold, { range: 10, drift: Math.sin(this.sinceShot * 0.2) > 0 ? 0.8 : -0.8 });
+    f.waited += dt;
+    if (f.turn) {
+      f.turnTime += dt;
+      if (attacking) f.used = true;
+      if (!attacking && ((f.used && !f.brain.stringing) || f.turnTime > 6)) Object.assign(f, { turn: false, waited: 0 });
+    } else if (f.waited > 2.4 && this.mercy <= 0) {
+      Object.assign(f, { turn: true, turnTime: 0, used: false });
+      f.brain.eager(0.1);
+      fight.emit({ type: 'rustle', who: fighter, strength: 1, ...fight.spot(fighter, 0.5) });
+    }
   }
 
   /** Who should go next: whoever waited longest, is close, and is in the picture. */
@@ -105,7 +123,7 @@ export class Crowd {
 
   /** Those who wait stand round her instead of behind each other. The shield goes in front of a gun. */
   private spread(men: Foe[]) {
-    const { mara } = this.fight;
+    const { fight } = this, { mara } = fight;
     const at = men.map((f) => mara.toward(f.fighter).angle);
     const gun = men.findIndex((f) => f.fighter.ranged);
     men.forEach((f, i) => {
@@ -123,7 +141,8 @@ export class Crowd {
         drift = clamp(want - Math.sign(want) * 0.42, -1, 1);
       }
       f.hold.drift = drift;
-      f.hold.range = CROWD.ring + (i % 2) * 0.55 + (f.brain.temper.nimble < 0.7 ? -0.3 : 0);
+      // Out of the fog and back into it.
+      f.hold.range = f.stalks ? 9.2 + (i % 2) * 1.6 : CROWD.ring + (i % 2) * 0.55 + (f.brain.temper.nimble < 0.7 ? -0.3 : 0);
     });
   }
 
