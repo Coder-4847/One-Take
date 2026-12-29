@@ -18,18 +18,50 @@ const PLACES: Record<string, Hearing> = {
   'card-room': { tune: 'cards', air: 'room', echo: 'room', floor: 'wood' },
   'freight-yard': { tune: 'yard', air: 'yard', echo: 'open', floor: 'wet' },
   collection: { tune: 'collector', air: 'room', echo: 'hall', floor: 'wood' },
+  'maple-loop': { tune: 'mapleLoop', air: 'suburb', echo: 'street', floor: 'stone' },
+  'open-house': { tune: 'openHouse', air: 'house', echo: 'room', floor: 'wood' },
+  'yard-sale': { tune: 'yardSale', air: 'suburb', echo: 'open', floor: 'earth' },
+  'over-the-fences': { tune: 'fences', air: 'suburb', echo: 'open', floor: 'earth' },
+  'pool-party': { tune: 'pool', air: 'suburb', echo: 'street', floor: 'tiles' },
+  'little-league': { tune: 'league', air: 'suburb', echo: 'open', floor: 'earth' },
+  'basement': { tune: 'basement', air: 'screens', echo: 'room', floor: 'wood' },
+  'block-party': { tune: 'blockParty', air: 'suburb', echo: 'street', floor: 'stone' },
+  'model-home': { tune: 'modelHome', air: 'house', echo: 'hall', floor: 'tiles' },
+  'the-neighbour': { tune: 'neighbour', air: 'suburb', echo: 'open', floor: 'earth' },
+  'turnstiles': { tune: 'turnstiles', air: 'station', echo: 'hall', floor: 'tiles' },
+  'platform-four': { tune: 'platform', air: 'station', echo: 'tunnel', floor: 'stone' },
+  'the-underpass': { tune: 'underpass', air: 'tunnel', echo: 'tunnel', floor: 'stone' },
+  'last-train': { tune: 'lastTrain', air: 'train', echo: 'car', floor: 'metal' },
+  'dining-car': { tune: 'dining', air: 'train', echo: 'car', floor: 'wood' },
+  'signal-room': { tune: 'signals', air: 'screens', echo: 'hall', floor: 'metal' },
+  'between-tunnels': { tune: 'trainRoof', air: 'trainRoof', echo: 'open', floor: 'metal' },
+  'mail-car': { tune: 'mail', air: 'train', echo: 'car', floor: 'wood' },
+  'the-depot': { tune: 'depot', air: 'tunnel', echo: 'hall', floor: 'stone' },
+  'the-conductor': { tune: 'conductor', air: 'trainRoof', echo: 'open', floor: 'wood' },
+  'trailhead': { tune: 'trailhead', air: 'forest', echo: 'open', floor: 'earth' },
+  'log-pile': { tune: 'logPile', air: 'forest', echo: 'open', floor: 'earth' },
+  'the-sawmill': { tune: 'sawmill', air: 'mill', echo: 'hall', floor: 'wood' },
+  'ambush-in-fog': { tune: 'ambush', air: 'forest', echo: 'open', floor: 'earth' },
+  'bunkhouse': { tune: 'bunkhouse', air: 'cabin', echo: 'room', floor: 'wood' },
+  'the-creek': { tune: 'creek', air: 'creek', echo: 'open', floor: 'earth' },
+  'trap-line': { tune: 'trapLine', air: 'forest', echo: 'open', floor: 'earth' },
+  'fire-line': { tune: 'fireLine', air: 'blaze', echo: 'open', floor: 'earth' },
+  'the-range': { tune: 'range', air: 'cabin', echo: 'hall', floor: 'wood' },
+  'the-hunter': { tune: 'hunter', air: 'forest', echo: 'open', floor: 'earth' },
   sound: { tune: 'training', air: 'stage', echo: 'hall', floor: 'wood' },
   safehouse: { tune: 'home', air: 'home', echo: 'room', floor: 'wood' },
 };
-const FLOORS: Record<LevelData['ground'], Floor> = { asphalt: 'stone', paving: 'stone', tiles: 'tiles', planks: 'wood', concrete: 'stone', grass: 'stone', carpet: 'wood', gravel: 'stone', steel: 'stone', needles: 'stone' };
+const FLOORS: Record<LevelData['ground'], Floor> = { asphalt: 'stone', paving: 'stone', tiles: 'tiles', planks: 'wood', concrete: 'stone', grass: 'earth', carpet: 'wood', gravel: 'stone', steel: 'metal', needles: 'earth' };
+/** What the later places sound like outside and inside. */
+const OWN: Partial<Record<LevelData['mood'], readonly [AirName, AirName]>> = { golden: ['suburb', 'house'], parlor: ['suburb', 'house'], underground: ['station', 'station'], express: ['trainRoof', 'train'], pines: ['forest', 'cabin'], cabin: ['forest', 'cabin'] };
 /** Levels made by players sound like what they are built of. */
 export function hearing(place: string, level: LevelData | null): Hearing {
   if (PLACES[place]) return PLACES[place];
   if (!level) return PLACES.sound;
   const open = level.roof === 'open', wet = open && level.rain;
   return {
-    tune: ({ neon: 'market', lantern: 'court', cold: 'fish', moon: 'roofs', dusk: 'yard', fog: 'alley', golden: 'court', parlor: 'cards', underground: 'boiler', express: 'market', pines: 'yard', cabin: 'fish' } as const)[level.mood],
-    air: open ? (wet ? 'rainStreet' : 'street') : level.roof === 'beams' ? 'room' : 'hall',
+    tune: ({ neon: 'market', lantern: 'court', cold: 'fish', moon: 'roofs', dusk: 'yard', fog: 'alley', golden: 'mapleLoop', parlor: 'openHouse', underground: 'turnstiles', express: 'lastTrain', pines: 'trailhead', cabin: 'bunkhouse' } as const)[level.mood],
+    air: OWN[level.mood]?.[open ? 0 : 1] ?? (open ? (wet ? 'rainStreet' : 'street') : level.roof === 'beams' ? 'room' : 'hall'),
     echo: open ? 'street' : level.walls === 'tiles' ? 'tiles' : Math.max(...level.size) > 22 ? 'hall' : 'room',
     floor: wet ? 'wet' : FLOORS[level.ground],
   };

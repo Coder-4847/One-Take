@@ -1,5 +1,8 @@
 import type { LookName } from '../combat/take';
 import type { LessonName } from './lessons';
+import { DEADWOOD } from './script/deadwood';
+import { LAST_STOP } from './script/lastStop';
+import { SUBURBIA } from './script/suburbia';
 
 export type Kind = 'fight' | 'set piece' | 'boss';
 /** Something said out loud. Without a name it is Mara. */
@@ -109,9 +112,15 @@ export const CHAPTERS: readonly Chapter[] = [
       },
     ],
   },
+  SUBURBIA,
+  LAST_STOP,
+  DEADWOOD,
 ];
 
 export const SCENES = CHAPTERS.flatMap((c) => c.scenes);
 export const findScene = (id: string | null) => SCENES.find((s) => s.id === id) ?? null;
 export const chapterOf = (s: Scene) => CHAPTERS.find((c) => c.scenes.includes(s))!;
 export const sceneAfter = (s: Scene): Scene | null => SCENES[SCENES.indexOf(s) + 1] ?? null;
+export const chapterAfter = (c: Chapter): Chapter | null => CHAPTERS[CHAPTERS.indexOf(c) + 1] ?? null;
+/** The last scene of its chapter: the credits come before what follows. */
+export const closes = (s: Scene) => chapterOf(s).scenes.at(-1) === s;

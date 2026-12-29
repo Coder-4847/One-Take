@@ -1,6 +1,6 @@
 /**
- * From the menu to the credits: the safehouse with everything in it, saves and options that last, and all ten scenes in order.
- * Run `npm run build` first. Add `credits`, `home` or `options` for one part, and `webgpu` or `webgl` for one backend.
+ * From the menu to the credits: the safehouse with everything in it, saves and options that last, and the scenes of every chapter in order.
+ * Run `npm run build` first. Add `credits`, `chapter2`, `chapter3`, `chapter4`, `home` or `options` for one part, and `webgpu` or `webgl` for one backend.
  */
 import { expect, open, run } from './page.mjs';
 
@@ -14,7 +14,9 @@ const key = async (page, step, code) => {
   await step(0.05);
 };
 
-async function credits(backend) {
+const LAST = 4, SCENES = LAST * 10;
+/** One chapter from its first scene to its end. The ones before are won already. */
+async function chapter(backend, c) {
   const { browser, page, ready, step, shot, press } = await open(backend, { width: 960, height: 540 });
   /** What plays now. A checked frame is short, so the sound gets a moment of real time to begin. */
   const tune = async () => {
@@ -23,10 +25,11 @@ async function credits(backend) {
     return page.evaluate(() => window.oneTake.soundtrack.now);
   };
   const heard = [];
+  await page.addInitScript((before) => localStorage.getItem('one-take/save-1') || localStorage.setItem('one-take/save-1', JSON.stringify({ game: 'one-take', format: 2, won: Object.fromEntries(Array.from({ length: before }, (_, i) => [`${1 + Math.floor(i / 10)}-${(i % 10) + 1}`, { grade: 'B', points: 70 }])) })), (c - 1) * 10);
   await ready('');
   await page.mouse.click(700, 60);
   expect((await tune()) === 'title', `${backend}: the title has its tune`);
-  await press('Start');
+  await press(c === 1 ? 'Start' : 'Continue');
   for (let n = 1; n <= 10; n++) {
     await step(1.2);
     heard.push(await tune());
@@ -42,16 +45,16 @@ async function credits(backend) {
       window.step(0.3);
       return take.won;
     });
-    expect(won, `${backend}: scene ${n} is won`);
+    expect(won, `${backend}: scene ${c}-${n} is won`);
     if (!won) break;
     await step(3.6);
-    if (n === 1) await shot('menu-card');
+    if (n === 1) await shot(`menu-card-${c}`);
     const card = await page.evaluate(() => document.querySelector('.cut').innerText);
     expect(n < 10 ? /Next scene/.test(card) && /style points/.test(card) : /End the chapter/.test(card), `${backend}: its card pays and leads on (${card.replace(/\s+/g, ' ').slice(-150)})`);
     await page.mouse.move(480, 200);
     await page.mouse.down();
     if (n < 10) {
-      await Promise.all([page.waitForURL(new RegExp(`scene=1-${n + 1}$`), { timeout: 30000 }), step(0.05).catch(() => {})]);
+      await Promise.all([page.waitForURL(new RegExp(`scene=${c}-${n + 1}$`), { timeout: 30000 }), step(0.05).catch(() => {})]);
       await page.mouse.up().catch(() => {});
       await ready();
       await page.click('.column .primary');
@@ -62,15 +65,17 @@ async function credits(backend) {
   }
   await step(4);
   const roll = await page.evaluate(() => ({ on: !document.querySelector('.credits').hidden, mode: window.oneTake.getMode(), tune: window.oneTake.soundtrack.now, text: document.querySelector('.credits').innerText }));
-  await shot('menu-credits');
-  expect(roll.on && roll.mode === 'film' && roll.tune === 'credits' && /10 of 10 scenes/.test(roll.text), `${backend}: after the tenth scene the credits run over her own film, with their tune (${roll.tune})`);
+  await shot(`menu-credits-${c}`);
+  expect(roll.on && roll.mode === 'film' && roll.tune === 'credits' && (c < LAST ? roll.text.includes(`Chapter ${c + 1}`) : new RegExp(`${SCENES} of ${SCENES} scenes`).test(roll.text)), `${backend}: after the tenth scene the credits run over her own film, with their tune (${roll.tune})`);
   expect(new Set(heard).size === 10 && !heard.includes(null), `${backend}: every scene has its own music (${heard.join(' ')})`);
   await Promise.all([page.waitForURL(/stage=safehouse/, { timeout: 60000 }), step(120).catch(() => {})]);
   await ready();
   const s = await save(page);
-  expect(s.credits === true && Object.keys(s.won).length === 10, `${backend}: they end by themselves in the safehouse, and it is kept`);
+  expect(s.credits === true && Object.keys(s.won).length === c * 10, `${backend}: they end by themselves in the safehouse, and it is kept`);
   await browser.close();
 }
+
+const credits = (b) => chapter(b, 1), chapter2 = (b) => chapter(b, 2), chapter3 = (b) => chapter(b, 3), chapter4 = (b) => chapter(b, 4);
 
 async function home(backend) {
   const { browser, page, ready, step, shot, press } = await open(backend, { width: 1280, height: 720 });
@@ -183,4 +188,4 @@ async function options(backend) {
   await browser.close();
 }
 
-await run({ credits, home, options });
+await run({ credits, chapter2, chapter3, chapter4, home, options });

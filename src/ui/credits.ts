@@ -1,4 +1,4 @@
-import { CHAPTERS } from '../story/chapters';
+import { CHAPTERS, chapterAfter, type Chapter } from '../story/chapters';
 import type { Progress } from '../story/progress';
 import { label, type Device } from '../input/bindings';
 import { caps, el } from './dom';
@@ -7,9 +7,12 @@ type Part = [title: string, names: string[]];
 const PARTS: Part[] = [
   ['A production of', ['Coder-4847']],
   ['Made with', ['Claude Code']],
-  ['With', ['Mara Vale', 'The Collector', 'The cellar boss']],
+  ['With', ['Mara Vale', 'The Collector', 'The cellar boss', 'The Neighbour', 'The Conductor', 'The Hunter']],
   ['The people of the night market', ['Cooks', 'Porters', 'Runners', 'Catchers', 'A dealer', 'A rifleman on the wrong roof', 'A sword fighter who learned it from her']],
-  ['Places', ['The noodle bar', 'Lantern Alley', 'The back court', 'The kitchen', 'The fish hall', 'The roofs', 'The boiler room', 'The card room', 'The freight yard', 'The Collection']],
+  ['The people of Maple Loop', ['Dads', 'Joggers', 'Gardeners', 'The Maple League', 'Agents in good suits']],
+  ['The people of the last train', ['Commuters', 'Skaters', 'Officers', 'Cleaners in orange']],
+  ['The people of Deadwood', ['Loggers', 'Trappers', 'Stalkers, wherever they stand']],
+  ['Places', ['The noodle bar', 'Lantern Alley', 'The back court', 'The kitchen', 'The fish hall', 'The roofs', 'The boiler room', 'The card room', 'The freight yard', 'The Collection', 'Ten houses on Maple Loop', 'One subway line', 'One forest']],
   ['Music and sound', ['Every note and every blow is made by the game while you play']],
   ['Built on', ['three.js', 'Rapier', 'Barlow Condensed by Jeremy Tribby', 'Vite and TypeScript']],
   ['No machines were harmed', ['Some furniture was']],
@@ -32,23 +35,26 @@ export class Credits {
     parent.append(this.root);
   }
 
-  show(progress: Progress, ending: boolean, device: Device) {
-    const { stats, won } = progress, list = Object.values(won);
+  /** After a chapter: what became of it and what she did there, and the names only when nothing follows yet. */
+  show(progress: Progress, over: Chapter | null, device: Device) {
+    const { stats, won } = progress, next = over && chapterAfter(over), scenes = (over ? [over] : CHAPTERS).flatMap((c) => c.scenes);
+    const list = scenes.flatMap((s) => won[s.id] ?? []);
     const part = ([title, names]: Part) => {
       const s = el('section');
       s.append(el('h3', '', title), ...names.map((n) => el('p', '', n)));
       return s;
     };
-    const top = el('section', 'top'), [chapter] = CHAPTERS;
-    top.append(el('h2', '', 'One Take'), el('p', '', `Chapter ${chapter.number}: ${chapter.title}`));
-    if (ending) top.append(el('p', 'ending', chapter.ending));
-    const own: Part = ['Your chapter', [
-      `${list.length} of ${chapter.scenes.length} scenes`, stats.takes === 1 ? '1 take' : `${stats.takes} takes`, `${stats.knockouts} knocked out`,
+    const top = el('section', 'top');
+    top.append(el('h2', '', 'One Take'));
+    if (over) top.append(el('p', '', `Chapter ${over.number}: ${over.title}`), el('p', 'ending', over.ending));
+    const own: Part = [over ? 'Your chapter' : 'Your film', [
+      `${list.length} of ${scenes.length} scenes`, stats.takes === 1 ? '1 take' : `${stats.takes} takes`, `${stats.knockouts} knocked out`,
       ...(['S', 'A', 'B', 'C', 'D'] as const).map((g) => [g, list.filter((w) => w.grade === g).length] as const).filter(([, n]) => n).map(([g, n]) => `${n} times ${g}`),
     ]];
     const last = el('section', 'last');
-    last.append(el('h2', '', ending ? 'Mara Vale will return' : 'Thank you for playing'), el('p', '', ending ? 'Halden is waiting.' : 'Take two whenever you like.'));
-    this.roll.replaceChildren(top, ...PARTS.map(part), ...(list.length ? [part(own)] : []), last);
+    if (next) last.append(el('p', '', `Chapter ${next.number}`), el('h2', '', next.title));
+    else last.append(el('h2', '', over ? 'Mara Vale will return' : 'Thank you for playing'), el('p', '', over ? 'Halden is waiting.' : 'Take two whenever you like.'));
+    this.roll.replaceChildren(top, ...(next ? [] : PARTS.map(part)), ...(list.length ? [part(own)] : []), last);
     this.key.replaceChildren(...caps(label('pause', device), label('light', device)), el('span', '', 'Skip'));
     this.root.hidden = false;
     this.root.scrollTop = 0;

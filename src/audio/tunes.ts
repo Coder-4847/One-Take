@@ -1,3 +1,5 @@
+import { CHAPTER_TUNES } from './chapterTunes';
+
 /** Music as plain data. Notes are half tones above the low D; `_` rests. */
 const _ = null;
 type Note = number | null;
@@ -51,5 +53,6 @@ export const TUNES = {
   collector: { bpm: 138, key: 0, chords: [i, II, i, V, i, VI, iv, V], bass: [0, _, 0, 0, _, 0, 0, _, 0, 0, _, 0, 1, _, 3, 1, 0, _, 0, 0, _, 0, 0, _, 12, _, 10, _, 8, _, 7, _], arp: [2, 3, 4, 3, 2, 3, 4, 3, 2, 3, 4, 3, 4, 3, 2, 3], lead: THEME, voice: 'brass', kit: { kick: 'X..x..X...X..x..', snare: '....X.......X..X', hat: 'x.x.x.x.x.x.x.x.', tom: 'X..X..X...X.X.XX', wood: '................', clank: '................' }, pad: 1.4 },
   training: { bpm: 98, key: 5, chords: [i, VII, VI, VII], bass: [0, _, _, _, 0, _, 0, _, _, _, 0, _, _, _, 7, _, 0, _, _, _, 0, _, 0, _, _, _, 0, _, 10, _, 7, _], arp: [3, _, 2, _, 4, _, 2, _, 3, _, 2, _, 4, _, 3, _], lead: [12, _, 10, _, 7, _, _, _, 5, _, 7, _, 10, _, _, _, 8, _, 7, _, 3, _, _, _, 5, _, 5, 7, 10, _, _, _], voice: 'pluck', kit: STREET },
   credits: { bpm: 92, key: 0, chords: [i9, VI, iv, V, VI, VII, i, i], bass: [0, _, _, 0, _, _, 0, _, 0, _, _, _, 7, _, _, _, 0, _, _, 0, _, _, 0, _, 0, _, 10, _, 7, _, 5, _], arp: [0, 2, 3, 2, 4, 2, 3, 2, 0, 2, 3, 2, 4, 3, 2, 3], lead: [...THEME, 8, _, 7, 8, 12, _, _, _, 10, _, 8, 10, 14, _, _, _, 12, _, _, 7, 15, _, 14, 12, 12, _, _, _, _, _, _, _], voice: 'keys', kit: STREET, pad: 1.4 },
+  ...CHAPTER_TUNES,
 } satisfies Record<string, Tune>;
 export type TuneName = keyof typeof TUNES;

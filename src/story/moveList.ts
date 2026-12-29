@@ -21,7 +21,7 @@ export interface Entry {
   /** What the partner has to do so it can be practised. Entries without one are only read. */
   drill?: PartnerNeed;
   /** Puts something in her hand first, or brings him close to the end. */
-  setup?: 'katana' | 'knife' | 'weak' | 'pistol';
+  setup?: 'katana' | 'knife' | 'weak' | 'pistol' | 'bat' | 'axe' | 'extinguisher' | 'crossbow';
 }
 export interface MoveGroup { name: string; entries: readonly Entry[] }
 
@@ -77,6 +77,10 @@ export const MOVE_LIST: readonly MoveGroup[] = [
       { id: 'shoot', name: 'Shoot', text: 'She turns to him by herself. Shots fit between two punches.', drill: 'still', setup: 'pistol', steps: [{ press: ['shoot'], event: (e, f) => e.type === 'shot' && e.who === f.mara }] },
       { id: 'throwit', name: 'Throw it', text: 'Anything in her hand that does not shoot flies.', drill: 'still', setup: 'knife', steps: [{ press: ['shoot'], event: (e, f) => e.type === 'toss' && e.who === f.mara }] },
       { id: 'katana', name: 'Four cuts', text: 'Down, back, up, and all the way round.', drill: 'still', setup: 'katana', steps: [L(['katanaCut', 'katanaRise', 'katanaBack']), L(['katanaBack', 'katanaSpin', 'katanaRise']), L(['katanaRise', 'katanaSpin'])] },
+      { id: 'bat', name: 'Home run', text: 'Wide swings that hit everybody in front of her. The heavy one sends him flying.', drill: 'still', setup: 'bat', steps: [L(['batSwing', 'batBack']), L(['batBack', 'batLow']), H(['batHome', 'batOver'])] },
+      { id: 'axe-over', name: 'Timber', text: 'Slow, from high above, and he goes down.', drill: 'still', setup: 'axe', steps: [H(['batOver', 'batHome'])] },
+      { id: 'spray', name: 'White out', text: 'The extinguisher blinds whoever stands in front of it. Thrown, it bursts.', drill: 'still', setup: 'extinguisher', steps: [{ press: ['shoot'], hold: true, event: did('spray') }] },
+      { id: 'bolt', name: 'One bolt', text: 'Hits hard, loads slowly.', drill: 'still', setup: 'crossbow', steps: [{ press: ['shoot'], event: (e, f) => (e.type === 'shot' || e.type === 'toss') && e.who === f.mara }] },
       { id: 'return', name: 'Send it back', text: 'Parry a bullet with a blade in her hand.', steps: [{ press: ['parry'] }] },
     ],
   },
@@ -90,6 +94,8 @@ export const MOVE_LIST: readonly MoveGroup[] = [
   {
     name: 'Getting around',
     entries: [
+      { id: 'duck', name: 'Duck', text: 'On a train roof, when the lamps turn red. A slide does it too.', steps: [{ press: ['sprint'] }] },
+      { id: 'through', name: 'Straight through', text: 'Fences, glass and thin walls break when she strikes them, or when somebody flies into them.', steps: [{ press: ['heavy'] }] },
       { id: 'vault', name: 'Climb and vault', text: 'Run at something and jump. Hold it to climb higher.', steps: [{ press: ['sprint'], hold: true }, { press: ['jump'] }] },
       { id: 'wallrun', name: 'Run along a wall', text: 'Jump beside a wall at full speed. Jump again to leave it.', steps: [{ press: ['sprint'], hold: true }, { press: ['jump'] }, { press: ['jump'] }] },
       { id: 'zip', name: 'Slide down a line', text: 'Jump and take hold of it.', steps: [{ press: ['jump'] }, { press: ['grab'] }] },

@@ -130,10 +130,10 @@ describe('style points and upgrades', () => {
 });
 
 describe('jackets', () => {
-  it('starts with one, and all of them can be earned in chapter 1', () => {
+  it('starts with one, and all of them can be earned in the story', () => {
     expect(JACKETS.filter((j) => j.earned({})).map((j) => j.id)).toEqual(['rust']);
     const p = new Progress(box());
-    win(p, 10);
+    win(p, SCENES.length);
     for (const j of JACKETS) expect(j.earned(p.won), j.id).toBe(true);
     expect(new Set(JACKETS.map((j) => JSON.stringify(j.colours))).size).toBe(JACKETS.length);
   });

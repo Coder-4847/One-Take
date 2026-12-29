@@ -1,90 +1,43 @@
-import { seededRandom } from '../core/math';
-import { CHAPTERS, SCENES, type Scene } from '../story/chapters';
+import { CHAPTERS, chapterOf, SCENES, type Chapter, type Scene } from '../story/chapters';
 import type { Progress } from '../story/progress';
+import { drawMap, route, SPOTS, svg } from './chapterMaps';
 import { button, el, page, type Page } from './dom';
 
-/** Where each scene lies on the map of the night market, in thousandths of its width and height. */
-const SPOTS: Record<string, [number, number]> = {
-  '1-1': [90, 730], '1-2': [205, 560], '1-3': [150, 330], '1-4': [285, 215], '1-5': [410, 380], '1-6': [500, 640], '1-7': [625, 500], '1-8': [700, 270], '1-9': [835, 440], '1-10': [905, 200],
-};
-const W = 1000, H = 440, NS = 'http://www.w3.org/2000/svg';
-const svg = (tag: string, a: Record<string, string | number>) => {
-  const e = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v));
-  return e;
-};
-const at = (s: Scene): [number, number] => [SPOTS[s.id][0] * W / 1000, SPOTS[s.id][1] * H / 1000];
+/** The map of one chapter with its scenes on it. */
+interface Sheet { chapter: Chapter; map: HTMLElement; tab: HTMLButtonElement; walked: Element }
 
-/** The market from above at night: roofs, lit windows, the canal and the rails. Drawn, so it stays sharp. */
-function drawMap() {
-  const random = seededRandom(41), root = svg('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true', preserveAspectRatio: 'none' });
-  root.append(svg('rect', { width: W, height: H, fill: '#0d1217' }));
-  const nodes = SCENES.map(at), spots = nodes.flatMap(([x, y], i) => {
-    const next = nodes[i + 1];
-    return next ? Array.from({ length: 9 }, (_, k) => [x + ((next[0] - x) * k) / 8, y + ((next[1] - y) * k) / 8]) : [[x, y]];
-  });
-  const canal = 'M-10 408 C 180 372 300 436 470 402 S 760 330 1010 372';
-  root.append(svg('path', { d: canal, stroke: '#16303c', 'stroke-width': 30, fill: 'none' }), svg('path', { d: canal, stroke: '#214a58', 'stroke-width': 2, fill: 'none', 'stroke-dasharray': '26 40', transform: 'translate(0 4)' }));
-  const ROOFS = ['#1c2830', '#232a2e', '#2c2624', '#1a3034', '#322520'];
-  // Streets split the town into blocks, and yards split the blocks into houses.
-  const town = svg('g', { transform: `rotate(-9 ${W / 2} ${H / 2})` }), turn = (-9 * Math.PI) / 180;
-  const real = (x: number, y: number) => [W / 2 + (x - W / 2) * Math.cos(turn) - (y - H / 2) * Math.sin(turn), H / 2 + (x - W / 2) * Math.sin(turn) + (y - H / 2) * Math.cos(turn)];
-  const house = (x: number, y: number, w: number, h: number) => {
-    const [cx, cy] = real(x + w / 2, y + h / 2), water = 402 - 28 * Math.sin((cx / W) * Math.PI * 1.35);
-    // What she walks along, and the water, stay free.
-    if (cy > water - 24 || spots.some(([a, c]) => Math.abs(a - cx) < w / 2 + 6 && Math.abs(c - cy) < h / 2 + 6)) return;
-    const long = w > h;
-    town.append(svg('rect', { x: x + 2, y: y + 3, width: w, height: h, fill: '#070a0d' }), svg('rect', { x, y, width: w, height: h, fill: ROOFS[Math.floor(random() * ROOFS.length)] }), svg('path', { d: long ? `M${x} ${y + h / 2}h${w}` : `M${x + w / 2} ${y}v${h}`, stroke: '#ffffff14' }));
-    if (random() < 0.4) town.append(svg('rect', { x: x + 3 + random() * (w - 9), y: y + 3 + random() * (h - 8), width: 5, height: 4, fill: '#3b474d' }));
-    if (random() < 0.55) town.append(svg('rect', { x: x + 2 + random() * (w - 6), y: y + h - 1, width: 3, height: 2.4, fill: random() < 0.72 ? '#e9a050' : '#5fc6cf' }));
-  };
-  const split = (x: number, y: number, w: number, h: number, depth: number) => {
-    const block = depth >= 4, small = w < 34 && h < 30;
-    if (small || (block && w * h < 700)) return house(x, y, w, h);
-    const gap = depth < 3 ? 13 : depth < 5 ? 6 : 1.5, at = 0.36 + random() * 0.28;
-    if (w > h * 1.15) {
-      split(x, y, w * at - gap / 2, h, depth + 1);
-      split(x + w * at + gap / 2, y, w * (1 - at) - gap / 2, h, depth + 1);
-    } else {
-      split(x, y, w, h * at - gap / 2, depth + 1);
-      split(x, y + h * at + gap / 2, w, h * (1 - at) - gap / 2, depth + 1);
-    }
-  };
-  split(-60, -110, W + 120, H + 180, 0);
-  root.append(town);
-  for (const y of [148, 154]) root.append(svg('path', { d: `M760 ${y + 60} L1010 ${y + 26}`, stroke: '#4b555b', 'stroke-width': 1.6 }));
-  // Lanterns over the alley.
-  for (let i = 0; i < 9; i++) root.append(svg('circle', { cx: 110 + i * 12, cy: 300 - i * 6 + (i % 2) * 5, r: 1.9, fill: '#ff6a3a' }));
-  return root;
-}
-/** A soft line through the scenes from `a` to `b`. */
-const route = (from: number, to: number) => {
-  const p = SCENES.map(at);
-  let d = `M${p[from]}`;
-  for (let i = from; i < to; i++) {
-    const [a, b, before, after] = [p[i], p[i + 1], p[i - 1] ?? p[i], p[i + 2] ?? p[i + 1]];
-    d += ` C${a[0] + (b[0] - before[0]) / 6} ${a[1] + (b[1] - before[1]) / 6} ${b[0] - (after[0] - a[0]) / 6} ${b[1] - (after[1] - a[1]) / 6} ${b}`;
-  }
-  return d;
-};
-
-/** The way through the chapter, scene by scene, with what each one was worth. */
+/** The way through each chapter, scene by scene, with what each one was worth. */
 export class ChaptersPage implements Page {
   readonly root: HTMLElement;
   private readonly nodes = new Map<Scene, HTMLButtonElement>();
+  private readonly sheets: Sheet[];
+  private readonly heading: HTMLElement;
   private readonly card = el('div', 'card');
-  private readonly walked = svg('path', { fill: 'none', class: 'walked' });
   private readonly sum = el('p', 'sum');
   private chosen: Scene | null = null;
 
   constructor(private readonly progress: Progress, private readonly here: string | null, private readonly play: (id: string) => void, back: () => void) {
-    const [chapter] = CHAPTERS, p = page('chapters', `Chapter ${chapter.number}: ${chapter.title}`, back), map = el('div', 'map');
+    const p = page('chapters', 'Chapters', back), tabs = el('div', 'tabs');
     this.root = p.root;
+    this.heading = p.root.querySelector('h2')!;
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', 'Chapters');
+    this.sheets = CHAPTERS.map((chapter) => {
+      const tab = button('', () => this.turn(chapter, true), 'tab');
+      tab.append(el('span', 'number', String(chapter.number)), el('span', 'name', chapter.title));
+      tabs.append(tab);
+      return { chapter, tab, ...this.sheet(chapter) };
+    });
     p.head.append(this.sum);
-    const picture = drawMap();
-    picture.append(svg('path', { d: route(0, SCENES.length - 1), fill: 'none', class: 'road' }), this.walked);
+    p.body.append(tabs, ...this.sheets.map((s) => s.map), this.card);
+    p.foot.append(el('span', 'later', 'Chapters 5 to 10 are being filmed.'));
+  }
+
+  private sheet(chapter: Chapter) {
+    const map = el('div', 'map'), picture = drawMap(chapter), walked = svg('path', { fill: 'none', class: 'walked' });
+    picture.append(svg('path', { d: route(chapter, 0, chapter.scenes.length - 1), fill: 'none', class: 'road' }), walked);
     map.append(picture);
-    for (const [i, s] of SCENES.entries()) {
+    for (const [i, s] of chapter.scenes.entries()) {
       const b = button('', () => (this.chosen === s && !b.disabled ? this.play(s.id) : this.choose(s)), s.kind === 'boss' ? 'node boss' : 'node');
       b.style.left = `${SPOTS[s.id][0] / 10}%`;
       b.style.top = `${SPOTS[s.id][1] / 10}%`;
@@ -93,13 +46,12 @@ export class ChaptersPage implements Page {
       this.nodes.set(s, b);
       map.append(b);
     }
-    p.body.append(map, this.card);
-    p.foot.append(el('span', 'later', 'The next chapters are being filmed.'));
+    return { map, walked };
   }
 
   open() {
-    const { progress } = this, done = SCENES.filter((s) => progress.won[s.id]).length;
-    this.sum.textContent = `${done} of ${SCENES.length} scenes, ${progress.earned} style points`;
+    const { progress } = this;
+    this.sum.textContent = `${SCENES.filter((s) => progress.won[s.id]).length} of ${SCENES.length} scenes, ${progress.earned} style points`;
     for (const [s, b] of this.nodes) {
       const w = progress.won[s.id], open = progress.open(s);
       b.disabled = !open;
@@ -107,12 +59,28 @@ export class ChaptersPage implements Page {
       b.querySelector('.grade')!.textContent = w?.grade ?? '';
       if (s === progress.next && !w) b.setAttribute('aria-current', 'step');
       else b.removeAttribute('aria-current');
-      b.setAttribute('aria-label', `Scene ${SCENES.indexOf(s) + 1}, ${s.title}${w ? `, grade ${w.grade}` : open ? '' : ', not reached yet'}`);
+      b.setAttribute('aria-label', `Scene ${chapterOf(s).scenes.indexOf(s) + 1}, ${s.title}${w ? `, grade ${w.grade}` : open ? '' : ', not reached yet'}`);
     }
-    this.walked.setAttribute('d', done ? route(0, Math.min(done, SCENES.length - 1)) : '');
+    for (const { chapter, tab, walked } of this.sheets) {
+      const done = chapter.scenes.filter((s) => progress.won[s.id]).length, open = progress.open(chapter.scenes[0]);
+      walked.setAttribute('d', done ? route(chapter, 0, Math.min(done, chapter.scenes.length - 1)) : '');
+      tab.disabled = !open;
+      tab.setAttribute('aria-label', `Chapter ${chapter.number}, ${chapter.title}${open ? `, ${done} of ${chapter.scenes.length} scenes` : ', not reached yet'}`);
+    }
     const start = SCENES.find((s) => s.id === this.here) ?? progress.next;
+    this.turn(chapterOf(start), false);
     this.choose(start);
     this.nodes.get(start)!.focus({ preventScroll: true });
+  }
+
+  /** Lays the map of another chapter on the table. */
+  private turn(chapter: Chapter, choose: boolean) {
+    for (const s of this.sheets) {
+      s.map.hidden = s.chapter !== chapter;
+      s.tab.setAttribute('aria-pressed', String(s.chapter === chapter));
+    }
+    this.heading.textContent = `Chapter ${chapter.number}: ${chapter.title}`;
+    if (choose) this.choose(chapter.scenes.find((s) => !this.progress.won[s.id]) ?? chapter.scenes[0]);
   }
 
   private choose(s: Scene) {

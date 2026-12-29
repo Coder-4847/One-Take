@@ -1,6 +1,6 @@
 /**
  * Goes through the story as a new player: slate, lessons, a won scene, the next one, the kitchen and its way out, and the boss.
- * Run `npm run build` first. Add `flow`, `places` or `phone` for one part, and `webgpu` or `webgl` for one backend.
+ * Run `npm run build` first. Add `flow`, `places`, `later` or `phone` for one part, and `webgpu` or `webgl` for one backend.
  */
 import { expect, open, run } from './page.mjs';
 
@@ -19,7 +19,7 @@ async function flow(backend) {
   await shot('story-slate');
   await press('Chapters');
   const list = await page.evaluate(() => [...document.querySelectorAll('.map .node')].map((b) => b.disabled));
-  expect(list.length === 10 && !list[0] && list.slice(1).every(Boolean), `${backend}: the other nine are closed`);
+  expect(list.length === 40 && !list[0] && list.slice(1).every(Boolean), `${backend}: all the others are closed`);
   await press('Back');
   await page.click('.column .primary');
   await step(2.8);
@@ -114,6 +114,37 @@ async function places(backend) {
   await browser.close();
 }
 
+/** What each of the later chapters adds, seen in the browser: maps, chase, moving train, fog. */
+async function later(backend) {
+  const { browser, page, ready, step, shot } = await open(backend, { width: 1280, height: 720 }, { quality: 'high' });
+  await page.addInitScript(() => localStorage.setItem('one-take/save-1', JSON.stringify({ game: 'one-take', format: 2, won: Object.fromEntries(Array.from({ length: 34 }, (_, i) => [`${1 + Math.floor(i / 10)}-${(i % 10) + 1}`, { grade: 'SABC'[i % 4], points: 70 }])) })));
+  await ready('&stage=safehouse');
+  await page.evaluate(() => document.querySelector('.chapters') && [...document.querySelectorAll('.menu button')].find((b) => b.textContent === 'Chapters').click());
+  for (const n of [1, 2, 3, 4]) {
+    const seen = await page.evaluate((k) => {
+      document.querySelectorAll('.chapters .tab')[k - 1].click();
+      const maps = [...document.querySelectorAll('.chapters .map')].filter((m) => m.offsetParent);
+      return { maps: maps.length, nodes: maps[0]?.querySelectorAll('.node').length, title: document.querySelector('.chapters h2').textContent };
+    }, n);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: `.shots/${backend}-story-map-${n}.png` });
+    expect(seen.maps === 1 && seen.nodes === 10 && seen.title.includes(`Chapter ${n}`), `${backend}: chapter ${n} has its own map (${JSON.stringify(seen)})`);
+  }
+  for (const [scene, what] of [['2-4', 'chase'], ['3-4', 'ride'], ['4-4', 'fog']]) {
+    await ready(`&scene=${scene}`);
+    await page.click('.column .primary');
+    await step(3);
+    const s = await page.evaluate(() => {
+      const { fight: f } = window.oneTake, before = f.ride?.travelled ?? 0;
+      window.step(1);
+      return { chase: !!f.chase?.on, ride: !!f.ride && window.oneTake.getMode() === 'playing', fog: f.foes.some((x) => x.stalks), before };
+    });
+    await shot(`story-${what}`);
+    expect(s[what], `${backend}: ${scene} is a ${what} (${JSON.stringify(s)})`);
+  }
+  await browser.close();
+}
+
 async function phone(backend) {
   const { browser, page, ready, shot, press } = await open(backend, { width: 412, height: 780 });
   await ready('');
@@ -133,4 +164,4 @@ async function phone(backend) {
   await browser.close();
 }
 
-await run({ flow, places, phone });
+await run({ flow, places, later, phone });

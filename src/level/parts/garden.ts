@@ -34,6 +34,15 @@ export const GARDEN_PARTS = define({
     label: 'Path', group: 'Garden', size: [[6, 0.8, 16], null, [8, 1, 30]], color: '#4d5054', kinds: { road: 'Road', paving: 'Paving', dirt: 'Dirt' }, step: 15,
     build: (k, { size: [w, , d], color, kind }) => {
       const flat = { noShadow: true };
+      if (kind === 'dirt' && d > w * 1.8) {
+        // A trail: worn patches across each other, narrower here and wider there.
+        for (let z = -d / 2 + 0.7, i = 0; z < d / 2 - 0.3; z += 0.62, i++) {
+          const wide = w * (0.62 + k.random() * 0.42);
+          k.box([(k.random() - 0.5) * w * 0.26, -0.02, z], [wide, 0.026 + (i % 3) * 0.003, 1 + k.random() * 0.7], shade(color, (k.random() - 0.5) * 0.09), undefined, { ...flat, turn: (k.random() - 0.5) * 44 });
+        }
+        for (let i = 0; i < d * 1.6; i++) k.box([(k.random() - 0.5) * w * 1.1, 0, (k.random() - 0.5) * d], [0.08 + k.random() * 0.14, 0.03, 0.06 + k.random() * 0.1], shade(0x6e675c, (k.random() - 0.5) * 0.3), undefined, { ...flat, turn: k.random() * 180 });
+        return;
+      }
       k.box([0, -0.02, 0], [w, 0.032, d], color, kind === 'road' ? 'concrete' : undefined, flat);
       if (kind === 'road') {
         // Curbs, a broken line down the middle, a few old patches of tar and a drain.

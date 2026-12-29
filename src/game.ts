@@ -66,7 +66,7 @@ import { Practice } from './story/practice';
 import { wearing } from './story/jackets';
 import { MAT, SAFEHOUSE, SAFEHOUSE_ID, stationAt } from './story/safehouse';
 import { StoryHud, type StoryView } from './ui/storyHud';
-import { chapterOf, findScene, sceneAfter } from './story/chapters';
+import { chapterOf, closes, findScene, sceneAfter } from './story/chapters';
 import { easeOf, HEAL, Progress } from './story/progress';
 import { ScenePlay } from './story/scenePlay';
 import { TuningPanel } from './ui/tuningPanel';
@@ -927,7 +927,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   /** From the end card of a scene that was won. */
   const goOn = () => {
     const next = sceneAfter(scene!);
-    if (next) go({ scene: next.id });
+    if (next && !closes(scene!)) go({ scene: next.id });
     else rollCredits(true);
   };
 
@@ -937,7 +937,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const rollCredits = (ending: boolean) => {
     last = ending;
     rolled = 0;
-    credits.show(progress, last, input.device);
+    credits.show(progress, last && scene ? chapterOf(scene) : null, input.device);
     ui.classList.add('rolling');
     if (last) openFilm(true);
     if (mode !== 'film') {
@@ -1408,7 +1408,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
         if (fightHud.over && (input.wasPressed('light') || input.wasPressed('jump') || input.wasPressed('heavy'))) {
           if (scene && take?.won && !input.wasPressed('heavy')) return goOn();
           restart();
-        } else if (fightHud.over && scene && take?.won && sceneAfter(scene) && input.wasPressed('shoot')) return go({ stage: SAFEHOUSE_ID });
+        } else if (fightHud.over && scene && take?.won && !closes(scene) && input.wasPressed('shoot')) return go({ stage: SAFEHOUSE_ID });
       } else {
         const s = input.wasPressed('grab') ? station() : null;
         if (s) return enter(s);
@@ -1511,7 +1511,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
 
     // Sparks fly a little even while the bodies are frozen.
     effects.update(mode === 'playing' ? Math.max(gameDt, dt * 0.35) : 0, cam);
-    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: sceneAfter(scene)?.title ?? null, ending: chapterOf(scene).ending, home: !!sceneAfter(scene) } : undefined, onEnd: (won, result) => {
+    fightHud.update(dt, mode === 'playing', mara, fight.thug, fight.knockouts, fight.active && quiet < 4, input.device, take && { result: () => take.result(fight), since: take.since, won: take.won, count: [fight.knockouts, take.cast.length], boss: boss()?.fighter, story: scene ? { next: closes(scene) ? null : sceneAfter(scene)!.title, ending: chapterOf(scene).ending, home: !closes(scene) } : undefined, onEnd: (won, result) => {
       if (!scene) return 0;
       progress.count({ takes: 1, knockouts: fight.knockouts, seconds: result.seconds });
       return won ? progress.finish(scene, { grade: result.grade, points: result.points }) : 0;

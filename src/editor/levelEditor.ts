@@ -3,7 +3,7 @@ import './levelEditor.css';
 import { clamp, DEG } from '../core/math';
 import { loadSettings } from '../core/settings';
 import { checkLevel, type Problem } from '../level/check';
-import { GROUNDS, LevelError, LIMITS, MEN, packLevel, parseLevel, ROOFS, sizeOf, WALLS, writeLevel, type GroupData, type LevelData, type ManName, type PartData } from '../level/format';
+import { GROUNDS, LevelError, LIMITS, MEN, packLevel, parseLevel, ROOFS, sizeOf, TWISTS, WALLS, writeLevel, type GroupData, type LevelData, type ManName, type PartData } from '../level/format';
 import { MOODS } from '../level/moods';
 import { PARTS, type PartName } from '../level/parts';
 import type { PartDef } from '../level/partTypes';
@@ -490,6 +490,7 @@ export async function createLevelEditor(canvas: HTMLCanvasElement, ui: HTMLEleme
       colours('Wall colour', l.wallColor, SWATCHES, (v) => set('wallColor', v, 'wall')),
       chips('Ground', GROUNDS, l.ground, (v) => set('ground', v as LevelData['ground'])),
       colours('Ground colour', l.groundColor, ['#6b6a70', '#9a8a72', '#8a5a3c', '#5f6b66', '#7d7165', '#4b4f52'], (v) => set('groundColor', v, 'ground')),
+      chips('Special', TWISTS, l.twist, (v) => set('twist', v as LevelData['twist'])),
       slider('Small detail', l.clutter, [0, 1], 0.05, (v) => `${Math.round(v * 100)}%`, (v) => set('clutter', v, 'clutter')),
     );
     const row = el('div', 'tools');

@@ -10,6 +10,8 @@ export const ECHOES = {
   tiles: { seconds: 0.95, amount: 0.3, dull: 6400 },
   hall: { seconds: 1.9, amount: 0.3, dull: 3400 },
   open: { seconds: 1.7, amount: 0.1, dull: 1700 },
+  tunnel: { seconds: 2.6, amount: 0.36, dull: 2300 },
+  car: { seconds: 0.4, amount: 0.24, dull: 3600 },
 } satisfies Record<string, Echo>;
 
 /** The sound of an empty place after a clap, worked out: early walls first, then a tail that gets duller. */

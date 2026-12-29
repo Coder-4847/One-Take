@@ -2,7 +2,7 @@ import type { WeaponKind } from '../combat/weapons';
 import type { Mixer } from './mixer';
 
 /** What she and the others walk on. */
-export type Floor = 'stone' | 'tiles' | 'wood' | 'metal' | 'wet';
+export type Floor = 'stone' | 'tiles' | 'wood' | 'metal' | 'wet' | 'earth';
 
 /** Sounds of the fight, made in code. Each is built in layers and comes from where it happens. */
 export class FightSounds {
@@ -397,6 +397,10 @@ export class FightSounds {
       } else if (this.floor === 'metal') {
         this.tone('triangle', this.vary(340), 300, gain * 0.8, 0.12);
         this.hiss('bandpass', this.vary(1400), 700, 1.6, gain, 0.05);
+      } else if (this.floor === 'earth') {
+        // A dull step, and what grows there giving way under it.
+        this.hiss('lowpass', this.vary(260), 80, 0.8, gain * 1.2, 0.07);
+        this.hiss('bandpass', this.vary(3300 + k * 600), 2100, 0.7, gain * 0.32, 0.075, 0.014);
       } else if (this.floor === 'tiles') {
         this.hiss('bandpass', this.vary(2100 + k * 500), 1100, 1.6, gain * 0.9, 0.025);
         this.hiss('lowpass', this.vary(420), 130, 0.8, gain, 0.05);

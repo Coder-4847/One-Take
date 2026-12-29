@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Node } from 'three/webgpu';
-import { attribute, color, float, hash, instanceIndex, mix, mx_noise_float, positionLocal, sin, smoothstep, time, uniformArray, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, color, float, hash, instanceIndex, mix, mx_noise_float, positionLocal, positionView, screenCoordinate, sin, smoothstep, time, uniformArray, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandom } from '../core/math';
 import type { Decor, TreeName, Vec3 } from '../world/stageTypes';
@@ -180,6 +180,10 @@ export function leafMaterial() {
   m.colorNode = attribute<'vec3'>('color', 'vec3').mul(mx_noise_float(p.mul(0.23)).mul(0.28).add(1));
   // Light comes through thin leaves.
   m.emissiveNode = attribute<'vec3'>('color', 'vec3').mul(vec3(1.1, 1.15, 0.5)).mul(0.1);
+  // A bough in front of the lens thins out, so it never hides the fight.
+  const grain = screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715)).fract().mul(52.9829189).fract();
+  m.opacityNode = smoothstep(float(2.4), float(4.6), positionView.length()).sub(grain.mul(0.98)).add(0.5);
+  m.alphaTest = 0.5;
   return m;
 }
 

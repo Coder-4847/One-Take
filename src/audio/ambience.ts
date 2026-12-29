@@ -2,7 +2,7 @@ import { Synth, type Filter } from './synth';
 
 /** A steady sound: filtered noise that swells slowly by itself, or a hum. */
 type Bed = { noise: Filter; gain: number; rate?: number; swell?: [seconds: number, share: number]; pan?: number } | { hum: number; gain: number };
-type Moment = 'drip' | 'siren' | 'horn' | 'creak' | 'clink' | 'train' | 'steam' | 'gust' | 'voice' | 'thunder' | 'bell' | 'crackle' | 'fan';
+type Moment = 'drip' | 'siren' | 'horn' | 'creak' | 'clink' | 'train' | 'steam' | 'gust' | 'voice' | 'thunder' | 'bell' | 'crackle' | 'fan' | 'sprinkler' | 'bird' | 'dog' | 'rails' | 'chime' | 'owl' | 'twig' | 'saw';
 /** What a place sounds like when nobody moves. */
 export interface Air { beds: readonly Bed[]; moments: readonly (readonly [Moment, every: number])[] }
 
@@ -26,6 +26,18 @@ export const AIRS = {
   yard: { beds: [...RAIN, { noise: ['lowpass', 120, 120, 0.9], gain: 0.13, rate: 0.35, swell: [11, 0.4] }], moments: [['train', 38], ['horn', 21], ['creak', 9], ['thunder', 48]] },
   roofs: { beds: [...RAIN, { noise: ['bandpass', 300, 300, 0.9], gain: 0.05, rate: 0.5, swell: [6, 0.7] }], moments: [['gust', 7], ['siren', 28], ['thunder', 45], ['horn', 26]] },
   home: { beds: [{ noise: ['highpass', 3600, 3600, 0.5], gain: 0.009 }, { noise: ['lowpass', 230, 230, 0.7], gain: 0.05, rate: 0.4, swell: [12, 0.4] }, { hum: 60, gain: 0.003 }], moments: [['crackle', 0.5], ['train', 60], ['drip', 11]] },
+  suburb: { beds: [{ noise: ['bandpass', 5200, 5200, 9], gain: 0.02, swell: [2.4, 0.7], pan: 0.4 }, { noise: ['bandpass', 4400, 4400, 11], gain: 0.016, swell: [3.1, 0.7], pan: -0.5 }, { noise: ['lowpass', 260, 260, 0.6], gain: 0.045, rate: 0.5, swell: [9, 0.5] }], moments: [['sprinkler', 11], ['bird', 5], ['dog', 24], ['horn', 60]] },
+  house: { beds: [{ hum: 60, gain: 0.004 }, { noise: ['lowpass', 220, 220, 0.7], gain: 0.045, rate: 0.4 }], moments: [['creak', 11], ['bird', 17], ['clink', 20], ['fan', 15]] },
+  screens: { beds: [{ hum: 120, gain: 0.006 }, { noise: ['highpass', 6200, 6200, 0.6], gain: 0.008 }, { noise: ['lowpass', 200, 200, 0.8], gain: 0.08, rate: 0.4 }, ...PEOPLE.slice(1, 3)], moments: [['fan', 7], ['voice', 6], ['creak', 18]] },
+  station: { beds: [{ hum: 100, gain: 0.007 }, { noise: ['lowpass', 170, 170, 0.9], gain: 0.11, rate: 0.4, swell: [12, 0.5] }, PEOPLE[0]], moments: [['chime', 26], ['train', 30], ['drip', 6], ['voice', 14]] },
+  tunnel: { beds: [{ noise: ['lowpass', 150, 150, 1.1], gain: 0.15, rate: 0.35, swell: [8, 0.5] }, { noise: ['bandpass', 420, 420, 1.4], gain: 0.02, swell: [5, 0.7] }], moments: [['drip', 2], ['train', 24], ['creak', 13], ['crackle', 0.8]] },
+  train: { beds: [{ noise: ['lowpass', 140, 140, 1.2], gain: 0.26, rate: 0.5, swell: [1.4, 0.2] }, { noise: ['bandpass', 640, 640, 0.9], gain: 0.03, swell: [3.4, 0.5] }, { hum: 75, gain: 0.006 }], moments: [['rails', 1.1], ['creak', 6], ['clink', 9]] },
+  trainRoof: { beds: [{ noise: ['bandpass', 480, 480, 0.6], gain: 0.12, swell: [2.6, 0.45] }, { noise: ['highpass', 2400, 2400, 0.5], gain: 0.03, swell: [1.7, 0.5] }, { noise: ['lowpass', 130, 130, 1.1], gain: 0.22, rate: 0.5 }], moments: [['rails', 1.1], ['gust', 4], ['creak', 9]] },
+  forest: { beds: [{ noise: ['bandpass', 520, 520, 0.5], gain: 0.035, swell: [8, 0.8], pan: -0.4 }, { noise: ['bandpass', 1300, 1300, 0.6], gain: 0.012, swell: [5.5, 0.8], pan: 0.5 }, { noise: ['lowpass', 160, 160, 0.7], gain: 0.04, rate: 0.4 }], moments: [['owl', 23], ['twig', 7], ['gust', 12], ['bird', 31], ['creak', 19]] },
+  creek: { beds: [{ noise: ['bandpass', 1500, 1500, 0.7], gain: 0.045, swell: [1.3, 0.25] }, { noise: ['bandpass', 640, 640, 1.1], gain: 0.04, rate: 0.8, swell: [0.9, 0.3] }, { noise: ['lowpass', 200, 200, 0.7], gain: 0.04, rate: 0.4 }], moments: [['owl', 27], ['twig', 9], ['drip', 3], ['gust', 16]] },
+  mill: { beds: [{ hum: 50, gain: 0.014 }, { noise: ['bandpass', 1900, 1900, 5], gain: 0.03, swell: [3.6, 0.6] }, { noise: ['lowpass', 180, 180, 0.9], gain: 0.08, rate: 0.5 }], moments: [['saw', 8], ['creak', 7], ['twig', 12]] },
+  cabin: { beds: [{ noise: ['lowpass', 230, 230, 0.7], gain: 0.05, rate: 0.4, swell: [7, 0.5] }, { noise: ['bandpass', 520, 520, 0.6], gain: 0.012, swell: [8, 0.8] }], moments: [['crackle', 0.4], ['creak', 8], ['owl', 34], ['gust', 15]] },
+  blaze: { beds: [{ noise: ['lowpass', 320, 320, 0.8], gain: 0.14, rate: 0.6, swell: [1.9, 0.4] }, { noise: ['bandpass', 1100, 1100, 0.7], gain: 0.035, swell: [1.1, 0.5] }], moments: [['crackle', 0.12], ['twig', 1.6], ['gust', 8], ['creak', 6]] },
   stage: { beds: [{ noise: ['lowpass', 180, 180, 0.7], gain: 0.05, rate: 0.4 }, { hum: 50, gain: 0.003 }], moments: [['creak', 16]] },
 } satisfies Record<string, Air>;
 export type AirName = keyof typeof AIRS;
@@ -131,6 +143,29 @@ export class Ambience extends Synth {
       case 'bell':
         for (const [f, g] of [[196, 0.03], [392, 0.016], [587, 0.01]]) this.note('sine', f, f, t, 4, g, 0.004, undefined, at);
         return;
+      case 'sprinkler':
+        for (let k = 0; k < 26; k++) this.air(t + k * 0.13, 0.07, 0.013 * Math.sin(((k + 1) / 27) * Math.PI), 0.004, ['bandpass', 3400 + k * 40, 2600, 1.4], at);
+        return;
+      case 'bird': {
+        const f = 2300 + r() * 1500;
+        for (let k = 0, n = 2 + Math.floor(r() * 4); k < n; k++) this.note('sine', f * (1 + (k % 2) * 0.18), f * (0.86 + r() * 0.3), t + k * (0.11 + r() * 0.05), 0.08, 0.008, 0.01, undefined, at);
+        return;
+      }
+      case 'dog':
+        for (let k = 0; k < 2 + r() * 2; k++) this.note('sawtooth', 340 * v, 170 * v, t + k * 0.34, 0.13, 0.016, 0.008, ['bandpass', 760, 420, 2.2], at);
+        return;
+      // Wheels over a joint: two axles, then two more.
+      case 'rails':
+        for (const d of [0, 0.13, 0.42, 0.55]) this.air(t + d, 0.08, 0.05 * v, 0.003, ['bandpass', 300, 190, 1.5], { pan: pan * 0.3 });
+        return;
+      case 'chime':
+        for (const [k, f] of [659, 523, 587, 392].entries()) this.note('sine', f, f, t + k * 0.42, 1.3, 0.016, 0.004, undefined, at);
+        return;
+      case 'owl':
+        for (const [d, l] of [[0, 0.22], [0.5, 0.14], [0.72, 0.5]]) this.note('sine', 372 * v, 330 * v, t + d, l, 0.02, 0.05, undefined, at);
+        return;
+      case 'twig': return this.air(t, 0.03, 0.05 * v, 0.001, ['bandpass', 1700 * v, 900, 2.2], at);
+      case 'saw': return this.note('sawtooth', 210, 640 * v, t, 1.5, 0.009, 0.3, ['bandpass', 1700, 2900, 4], at);
       case 'crackle': return this.air(t, 0.012, 0.012, 0.001, ['highpass', 2600, 2200, 0.8], { pan });
       case 'fan': return this.air(t, 2.4, 0.012, 1, ['bandpass', 900, 700, 1.2], at);
     }
