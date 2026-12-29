@@ -2,7 +2,7 @@
 
 **Play:** https://coder-4847.github.io/One-Take/ (updated after each phase)
 
-**Now:** Phase 14 is ready to test. Phase 15 waits for approval.
+**Now:** the game is finished. Phase 15 is the last one.
 
 Phase 5 was added after the plan was written, on request. The plan's phases 5 to 15 are now 6 to 16. Finishers came forward from the plan's phase 8.
 
@@ -23,8 +23,47 @@ Phase 8, the arsenal, was added on request too. So the plan's phases 7 to 15 are
 | 11. Level format and editor | Done |
 | 12. Graphics upgrade, graphics settings, Chapter 1 with its boss | Done |
 | 13. UI, saves, progression, audio | Done |
-| 14. Chapters 2 to 4 | Ready to test |
-| 15 to 17 | Not started |
+| 14. Chapters 2 to 4 | Done |
+| 15. Chapter 5 with the ending, photo mode, balance, release | Done |
+
+The plan had ten chapters. On request the story ends with the fifth, and chapters 6 to 10 are not made.
+
+## Phase 15: Freight, the ending and release
+
+Done when: the whole story can be played from the first scene to the last, and it ends.
+
+### Built: Chapter 5, ten scenes in ten new places
+- **Place:** a container port in a storm. Stacks of containers, cranes, a cold store, a canteen, a customs shed, a ship's hold and its deck, with sea, rain and lightning.
+- **New rule:** loads swing from cranes. The horn sounds, the lane turns red, and then whoever stands in it is swept away, on both sides. Gusts of wind push everybody sideways.
+- **New people:** docker, lasher with a cargo hook, welder with a flare gun, and the Halden machines. The machines fight with twelve of Mara's own strikes, only slower. Electricity hurts them most.
+- **New weapons:** pipe wrench, cargo hook, flare gun.
+- **Set pieces:** a fight on three things that hang from a crane over the sea, and the way down the quay before the ship sails.
+- **Boss:** the Foreman changes twice and wakes a machine.
+- **The ending:** the story is told to its end, with credits and music of their own.
+
+### Built: release
+- **Photo mode** in the pause: free camera, zoom, soft background, saves a picture.
+- **Six more upgrades**, so style points are worth something until the last chapter.
+- One more jacket, two more practice moves, six new lessons, eleven pieces of music, a map, and an empty quay for the level editor.
+
+### Measured
+- A simulated player wins all 48 levels made for the game twice each, never stuck and never outside.
+- All five chapters run from their first scene to their credits in the browser without an error, with the fights skipped.
+
+### Decisions
+- The bar and the first roofs are built by hand, the other 48 places are level files.
+- Machines have no weapons. What makes them special is that they know her moves.
+- Whoever falls off a hanging container is gone. Mara falls too, but she gets another try from where she last stood, 12 health poorer.
+
+### Still weak
+- Scenes are nearer to one or two minutes than to the plan's two to five for a good player.
+- The people share a few faces.
+- Machines take grabs and throws like people do.
+- Going over the edge in a storm shows no splash.
+
+### Not verified
+- **Frame rate on a real graphics card.** Ultra in the port draws the most of all places.
+- **How it sounds**, how a controller feels, and how hard it is for a person.
 
 ## Phase 14: Suburbia, Last Stop, Deadwood
 

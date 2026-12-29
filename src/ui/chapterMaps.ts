@@ -7,7 +7,7 @@ export const SPOTS: Record<string, Spot> = {
   '1-1': [90, 730], '1-2': [205, 560], '1-3': [150, 330], '1-4': [285, 215], '1-5': [410, 380], '1-6': [500, 640], '1-7': [625, 500], '1-8': [700, 270], '1-9': [835, 440], '1-10': [905, 200],
   '2-1': [80, 620], '2-2': [185, 380], '2-3': [285, 200], '2-4': [420, 250], '2-5': [540, 420], '2-6': [655, 200], '2-7': [760, 370], '2-8': [650, 640], '2-9': [815, 700], '2-10': [915, 440],
   '3-1': [80, 250], '3-2': [180, 440], '3-3': [285, 640], '3-4': [405, 640], '3-5': [505, 440], '3-6': [600, 230], '3-7': [705, 330], '3-8': [785, 530], '3-9': [860, 730], '3-10': [925, 420],
-  '5-1': [70, 300], '5-2': [170, 520], '5-3': [280, 700], '5-4': [385, 500], '5-5': [480, 270], '5-6': [570, 480], '5-7': [660, 700], '5-8': [760, 500], '5-9': [850, 290], '5-10': [930, 520],
+  '5-1': [70, 300], '5-2': [165, 500], '5-3': [275, 270], '5-4': [385, 480], '5-5': [492, 330], '5-6': [585, 480], '5-7': [670, 230], '5-8': [765, 320], '5-9': [835, 520], '5-10': [930, 470],
   '4-1': [75, 700], '4-2': [185, 500], '4-3': [290, 280], '4-4': [410, 460], '4-5': [500, 700], '4-6': [600, 480], '4-7': [690, 230], '4-8': [780, 480], '4-9': [860, 720], '4-10': [925, 330],
 };
 const W = 1000, H = 440, NS = 'http://www.w3.org/2000/svg';
@@ -157,7 +157,7 @@ function forest(root: Element, nodes: readonly Spot[]) {
 }
 /** The harbour master's chart: depths in the water, stacks on the quay, and one ship drawn in red. */
 function port(root: Element, nodes: readonly Spot[]) {
-  const random = seededRandom(37), quay = 'M-20 250 L 250 236 L 268 150 L 430 140 L 446 190 L 640 180 L 700 120 L 1020 96 V -20 H -20 Z';
+  const random = seededRandom(37), quay = 'M-20 300 L 440 282 L 452 90 L 530 84 L 545 272 L 716 264 L 732 176 L 1020 156 V -20 H -20 Z';
   root.append(svg('rect', { width: W, height: H, fill: '#0f2830' }));
   // Lines of the same depth, and the numbers a pilot reads.
   for (let i = 0; i < 9; i++) root.append(svg('path', { d: `M-20 ${286 + i * 24} C 200 ${268 + i * 26} 330 ${200 + i * 32} 470 ${224 + i * 27} S 780 ${150 + i * 38} 1020 ${132 + i * 40}`, fill: 'none', stroke: '#5fa3ae', 'stroke-width': i % 3 ? 0.7 : 1.5, opacity: 0.42 }));
@@ -171,13 +171,13 @@ function port(root: Element, nodes: readonly Spot[]) {
   root.append(svg('path', { d: quay, fill: '#2a3336', stroke: '#c9b07a', 'stroke-width': 2.4 }));
   // Stacks in rows, between the lanes of the yard.
   const PAINT = ['#8e3b28', '#2c6570', '#a56f2c', '#3b5270', '#566139', '#6f3038', '#74787a'];
-  for (let y = 8; y < 236; y += 21) for (let x = 6; x < W; x += 34) {
-    const deep = x < 250 ? 214 : x < 440 ? 118 : x < 640 ? 156 : 156 - (x - 640) * 0.17;
+  for (let y = 8; y < 270; y += 21) for (let x = 6; x < W; x += 34) {
+    const deep = x < 405 ? 262 : x < 525 ? 62 : x < 685 ? 244 : 146;
     if (y > deep || (x + y) % 5 === 0 || onWay(nodes, x + 14, y + 7, 22) || random() < 0.16) continue;
     root.append(svg('rect', { x: x + 2, y: y + 3, width: 28, height: 13, fill: '#12181a' }), svg('rect', { x, y, width: 28, height: 13, fill: PAINT[Math.floor(random() * PAINT.length)] }), svg('path', { d: `M${x + 9} ${y}v13m10 -13v13`, stroke: '#00000040' }));
   }
   // Cranes reach out over the water.
-  for (const [x, y] of [[300, 146], [372, 142], [500, 188], [588, 184], [742, 116], [806, 112]]) root.append(svg('path', { d: `M${x - 9} ${y - 22}h18v22h-18z M${x} ${y - 12}V${y + 58}`, fill: '#c04a1e55', stroke: '#e0803a', 'stroke-width': 2.2 }), svg('circle', { cx: x, cy: y + 58, r: 2.6, fill: '#ff5a3a' }));
+  for (const [x, y] of [[110, 296], [222, 292], [330, 288], [628, 268], [800, 172], [886, 166]]) root.append(svg('path', { d: `M${x - 9} ${y - 22}h18v22h-18z M${x} ${y - 12}V${y + 58}`, fill: '#c04a1e55', stroke: '#e0803a', 'stroke-width': 2.2 }), svg('circle', { cx: x, cy: y + 58, r: 2.6, fill: '#ff5a3a' }));
   const ship = (x: number, y: number, turn: number, l: number, hue: string) => {
     const g = svg('g', { transform: `translate(${x} ${y}) rotate(${turn})` }), h = l * 0.17;
     g.append(svg('path', { d: `M${-l / 2} ${-h / 2}H${l * 0.34}Q${l / 2} ${-h / 2} ${l / 2 + 6} 0Q${l / 2} ${h / 2} ${l * 0.34} ${h / 2}H${-l / 2}Z`, fill: '#16282c', stroke: hue, 'stroke-width': 2.2 }));

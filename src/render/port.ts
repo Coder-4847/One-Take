@@ -127,7 +127,8 @@ function sea(size: number, y: number, tone: number, glow: readonly [Vec3, Vec3])
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0.05 });
   const swell = (p: Node<'vec2'>) => sin(p.x.mul(0.21).add(p.y.mul(0.09)).add(time.mul(0.9))).mul(0.62).add(sin(p.y.mul(0.17).sub(p.x.mul(0.12)).add(time.mul(0.71))).mul(0.5)).add(sin(p.x.mul(0.53).add(p.y.mul(0.41)).add(time.mul(1.5))).mul(0.16)) as unknown as Node<'float'>;
   const at = positionLocal.xz as unknown as Node<'vec2'>;
-  m.positionNode = positionLocal.add(vec3(0, swell(at), 0));
+  // Flat toward the horizon, or it would look like hills.
+  m.positionNode = positionLocal.add(vec3(0, swell(at).mul(smoothstep(float(size * 0.42), float(size * 0.12), at.length())), 0));
   const p = positionLocal.xz as unknown as Node<'vec2'>, fine = (k: number, v: number) => mx_noise_float(vec3(p.mul(k).add(time.mul(v)), time.mul(0.35)));
   const e = 0.25, h = (o: Vec3) => {
     const q = p.add(vec2(o[0], o[2])) as unknown as Node<'vec2'>;
@@ -136,11 +137,12 @@ function sea(size: number, y: number, tone: number, glow: readonly [Vec3, Vec3])
   const here = h([0, 0, 0]);
   m.normalNode = transformNormalToView(normalize(vec3(here.sub(h([e, 0, 0])).div(e), 1, here.sub(h([0, 0, e])).div(e))));
   const top = smoothstep(float(0.55), float(1.25), swell(p).add(fine(1.4, 0.3).mul(0.5))).mul(smoothstep(float(0.05), float(0.4), fine(3.1, 0.5).add(0.15)));
-  m.colorNode = mix(color(tone), vec3(0.62, 0.7, 0.72), top.mul(0.75));
-  m.roughnessNode = top.mul(0.6).add(0.12);
+  const dim = smoothstep(float(26), float(size * 0.5), positionWorld.sub(cameraPosition).length());
+  m.colorNode = mix(color(tone), vec3(0.62, 0.7, 0.72), top.mul(0.75)).mul(dim.oneMinus());
+  m.roughnessNode = mix(top.mul(0.6).add(0.12), float(1), dim);
   const far = smoothstep(float(12), float(85), positionWorld.sub(cameraPosition).length()), up = normalView.z.oneMinus().saturate();
-  m.emissiveNode = mix(vec3(...glow[1]), vec3(...glow[0]), far).mul(up.mul(0.6).add(0.12));
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size, 110, 110).rotateX(-Math.PI / 2), m);
+  m.emissiveNode = mix(mix(vec3(...glow[1]), vec3(...glow[0]), far).mul(up.mul(0.6).add(0.12)), vec3(...glow[0]).mul(2.1), dim);
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.5, size * 0.62, 96, 64).rotateX(-Math.PI / 2), m);
   mesh.position.y = y;
   mesh.frustumCulled = false;
   return mesh;
@@ -217,7 +219,7 @@ export function harbour(o: { seed: number; low: Vec3; high: Vec3; /** Only water
     for (let k = 0; k < 4; k++) for (let x = -8; x <= 8; x += 2.6) if (random() < 0.6) lamps.push(plain([x, deck + 2.2 + k * 2.6, 48.4], [0.8, 0.8, 0.1], 0xffc884, 0));
     for (const z of [-34, 30]) for (const x of [-11.6, 11.6]) lamps.push(plain([x, deck + 5, z], [0.6, 0.4, 0.6], 0xffd098, 0));
   }
-  const steel = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: 0.15, flatShading: true, fog: false });
+  const steel = new THREE.MeshLambertNodeMaterial({ flatShading: true, fog: false });
   // Rain and dark between here and there: far things sink into the sky.
   const far = smoothstep(float(18), float(120), positionWorld.sub(cameraPosition).length());
   steel.colorNode = vertexColor().rgb.mul(far.oneMinus().mul(0.7).add(0.12));

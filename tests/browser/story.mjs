@@ -1,6 +1,6 @@
 /**
  * Goes through the story as a new player: slate, lessons, a won scene, the next one, the kitchen and its way out, and the boss.
- * Run `npm run build` first. Add `flow`, `places`, `moments`, `later` or `phone` for one part, and `webgpu` or `webgl` for one backend.
+ * Run `npm run build` first. Add `flow`, `places`, `moments`, `later`, `photo` or `phone` for one part, and `webgpu` or `webgl` for one backend.
  */
 import { expect, open, run } from './page.mjs';
 
@@ -19,7 +19,7 @@ async function flow(backend) {
   await shot('story-slate');
   await press('Chapters');
   const list = await page.evaluate(() => [...document.querySelectorAll('.map .node')].map((b) => b.disabled));
-  expect(list.length === 40 && !list[0] && list.slice(1).every(Boolean), `${backend}: all the others are closed`);
+  expect(list.length === 50 && !list[0] && list.slice(1).every(Boolean), `${backend}: all the others are closed`);
   await press('Back');
   await page.click('.column .primary');
   await step(2.8);
@@ -122,10 +122,10 @@ async function moments(backend) {
 /** What each of the later chapters adds, seen in the browser: maps, chase, moving train, fog. */
 async function later(backend) {
   const { browser, page, ready, step, shot } = await open(backend, { width: 1280, height: 720 }, { quality: 'high' });
-  await page.addInitScript(() => localStorage.setItem('one-take/save-1', JSON.stringify({ game: 'one-take', format: 2, won: Object.fromEntries(Array.from({ length: 34 }, (_, i) => [`${1 + Math.floor(i / 10)}-${(i % 10) + 1}`, { grade: 'SABC'[i % 4], points: 70 }])) })));
+  await page.addInitScript(() => localStorage.setItem('one-take/save-1', JSON.stringify({ game: 'one-take', format: 2, won: Object.fromEntries(Array.from({ length: 44 }, (_, i) => [`${1 + Math.floor(i / 10)}-${(i % 10) + 1}`, { grade: 'SABC'[i % 4], points: 70 }])) })));
   await ready('&stage=safehouse');
   await page.evaluate(() => document.querySelector('.chapters') && [...document.querySelectorAll('.menu button')].find((b) => b.textContent === 'Chapters').click());
-  for (const n of [1, 2, 3, 4]) {
+  for (const n of [1, 2, 3, 4, 5]) {
     const seen = await page.evaluate((k) => {
       document.querySelectorAll('.chapters .tab')[k - 1].click();
       const maps = [...document.querySelectorAll('.chapters .map')].filter((m) => m.offsetParent);
@@ -135,25 +135,63 @@ async function later(backend) {
     await page.screenshot({ path: `.shots/${backend}-story-map-${n}.png` });
     expect(seen.maps === 1 && seen.nodes === 10 && seen.title.includes(`Chapter ${n}`), `${backend}: chapter ${n} has its own map (${JSON.stringify(seen)})`);
   }
-  for (const [scene, what] of [['2-4', 'chase'], ['3-4', 'ride'], ['4-4', 'fog']]) {
+  for (const [scene, what] of [['2-4', 'chase'], ['3-4', 'ride'], ['4-4', 'fog'], ['5-3', 'load'], ['5-7', 'machine']]) {
     await ready(`&scene=${scene}`);
     await page.click('.column .primary');
     await step(3);
     const s = await page.evaluate(() => {
       const { fight: f } = window.oneTake, before = f.ride?.travelled ?? 0;
       window.step(1);
-      return { chase: !!f.chase?.on, ride: !!f.ride && window.oneTake.getMode() === 'playing', fog: f.foes.some((x) => x.stalks), before };
+      return { chase: !!f.chase?.on, ride: !!f.ride && window.oneTake.getMode() === 'playing', fog: f.foes.some((x) => x.stalks), load: f.cranes.loads.length === 2, machine: f.foes[0].role.look === 'machine', before };
     });
     await shot(`story-${what}`);
     expect(s[what], `${backend}: ${scene} is a ${what} (${JSON.stringify(s)})`);
   }
-  for (const [stage, name] of [['the-neighbour', 'The Neighbour'], ['the-conductor', 'The Conductor'], ['the-hunter', 'The Hunter']]) {
+  for (const [stage, name] of [['the-neighbour', 'The Neighbour'], ['the-conductor', 'The Conductor'], ['the-hunter', 'The Hunter'], ['the-foreman', 'The Foreman']]) {
     await ready(`&stage=${stage}`);
     await page.click('.column .primary');
     await step(2);
     const shown = await page.evaluate(() => document.querySelector('.bars.thug .name').textContent);
     expect(shown === name, `${backend}: the bar names the boss (${shown})`);
   }
+  await browser.close();
+}
+
+/** The camera in her pause: free, round walls, and it leaves a picture behind. */
+async function photo(backend) {
+  const { browser, page, ready, step, shot, press } = await open(backend, { width: 1280, height: 720 }, { quality: 'high' });
+  await ready('&stage=gate-nine');
+  await page.click('.column .primary');
+  await step(3);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.press('KeyP');
+  await step(0.1);
+  await press('Photo mode');
+  await step(0.1);
+  const begun = await page.evaluate(() => ({ on: !!window.oneTake.getPhoto(), at: { ...window.oneTake.getPhoto()?.position }, seconds: window.oneTake.take.seconds, others: [...document.querySelectorAll('#ui > *')].filter((e) => e.offsetParent || getComputedStyle(e).display !== 'none').map((e) => e.className) }));
+  expect(begun.on && begun.others.join() === 'photo', `${backend}: photo mode shows the picture and nothing else (${begun.others})`);
+  await page.keyboard.down('KeyD');
+  await step(0.8);
+  await page.keyboard.up('KeyD');
+  await page.keyboard.down('KeyE');
+  await step(0.4);
+  await page.keyboard.up('KeyE');
+  await step(0.1);
+  const moved = await page.evaluate(() => ({ at: { ...window.oneTake.getPhoto().position }, fov: window.oneTake.view.camera.fov, seconds: window.oneTake.take.seconds }));
+  expect(Math.hypot(moved.at.x - begun.at.x, moved.at.z - begun.at.z) > 1 && moved.seconds === begun.seconds, `${backend}: the camera moves and time does not`);
+  await shot('story-photo');
+  const saved = page.waitForEvent('download', { timeout: 20000 }).catch(() => null);
+  await page.evaluate(() => {
+    document.querySelector('canvas').dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true }));
+    window.oneTake.frame(1 / 60);
+    window.dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true }));
+  });
+  const file = await saved;
+  if (file) await file.saveAs(`.shots/${backend}-picture.png`);
+  expect(!!file && /^one-take-gate-nine-1\.png$/.test(file.suggestedFilename()), `${backend}: a picture is saved (${file?.suggestedFilename()})`);
+  await page.keyboard.press('KeyP');
+  await step(0.1);
+  expect(await page.evaluate(() => !window.oneTake.getPhoto() && window.oneTake.getMode() === 'paused' && !!document.querySelector('.menu button').offsetParent), `${backend}: and back to the pause`);
   await browser.close();
 }
 
@@ -176,4 +214,4 @@ async function phone(backend) {
   await browser.close();
 }
 
-await run({ flow, places, moments, later, phone });
+await run({ flow, places, moments, later, photo, phone });

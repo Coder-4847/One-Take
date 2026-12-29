@@ -788,6 +788,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   const openPhoto = () => {
     if (mode !== 'paused' || photo) return;
     photo = new PhotoCamera({ position: { ...view.camera.position }, lookAt: { ...rig.lookAt }, fov: view.camera.fov }, { x: mara.x, y: mara.y + 1.2, z: mara.z }, probe);
+    opened = time;
     menu.show('hidden');
     ui.classList.add('posing');
     photoHud.show();
@@ -805,7 +806,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
     input.releaseAll();
     menu.show('paused');
   };
-  let pictures = 0;
+  let pictures = 0, opened = 0;
   /** True when this frame is to be kept. */
   const photoFrame = (dt: number) => {
     const p = photo!, held = (a: Parameters<typeof input.isHeld>[0]) => Number(input.isHeld(a)), pad = input.device === 'gamepad';
@@ -1154,8 +1155,10 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   document.addEventListener('pointerlockchange', () => {
     if (input.locked || input.device !== 'keyboard' || tuning.open || credits.on || leaving) return;
     if (mode === 'film') closeFilm();
-    else if (photo) closePhoto();
-    else pause();
+    else if (photo) {
+      // The mouse that the pause let go of can be reported late.
+      if (time - opened > 0.5) closePhoto();
+    } else pause();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause();
@@ -1163,7 +1166,7 @@ export async function createGame(canvas: HTMLCanvasElement, ui: HTMLElement, onF
   });
   canvas.addEventListener('mousedown', () => {
     if (credits.on && rolled > 0.5) return endCredits();
-    if (mode === 'playing' && !input.locked) void input.lock();
+    if ((mode === 'playing' || photo) && !input.locked) void input.lock();
   });
   window.addEventListener('resize', () => view.resize());
   window.addEventListener('keydown', (e) => {
